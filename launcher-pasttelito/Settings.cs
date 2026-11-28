@@ -92,6 +92,7 @@ namespace Pasttelito
                 if (FgType == "dlss") FgType = "auto";
             }
             else if (Dlss == "off" && FgType != "fsr") fg = 0; // NVIDIA's frame generation runs with DLSS
+            if (fg > 2 && (!hw.HasMultiFrameGen || FgType == "fsr")) fg = 2; // more than 2x: DLSS on an RTX 50 (victory says so too)
             FrameGen = fg;
             if (Priority != "normal" && Priority != "above" && Priority != "high") Priority = "above";
             foreach (F1Item i in F1Item.Every)

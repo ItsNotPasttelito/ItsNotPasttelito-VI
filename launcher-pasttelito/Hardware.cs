@@ -22,6 +22,8 @@ namespace Pasttelito
         public bool IsWindows11 { get { return WindowsBuild >= 22000; } }
         /// DLSS frame generation: RTX 40 and later (NVIDIA's rule).
         public bool HasDlssFrameGen { get { return IsNvidia && RtxSeries >= 40; } }
+        /// More than 2x (DLSS multi frame generation): RTX 50 and later.
+        public bool HasMultiFrameGen { get { return IsNvidia && RtxSeries >= 50; } }
 
         public static Hardware Detect()
         {

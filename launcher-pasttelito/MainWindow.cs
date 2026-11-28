@@ -189,6 +189,8 @@ namespace Pasttelito
             if (!DateTime.TryParse(s.Get("UpdateChecked", ""), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out last)
                 || (DateTime.UtcNow - last).TotalHours >= 24 || Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_FEED") != null)
                 CheckUpdates(false);
+            // The first time it opens: offer the desktop shortcut (once; Settings has the button too).
+            w.ContentRendered += (o, e) => OfferShortcut();
 
             timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Interval = TimeSpan.FromMilliseconds(1000);
@@ -404,6 +406,37 @@ namespace Pasttelito
                     ShowShader();
                 }));
             });
+        }
+
+        bool shortcutOffered;
+
+        void OfferShortcut()
+        {
+            if (shortcutOffered) return;
+            shortcutOffered = true;
+            if (s.Get("ShortcutAsked", "") == "1") return;
+            if (Shortcut.OnDesktop()) { s.Set("ShortcutAsked", "1"); SaveQuietly(); return; }
+            if (overlayDialog.Visibility == Visibility.Visible) return; // something else is being asked: next time
+            s.Set("ShortcutAsked", "1");
+            SaveQuietly();
+            ShortcutDialog();
+        }
+
+        void ShortcutDialog()
+        {
+            Ask(L.T("¿Acceso directo en el escritorio?", "Desktop shortcut?"),
+                L.T("Para abrir ItsNotPasttelito VI desde el escritorio. Siempre puedes crearlo después en Ajustes → Launcher.",
+                    "To open ItsNotPasttelito VI from the desktop. You can always make it later in Settings → Launcher."),
+                L.T("Crear", "Create"), L.T("Ahora no", "Not now"), MakeShortcut, null);
+        }
+
+        void MakeShortcut()
+        {
+            try { Shortcut.Create(); }
+            catch (Exception e)
+            {
+                Message(L.T("No se pudo crear el acceso directo", "The shortcut could not be made"), e.Message);
+            }
         }
 
         void SaveQuietly()
@@ -1087,18 +1120,22 @@ namespace Pasttelito
                 s.Dlss, v => { s.Dlss = v; s.Sanitize(hw); BuildSettingsLater(); }, v => rtx || v == "off" || v == "performance");
             if (!rtx)
                 Note(L.T("Tu gráfica no tiene DLSS: el juego usa su propio escalado (FidelityFX).", "Your card has no DLSS: the game uses its own upscaling (FidelityFX)."), null);
-            Choice(L.T("Generación de fotogramas (frame gen)", "Frame generation"), "fg", new[] {
-                    new[] { "0", "No", "Off" }, new[] { "2", "2x", "2x" }, new[] { "3", "3x", "3x" }, new[] { "4", "4x", "4x" } },
-                s.FrameGen.ToString(), v => s.FrameGen = int.Parse(v),
-                v => v == "0" || ((v == "2" || hw.HasDlssFrameGen) && (s.Dlss != "off" || !hw.HasDlssFrameGen || s.FgType == "fsr")));
+            // 3x to 6x only where they exist (DLSS on an RTX 50); elsewhere victory gives 2x at most.
+            var fgOptions = new List<string[]> { new[] { "0", "No", "Off" }, new[] { "2", "2x", "2x" } };
+            if (hw.HasMultiFrameGen)
+                foreach (string x in new[] { "3", "4", "5", "6" }) fgOptions.Add(new[] { x, x + "x", x + "x" });
+            Choice(L.T("Generación de fotogramas (frame gen)", "Frame generation"), "fg", fgOptions.ToArray(),
+                s.FrameGen.ToString(), v => { s.FrameGen = int.Parse(v); s.Sanitize(hw); BuildSettingsLater(); },
+                v => v == "0" || ((v == "2" || (hw.HasMultiFrameGen && s.FgType != "fsr")) && (s.Dlss != "off" || !hw.HasDlssFrameGen || s.FgType == "fsr")));
             Note(hw.HasDlssFrameGen
                     ? L.T("Muestra fotogramas extra generados por la gráfica: más fluido. Necesita DLSS encendido. Funciona con la ventana del juego activa.",
                           "Shows extra frames made by the card: smoother. Needs DLSS on. Works while the game's window is active.")
+                      + (hw.HasMultiFrameGen ? "" : L.T(" Más de 2x necesita una RTX 50.", " More than 2x needs an RTX 50."))
                     : L.T("Tu gráfica no tiene el frame gen de NVIDIA (RTX 40 o más nueva): se usa FSR 3 de AMD (solo 2x), que necesita sus archivos (abajo).",
                           "Your card has no NVIDIA frame generation (RTX 40 or newer): AMD's FSR 3 is used (2x only), which needs its files (below)."), null);
             Choice(L.T("Tipo de frame gen", "Frame gen type"), "fgtype", new[] {
                     new[] { "auto", "Automático", "Automatic" }, new[] { "dlss", "DLSS (NVIDIA)", "DLSS (NVIDIA)" }, new[] { "fsr", "FSR 3 (AMD)", "FSR 3 (AMD)" } },
-                s.FgType, v => s.FgType = v, v => v != "dlss" || hw.HasDlssFrameGen);
+                s.FgType, v => { s.FgType = v; s.Sanitize(hw); BuildSettingsLater(); }, v => v != "dlss" || hw.HasDlssFrameGen);
             Choice(L.T("Límite de FPS", "FPS cap"), "fps", new[] {
                     new[] { "1000", "Sin límite", "None" }, new[] { "120", "120", "120" }, new[] { "60", "60", "60" }, new[] { "30", "30 (el del juego)", "30 (the game's)" } },
                 s.Fps.ToString(), v => s.Fps = int.Parse(v), null);
@@ -1122,6 +1159,11 @@ namespace Pasttelito
             Switch(L.T("Minimizar el launcher al jugar", "Minimize the launcher while playing"), null, s.Get("MinimizeOnPlay", "1") == "1", v => s.Set("MinimizeOnPlay", v ? "1" : "0"));
             Switch(L.T("Prioridad alta para el juego", "High priority for the game"), L.T("Le da preferencia al juego en el procesador.", "Gives the game the processor first."),
                    s.Priority != "normal", v => s.Priority = v ? "above" : "normal");
+            var shortcutRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            shortcutRow.Children.Add(SmallButton(Shortcut.OnDesktop() ? L.T("Rehacer el acceso directo del escritorio", "Make the desktop shortcut again")
+                                                                      : L.T("Crear acceso directo en el escritorio", "Create a desktop shortcut"),
+                                                 () => { MakeShortcut(); BuildSettingsLater(); }));
+            settingsBody.Children.Add(shortcutRow);
 
             Header(L.T("Carpetas y archivos", "Folders and files"));
             PathRow(L.T("Juego", "Game"), s.GameDir, L.T("Cambiar", "Change"), () => { PickGame(); BuildSettingsLater(); });
@@ -1313,6 +1355,16 @@ namespace Pasttelito
         public void Snapshot(string png, string view)
         {
             if (view == "settings") OpenSettings();
+            else if (view.StartsWith("settings@"))
+            {
+                // settings@<pixels>: the settings page scrolled down that far.
+                OpenSettings();
+                var sv = settingsBody.Parent as ScrollViewer;
+                var fr = (FrameworkElement)w.Content;
+                fr.Measure(new Size(w.Width, w.Height)); fr.Arrange(new Rect(new Size(w.Width, w.Height))); fr.UpdateLayout();
+                if (sv != null) sv.ScrollToVerticalOffset(double.Parse(view.Substring(9), System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else if (view == "shortcut") ShortcutDialog();
             else if (view == "setup") overlaySetup.Visibility = Visibility.Visible;
             else if (view == "compile")
             {

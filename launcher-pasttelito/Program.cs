@@ -77,6 +77,14 @@ namespace Pasttelito
                         Console.WriteLine("installed; new launcher started");
                         return 0;
                     }
+                    if (args.Length >= 1 && args[0] == "--shortcut-test")
+                    {
+                        // For checking: makes the shortcut (PASTTELITO_DESKTOP may point elsewhere) and reads it back.
+                        Console.WriteLine("link " + Shortcut.DesktopLink + " before=" + Shortcut.OnDesktop());
+                        Shortcut.Create();
+                        Console.WriteLine("after=" + Shortcut.OnDesktop());
+                        return 0;
+                    }
                     if (args.Length >= 1 && args[0] == "--status")
                     {
                         // For checking: what the launcher sees, printed (nothing is started).
