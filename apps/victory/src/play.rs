@@ -277,6 +277,20 @@ fn fidelityfx_dir(here: &Path) -> Option<PathBuf> {
 }
 
 /// The lines `NAME=value` of the menu's file.
+/// Larger worker pools on a CPU of 24 or more logical processors (list
+/// translation 12, landing below 8, landing 8; the layer's own are 8, 6 and
+/// 4), as tiadiff/VIctory-NVIDIA-LowStutter 11b27eb and 1b8a1d2 measured
+/// (+22-29 % in heavy scenes, RTX 4070 SUPER). Fewer processors keep the
+/// layer's: more threads there only stand in each other's way. The menu and
+/// `--set` still win (they are applied over these).
+fn cpu_pools(s: &mut BTreeMap<String, String>, cpus: usize) {
+    if cpus >= 24 {
+        for (k, v) in [("VICTORY_THIN_THREADS", "12"), ("VICTORY_UNDER_THREADS", "8"), ("VICTORY_LAND_THREADS", "8")] {
+            s.insert(k.to_owned(), v.to_owned());
+        }
+    }
+}
+
 fn parse_menu(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|l| l.split_once('='))
@@ -323,6 +337,7 @@ fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (
         .unwrap_or(o.fps);
 
     let mut s: BTreeMap<String, String> = SETTINGS.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    cpu_pools(&mut s, std::thread::available_parallelism().map(usize::from).unwrap_or(0));
     let mut set = |k: &str, v: &str| drop(s.insert(k.to_owned(), v.to_owned()));
     if !series_s {
         match res {
@@ -982,6 +997,17 @@ pub(crate) fn hold_window() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn larger_pools_only_from_24_processors() {
+        let mut s = BTreeMap::new();
+        cpu_pools(&mut s, 16);
+        assert!(s.is_empty());
+        cpu_pools(&mut s, 28);
+        assert_eq!(s.get("VICTORY_THIN_THREADS").map(String::as_str), Some("12"));
+        assert_eq!(s.get("VICTORY_UNDER_THREADS").map(String::as_str), Some("8"));
+        assert_eq!(s.get("VICTORY_LAND_THREADS").map(String::as_str), Some("8"));
+    }
 
     fn options() -> Play {
         Play {

@@ -37,6 +37,10 @@ pub(crate) struct Pending {
     queue_state: AtomicU8,
     /// Taken by a worker from [`Queue::slow`].
     was_slow: AtomicBool,
+    /// A frame's wait for it ran out (not a pass over the screen): later
+    /// frames do not wait for it again while its worker goes on (from
+    /// tiadiff/VIctory-NVIDIA-LowStutter 9693551).
+    waited_out: AtomicBool,
     made: OnceLock<Option<HostPipeline>>,
     /// What identifies it across runs (shader containers and state), and
     /// whether a draw or dispatch has requested it yet.
@@ -175,6 +179,7 @@ impl Pending {
             graphics,
             queue_state: AtomicU8::new(NOT_QUEUED),
             was_slow: AtomicBool::new(false),
+            waited_out: AtomicBool::new(false),
             made: OnceLock::new(),
             key: key.finalize().to_hex()[..32].to_owned(),
             used: AtomicBool::new(false),
@@ -350,10 +355,32 @@ fn shared_budget() -> bool {
     *ON.get_or_init(|| std::env::var_os("VICTORY_PIPELINE_WAIT_SHARED").is_none_or(|v| v != "0"))
 }
 
+/// Whether a pipeline (not a pass over the screen) whose wait ran out in one
+/// frame is not waited for again in later frames while its worker makes it:
+/// one wait, not a stall in each frame until it is made.
+/// On by default; `VICTORY_PIPELINE_WAIT_ONCE=0` waits in every frame as before.
+fn wait_once() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_PIPELINE_WAIT_ONCE").is_none_or(|v| v != "0"))
+}
+
 /// Waits for `p` while frame `frame` has budget left.
 fn wait(p: &Pending, frame: u64) {
+    if !waits_again(p, wait_once()) {
+        return;
+    }
     let screen = p.screen && screens_first();
     let budget = if screen { screen_budget() } else { wait_budget() };
+    wait_with_budget(p, frame, screen, budget);
+}
+
+/// Whether `p` is waited for (again): not an ordinary pipeline whose wait
+/// already ran out, when waiting once; a pass over the screen always is.
+fn waits_again(p: &Pending, once: bool) -> bool {
+    p.screen || !once || !p.waited_out.load(Ordering::Relaxed)
+}
+
+fn wait_with_budget(p: &Pending, frame: u64, screen: bool, budget: Duration) {
     if budget.is_zero() {
         return;
     }
@@ -387,6 +414,9 @@ fn wait(p: &Pending, frame: u64) {
         held = done.wait_timeout(held, rest).unwrap_or_else(|e| e.into_inner()).0;
     }
     drop(held);
+    if !p.screen && p.made.get().is_none() {
+        p.waited_out.store(true, Ordering::Relaxed);
+    }
     let waited = started.elapsed().min(left);
     if screen && waited > Duration::from_millis(500) {
         tracing::info!(
@@ -648,6 +678,22 @@ mod tests {
         assert_eq!(worker_count_for(None, 16, true), 8);
         assert_eq!(worker_count_for(None, 24, true), 8);
         assert_eq!(worker_count_for(Some(12), 8, true), 12);
+    }
+
+    /// A wait that ran out is not repeated in the next frame (the worker
+    /// is still making it): the second call returns at once.
+    #[test]
+    fn a_slow_pipeline_is_waited_for_once() {
+        let p = Pending::new(Vec::new(), None);
+        p.queue_state.store(MAKING, Ordering::Relaxed);
+        wait_with_budget(&p, 1000, false, Duration::from_millis(10));
+        assert!(p.waited_out.load(Ordering::Relaxed));
+        assert!(!waits_again(&p, true));
+        assert!(waits_again(&p, false));
+        let mut screen = Pending::new(Vec::new(), None);
+        screen.screen = true;
+        screen.waited_out.store(true, Ordering::Relaxed);
+        assert!(waits_again(&screen, true));
     }
 
     /// A first use queues the pipeline and, within the budget, gets the
