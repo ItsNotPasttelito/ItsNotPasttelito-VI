@@ -399,6 +399,16 @@
             </StackPanel>
 
             <Button x:Name="BtnPlay" Style="{StaticResource Primary}" Height="70" Margin="0,18,0,0"/>
+            <StackPanel Orientation="Horizontal" Margin="2,12,0,0">
+              <Border CornerRadius="5" Background="#2A1D47" BorderBrush="#4B3A78" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
+                <TextBlock Text="F1" FontSize="11" FontWeight="Bold" Foreground="#FF8AC0"/>
+              </Border>
+              <TextBlock x:Name="F1Hint" FontSize="12" Foreground="{StaticResource Sub}" Margin="8,0,14,0" VerticalAlignment="Center"/>
+              <Border CornerRadius="5" Background="#2A1D47" BorderBrush="#4B3A78" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
+                <TextBlock Text="F3" FontSize="11" FontWeight="Bold" Foreground="#FF8AC0"/>
+              </Border>
+              <TextBlock x:Name="F3Hint" FontSize="12" Foreground="{StaticResource Sub}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
             <DockPanel Margin="2,12,0,0">
               <TextBlock x:Name="LinkLog" DockPanel.Dock="Right" FontSize="12" Foreground="#A898CC" Cursor="Hand" TextDecorations="Underline"/>
               <TextBlock x:Name="LinkStop" DockPanel.Dock="Right" FontSize="12" Foreground="#FF8A8A" Cursor="Hand" TextDecorations="Underline" Margin="0,0,16,0"/>

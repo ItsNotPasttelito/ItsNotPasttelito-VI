@@ -37,8 +37,11 @@ namespace Pasttelito
         // ---- Typed views -------------------------------------------------------------------
 
         public string GameDir { get { return Get("GameDir", ""); } set { Set("GameDir", value); } }
-        public string CacheDir { get { return Get("CacheDir", Path.Combine(Home, "cache")); } set { Set("CacheDir", value); } }
-        public string DataDir { get { return Get("DataDir", Path.Combine(Home, "data")); } set { Set("DataDir", value); } }
+        // Shaders and saves where victory.exe keeps them by itself (%LOCALAPPDATA%\victory\cache
+        // and \data): shared with victory.exe started on its own, and outside the launcher's
+        // folder, so an update of the launcher or of victory.exe never touches the saves.
+        public string CacheDir { get { return Get("CacheDir", Path.Combine(Game.VictoryHome, "cache")); } set { Set("CacheDir", value); } }
+        public string DataDir { get { return Get("DataDir", Path.Combine(Game.VictoryHome, "data")); } set { Set("DataDir", value); } }
         public string LogDir { get { return Get("LogDir", Path.Combine(Home, "logs")); } set { Set("LogDir", value); } }
         public string StreamlineDir { get { return Get("StreamlineDir", Path.Combine(Home, "streamline")); } set { Set("StreamlineDir", value); } }
 
@@ -63,8 +66,40 @@ namespace Pasttelito
         public bool FpsLine { get { return Get("FpsLine", "1") == "1"; } set { Set("FpsLine", value ? "1" : "0"); } }
         /// "normal", "above", "high".
         public string Priority { get { return Get("Priority", "above"); } set { Set("Priority", value); } }
-        /// "auto", "es", "en".
-        public string Language { get { return Get("Language", "auto"); } set { Set("Language", value); } }
+        /// "en" (the default, as the launcher first opens) or "es".
+        public string Language { get { return Get("Language", "en") == "es" ? "es" : "en"; } set { Set("Language", value); } }
+
+        /// An F1 menu setting the launcher was given (F1Items), or null: not set by the launcher.
+        public string F1(string var) { return Has("F1." + var) ? Get("F1." + var, "") : null; }
+        public void SetF1(string var, string value) { Set("F1." + var, value); }
+
+        /// Puts every choice back within what the layer and this card take, so a start never
+        /// gets a value it does not know (an older file, a hand edit, F1 on another PC).
+        public void Sanitize(Hardware hw)
+        {
+            if (Console != "series-s" && Console != "series-x") Console = "series-s";
+            if (XRes != "1440" && XRes != "1080to1440" && XRes != "4k") XRes = "1440";
+            if (Array.IndexOf(new[] { "off", "dlaa", "quality", "balanced", "performance" }, Dlss) < 0) Dlss = "performance";
+            if (FgType != "auto" && FgType != "dlss" && FgType != "fsr") FgType = "auto";
+            if (Array.IndexOf(new[] { 30, 60, 120, 1000 }, Fps) < 0) Fps = Fps > 0 && Fps <= 1000 ? Fps : 1000;
+            int fg = FrameGen;
+            if (fg == 1) fg = 2;
+            if (fg < 0 || fg > 6) fg = 0;
+            if (!hw.HasDlssFrameGen)
+            {
+                // No NVIDIA frame generation here: AMD's FSR 3, 2x at most.
+                if (fg > 2) fg = 2;
+                if (FgType == "dlss") FgType = "auto";
+            }
+            else if (Dlss == "off" && FgType != "fsr") fg = 0; // NVIDIA's frame generation runs with DLSS
+            FrameGen = fg;
+            if (Priority != "normal" && Priority != "above" && Priority != "high") Priority = "above";
+            foreach (F1Item i in F1Item.Every)
+            {
+                string v = F1(i.Var);
+                if (v != null && !i.Allows(v)) values.Remove("F1." + i.Var);
+            }
+        }
         /// Further switches, "NAME=value" separated by spaces or new lines (advanced).
         public string Extra { get { return Get("Extra", ""); } set { Set("Extra", value); } }
         /// "used" (the pipelines played with: minutes) or "all" (every known one: about an hour).
@@ -150,6 +185,8 @@ namespace Pasttelito
                 Console = "series-s"; Dlss = "performance"; FrameGen = 0; FgType = "auto"; LowMemory = hw.VramGb > 0 && hw.VramGb < 11.5;
             }
             Fps = 1000; WaterLight = false; RayTracing = false; Fullscreen = true; FpsLine = true;
+            // F1's other settings back to the play defaults (written out, so F1's file follows).
+            foreach (F1Item i in F1Item.Every) SetF1(i.Var, i.Default);
             Set("DefaultsFor", hw.GpuName + " " + hw.VramGb.ToString("0") + " GB");
         }
 

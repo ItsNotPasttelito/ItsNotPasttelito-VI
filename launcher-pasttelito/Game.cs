@@ -142,6 +142,11 @@ namespace Pasttelito
             add("VICTORY_WATER_LIGHT", s.WaterLight ? "1" : "");
             add("VICTORY_BVH_BUILDER", s.RayTracing ? "1" : "");
             add("VICTORY_LEVELS_ON_DEMAND", s.LowMemory ? "1" : "0");
+            foreach (F1Item i in F1Item.Every)
+            {
+                string v = s.F1(i.Var);
+                if (v != null && i.Allows(v)) add(i.Var, v);
+            }
             foreach (var kv in ExtraPairs(s.Extra)) add(kv.Key, kv.Value);
             return o;
         }
@@ -211,6 +216,48 @@ namespace Pasttelito
             v = Find(m, "VICTORY_WATER_LIGHT"); if (v != null) s.WaterLight = v == "1";
             v = Find(m, "VICTORY_BVH_BUILDER"); if (v != null) s.RayTracing = v == "1";
             v = Find(m, "VICTORY_LEVELS_ON_DEMAND"); if (v != null) s.LowMemory = v == "1";
+            foreach (F1Item i in F1Item.Every)
+            {
+                v = Find(m, i.Var);
+                if (v != null && i.Allows(v)) s.SetF1(i.Var, v);
+            }
+        }
+
+        // ---- Saves -----------------------------------------------------------------------------
+
+        /// Before each start, a copy of the saves (every title's `saves` and `storage` under the
+        /// data folder) into the launcher's folder, the newest ten kept: a bad start or update
+        /// cannot take a game's progress with it. Small (the game's saves are a few MB).
+        public static void BackupSaves(Settings s)
+        {
+            try
+            {
+                if (!Directory.Exists(s.DataDir)) return;
+                string root = Path.Combine(Settings.Home, "copias-partidas");
+                string to = Path.Combine(root, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
+                bool any = false;
+                foreach (string title in Directory.GetDirectories(s.DataDir))
+                    foreach (string part in new[] { "saves", "storage" })
+                    {
+                        string from = Path.Combine(title, part);
+                        if (!Directory.Exists(from)) continue;
+                        CopyTree(from, Path.Combine(to, Path.GetFileName(title), part));
+                        any = true;
+                    }
+                if (!any) return;
+                var old = new List<string>(Directory.GetDirectories(root));
+                old.Sort(StringComparer.Ordinal);
+                for (int i = 0; i < old.Count - 10; i++)
+                    try { Directory.Delete(old[i], true); } catch (Exception) { }
+            }
+            catch (Exception) { /* a copy that could not be made does not stop the game */ }
+        }
+
+        static void CopyTree(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+            foreach (string d in Directory.GetDirectories(from)) CopyTree(d, Path.Combine(to, Path.GetFileName(d)));
         }
 
         // ---- Starting ------------------------------------------------------------------------
@@ -236,6 +283,7 @@ namespace Pasttelito
             string title = TitlePath(s);
             if (!File.Exists(title)) throw new InvalidOperationException(L.T("No se encuentra el juego: ", "The game is not found: ") + title);
             if (victory == null) throw new InvalidOperationException(L.T("Falta victory.exe junto al launcher.", "victory.exe is missing beside the launcher."));
+            BackupSaves(s);
             PushMenu(s);
             s.Save();
 
@@ -372,7 +420,9 @@ namespace Pasttelito
         /// What a preload depends on, in one line.
         public static string Stamp(Settings s, string victory, Hardware hw)
         {
-            return FileStamp(victory ?? "") + "#" + FileStamp(Game.TitlePath(s)) + "#" + hw.DriverVersion + "#" + s.CacheDir.ToLowerInvariant();
+            // (With the switches the translations depend on that the launcher can change.)
+            return FileStamp(victory ?? "") + "#" + FileStamp(Game.TitlePath(s)) + "#" + hw.DriverVersion + "#" + s.CacheDir.ToLowerInvariant()
+                + "#" + (s.F1("VICTORY_EARLY_DEPTH") ?? "1") + "#" + s.Extra.Replace("\r", "").Replace("\n", " ").Trim();
         }
 
         public static void MarkDone(Settings s, string victory, Hardware hw)

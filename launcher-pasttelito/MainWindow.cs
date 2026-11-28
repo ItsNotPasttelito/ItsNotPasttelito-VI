@@ -35,7 +35,7 @@ namespace Pasttelito
         Border appIcon, logoBox, setupIcon, shaderCard;
         TextBlock gameName, gameSub, qualityTitle, qualitySummary, shaderTitle, shaderText, shaderOkText,
             linkCompileAgain, linkLog, linkStop, hwText, setupTitle, setupText, setupError, compileTitle,
-            compilePhase, compilePercent, compileDetail, compileNote, settingsTitle, dialogTitle, dialogText;
+            compilePhase, compilePercent, compileDetail, compileNote, settingsTitle, dialogTitle, dialogText, f1Hint, f3Hint;
         WrapPanel qualityPills;
         StackPanel shaderOk, settingsBody;
         Button btnSettings, btnMin, btnClose, btnCompile, btnPlay, btnPickGame, btnPickVictory,
@@ -62,6 +62,45 @@ namespace Pasttelito
         Action toolDone;
 
         Action dialogYesAction, dialogNoAction;
+
+        // The background's slow drift (as a console's home screen does)
+        System.Windows.Media.Animation.AnimationClock driftX, driftY;
+
+        void StartDrift()
+        {
+            var scale = new ScaleTransform(1.07, 1.07);
+            var move = new TranslateTransform();
+            var g = new TransformGroup();
+            g.Children.Add(scale);
+            g.Children.Add(move);
+            artBg.RenderTransformOrigin = new Point(0.5, 0.5);
+            artBg.RenderTransform = g;
+            var ease = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut };
+            var ax = new System.Windows.Media.Animation.DoubleAnimation(-26, 26, TimeSpan.FromSeconds(40))
+                { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever, EasingFunction = ease };
+            var ay = new System.Windows.Media.Animation.DoubleAnimation(-9, 9, TimeSpan.FromSeconds(29))
+                { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever, EasingFunction = ease };
+            // 30 frames a second is plenty for something this slow, and lighter on the PC.
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(ax, 30);
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(ay, 30);
+            driftX = ax.CreateClock();
+            driftY = ay.CreateClock();
+            move.ApplyAnimationClock(TranslateTransform.XProperty, driftX);
+            move.ApplyAnimationClock(TranslateTransform.YProperty, driftY);
+            UpdateDrift();
+        }
+
+        /// Moving only while it can be seen and wanted (not minimized, not while playing).
+        void UpdateDrift()
+        {
+            if (driftX == null) return;
+            bool on = s.Get("MovingArt", "1") == "1" && w.WindowState != WindowState.Minimized && !running;
+            foreach (var c in new[] { driftX, driftY })
+            {
+                if (on && c.IsPaused) c.Controller.Resume();
+                else if (!on && !c.IsPaused) c.Controller.Pause();
+            }
+        }
 
         T Part<T>(string name) where T : class
         {
@@ -132,6 +171,8 @@ namespace Pasttelito
             btnCompileLog.Click += (o, e) => OpenFile(Game.ConsoleLog(s, true));
             dialogYes.Click += (o, e) => CloseDialog(true);
             dialogNo.Click += (o, e) => CloseDialog(false);
+            f1Hint = Part<TextBlock>("F1Hint"); f3Hint = Part<TextBlock>("F3Hint");
+            w.StateChanged += (o, e) => UpdateDrift();
             w.KeyDown += OnKey;
             w.Closing += OnClosing;
             w.Activated += (o, e) => { if (!running && !compiling) RefreshShaderAsync(); };
@@ -139,6 +180,7 @@ namespace Pasttelito
             Texts();
             Refresh();
             RefreshShaderAsync();
+            StartDrift();
 
             timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Interval = TimeSpan.FromMilliseconds(1000);
@@ -191,6 +233,8 @@ namespace Pasttelito
             qualityTitle.Text = L.T("CALIDAD", "QUALITY");
             linkLog.Text = L.T("Ver registro", "View log");
             linkStop.Text = L.T("Cerrar el juego", "Close the game");
+            f1Hint.Text = L.T("en el juego: ajustes (DLSS, frame gen, FPS, imagen...)", "in the game: settings (DLSS, frame gen, FPS, picture...)");
+            f3Hint.Text = L.T("estadísticas", "stats");
             linkCompileAgain.Text = L.T("Compilar otra vez", "Make again");
             setupTitle.Text = L.T("Agrega tu juego", "Add your game");
             setupText.Text = L.T("Elige el archivo " + Game.TitleExe + " de tu copia del juego (la carpeta del juego). El launcher no copia ni cambia nada en ella: solo la lee.",
@@ -435,6 +479,7 @@ namespace Pasttelito
         {
             try
             {
+                s.Sanitize(hw);
                 started = Game.Start(s, victory, preload);
                 startedAt = lastSeen = DateTime.Now;
                 wasRunning = true; // (so a start that ends at once is noticed too)
@@ -516,6 +561,7 @@ namespace Pasttelito
                 startedAt = DateTime.MinValue;
             }
             wasRunning = running;
+            UpdateDrift();
             ShowPlay();
             ShowShader();
         }
@@ -550,6 +596,7 @@ namespace Pasttelito
             ShowCompile();
             try
             {
+                s.Sanitize(hw);
                 started = Game.Start(s, victory, true);
                 startedAt = DateTime.Now;
             }
@@ -811,9 +858,12 @@ namespace Pasttelito
 
         WrapPanel Choice(string label, string group, string[][] options, string current, Action<string> pick, Func<string, bool> enabled)
         {
-            var title = new TextBlock { Text = label };
-            title.Style = (Style)w.FindResource("Label");
-            settingsBody.Children.Add(title);
+            if (label != null)
+            {
+                var title = new TextBlock { Text = label };
+                title.Style = (Style)w.FindResource("Label");
+                settingsBody.Children.Add(title);
+            }
             var wrap = new WrapPanel();
             foreach (string[] o in options)
             {
@@ -883,6 +933,11 @@ namespace Pasttelito
             bool rtx = hw.IsNvidiaRtx;
             string sl = Game.FindStreamline(s, victory);
 
+            // Language first, so it is easy to find; it changes the whole launcher at once.
+            Header(L.T("Idioma · Language", "Language · Idioma"));
+            Choice(null, "lang", new[] { new[] { "en", "English", "English" }, new[] { "es", "Español", "Español" } },
+                s.Language, v => { s.Language = v; L.Init(v); SaveQuietly(); Texts(); Refresh(); BuildSettingsLater(); }, null);
+
             Header(L.T("Imagen", "Picture"));
             Choice(L.T("Consola", "Console"), "console", new[] {
                     new[] { "series-s", "Series S · más rápido", "Series S · faster" },
@@ -905,12 +960,13 @@ namespace Pasttelito
                     new[] { "quality", "Calidad", "Quality" },
                     new[] { "balanced", "Equilibrado", "Balanced" },
                     new[] { "performance", "Rendimiento", "Performance" } },
-                s.Dlss, v => s.Dlss = v, v => rtx || v == "off" || v == "performance");
+                s.Dlss, v => { s.Dlss = v; s.Sanitize(hw); BuildSettingsLater(); }, v => rtx || v == "off" || v == "performance");
             if (!rtx)
                 Note(L.T("Tu gráfica no tiene DLSS: el juego usa su propio escalado (FidelityFX).", "Your card has no DLSS: the game uses its own upscaling (FidelityFX)."), null);
             Choice(L.T("Generación de fotogramas (frame gen)", "Frame generation"), "fg", new[] {
                     new[] { "0", "No", "Off" }, new[] { "2", "2x", "2x" }, new[] { "3", "3x", "3x" }, new[] { "4", "4x", "4x" } },
-                s.FrameGen.ToString(), v => s.FrameGen = int.Parse(v), v => v == "0" || v == "2" || hw.HasDlssFrameGen);
+                s.FrameGen.ToString(), v => s.FrameGen = int.Parse(v),
+                v => v == "0" || ((v == "2" || hw.HasDlssFrameGen) && (s.Dlss != "off" || !hw.HasDlssFrameGen || s.FgType == "fsr")));
             Note(hw.HasDlssFrameGen
                     ? L.T("Muestra fotogramas extra generados por la gráfica: más fluido. Necesita DLSS encendido. Funciona con la ventana del juego activa.",
                           "Shows extra frames made by the card: smoother. Needs DLSS on. Works while the game's window is active.")
@@ -938,18 +994,20 @@ namespace Pasttelito
 
             Header("Launcher");
             Switch(L.T("Abrir con consola", "Start with a console"), L.T("Una ventana con lo que va pasando (para ver errores).", "A window with what is going on (to see errors)."), s.ShowConsole, v => s.ShowConsole = v);
+            Switch(L.T("Fondo en movimiento", "Moving background"), L.T("El arte del juego se mueve despacio, como en la consola.", "The game art drifts slowly, as on a console."), s.Get("MovingArt", "1") == "1", v => { s.Set("MovingArt", v ? "1" : "0"); UpdateDrift(); });
             Switch(L.T("Minimizar el launcher al jugar", "Minimize the launcher while playing"), null, s.Get("MinimizeOnPlay", "1") == "1", v => s.Set("MinimizeOnPlay", v ? "1" : "0"));
             Switch(L.T("Prioridad alta para el juego", "High priority for the game"), L.T("Le da preferencia al juego en el procesador.", "Gives the game the processor first."),
                    s.Priority != "normal", v => s.Priority = v ? "above" : "normal");
-            Choice(L.T("Idioma", "Language"), "lang", new[] {
-                    new[] { "auto", "Automático", "Automatic" }, new[] { "es", "Español", "Español" }, new[] { "en", "English", "English" } },
-                s.Language, v => s.Language = v, null);
 
             Header(L.T("Carpetas y archivos", "Folders and files"));
             PathRow(L.T("Juego", "Game"), s.GameDir, L.T("Cambiar", "Change"), () => { PickGame(); BuildSettingsLater(); });
             PathRow("victory.exe", victory ?? "", L.T("Cambiar", "Change"), () => { PickVictory(); BuildSettingsLater(); });
             PathRow(L.T("Shaders (caché)", "Shaders (cache)"), s.CacheDir, L.T("Cambiar", "Change"), () => PickFolder(v => s.CacheDir = v, s.CacheDir));
             PathRow(L.T("Partidas y datos", "Saves and data"), s.DataDir, L.T("Cambiar", "Change"), () => PickFolder(v => s.DataDir = v, s.DataDir));
+            PathRow(L.T("Copias de tus partidas", "Backups of your saves"),
+                    L.T("Antes de cada inicio se copian (las 10 últimas). Actualizar el launcher o victory.exe no toca tus partidas.",
+                        "Copied before every start (the last 10). Updating the launcher or victory.exe never touches your saves."),
+                    L.T("Abrir", "Open"), () => OpenFolder(Path.Combine(Settings.Home, "copias-partidas")));
             PathRow(L.T("DLSS de NVIDIA", "NVIDIA DLSS"), sl ?? L.T("No está en este PC", "Not on this PC"),
                     sl == null && rtx ? L.T("Descargar de NVIDIA", "Get from NVIDIA") : null,
                     () => GetTool("get-dlss", L.T("Descargando DLSS de NVIDIA…", "Downloading NVIDIA DLSS…"), BuildSettingsLater));
@@ -957,6 +1015,18 @@ namespace Pasttelito
                 PathRow(L.T("FSR 3 de AMD (frame gen)", "AMD FSR 3 (frame gen)"), L.T("Para frame gen en esta gráfica", "For frame generation on this card"),
                         L.T("Descargar de AMD", "Get from AMD"),
                         () => GetTool("get-fsr", L.T("Descargando FSR 3 de AMD…", "Downloading AMD FSR 3…"), BuildSettingsLater));
+
+            Header(L.T("Más ajustes del juego (los del menú F1)", "More game settings (the F1 menu's)"));
+            Note(L.T("Los mismos que el menú F1 dentro del juego, con sus mismos valores. Se aplican al abrir el juego.",
+                     "The same as the in-game F1 menu, with the same values. They apply when the game starts."), null);
+            foreach (F1Item item in F1Item.Every)
+            {
+                if (item.Only != null && !item.Only(hw)) continue;
+                F1Item it = item;
+                string now = s.F1(it.Var) ?? it.Default;
+                Choice(L.T(it.Es, it.En), "f1" + it.Var, it.Values, now, v => s.SetF1(it.Var, v), null);
+                if (it.NoteEs != null) Note(L.T(it.NoteEs, it.NoteEn), null);
+            }
 
             Header(L.T("Avanzado", "Advanced"));
             var t = new TextBlock { Text = L.T("Interruptores extra (VICTORY_NOMBRE=valor, uno por línea)", "Extra switches (VICTORY_NAME=value, one a line)") };

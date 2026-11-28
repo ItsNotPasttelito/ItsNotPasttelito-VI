@@ -12,11 +12,10 @@ namespace Pasttelito
     {
         public static bool Es = true;
 
+        /// "es": Spanish; anything else: English (the launcher first opens in English).
         public static void Init(string language)
         {
-            if (language == "es") Es = true;
-            else if (language == "en") Es = false;
-            else Es = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es";
+            Es = language == "es";
         }
 
         public static string T(string es, string en) { return Es ? es : en; }

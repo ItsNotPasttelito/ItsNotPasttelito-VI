@@ -52,6 +52,7 @@ namespace Pasttelito
                         TrySave(s);
                     }
                     Game.PullMenu(s);
+                    s.Sanitize(hw);
                     L.Init(s.Language);
                     if (args.Length >= 1 && args[0] == "--status")
                     {
