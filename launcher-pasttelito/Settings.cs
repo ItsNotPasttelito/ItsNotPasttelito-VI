@@ -1,0 +1,175 @@
+// ItsNotPasttelito VI - settings: one key=value file under %LOCALAPPDATA%\ItsNotPasttelito.
+// C# 5 (the .NET Framework compiler every Windows 10/11 has): no newer syntax here.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace Pasttelito
+{
+    public sealed class Settings
+    {
+        // Where the launcher keeps its own things (settings, cache, saves, logs, NVIDIA's files).
+        public static string Home
+        {
+            get
+            {
+                string named = Environment.GetEnvironmentVariable("PASTTELITO_HOME");
+                if (!string.IsNullOrEmpty(named)) return named;
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ItsNotPasttelito");
+            }
+        }
+
+        public static string FilePath { get { return Path.Combine(Home, "settings.ini"); } }
+
+        readonly Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        public string Get(string key, string fallback)
+        {
+            string v;
+            return values.TryGetValue(key, out v) && v != null ? v : fallback;
+        }
+
+        public void Set(string key, string value) { values[key] = value ?? ""; }
+
+        public bool Has(string key) { return values.ContainsKey(key); }
+
+        // ---- Typed views -------------------------------------------------------------------
+
+        public string GameDir { get { return Get("GameDir", ""); } set { Set("GameDir", value); } }
+        public string CacheDir { get { return Get("CacheDir", Path.Combine(Home, "cache")); } set { Set("CacheDir", value); } }
+        public string DataDir { get { return Get("DataDir", Path.Combine(Home, "data")); } set { Set("DataDir", value); } }
+        public string LogDir { get { return Get("LogDir", Path.Combine(Home, "logs")); } set { Set("LogDir", value); } }
+        public string StreamlineDir { get { return Get("StreamlineDir", Path.Combine(Home, "streamline")); } set { Set("StreamlineDir", value); } }
+
+        /// "series-s" or "series-x".
+        public string Console { get { return Get("Console", "series-s"); } set { Set("Console", value); } }
+        /// Series X picture: "1440", "1080to1440", "4k" (the layer's own names, play.rs RESOLUTIONS).
+        public string XRes { get { return Get("XRes", "1440"); } set { Set("XRes", value); } }
+        /// "off", "dlaa", "quality", "balanced", "performance" (play.rs DLSS_MODES).
+        public string Dlss { get { return Get("Dlss", "performance"); } set { Set("Dlss", value); } }
+        /// Frames shown for each one rendered: 0 (off), 2..6.
+        public int FrameGen { get { return ParseInt(Get("FrameGen", "0"), 0); } set { Set("FrameGen", value.ToString()); } }
+        /// "auto", "dlss", "fsr".
+        public string FgType { get { return Get("FgType", "auto"); } set { Set("FgType", value); } }
+        /// Frames a second at most: 30, 60, 120 or 1000 (no cap).
+        public int Fps { get { return ParseInt(Get("Fps", "1000"), 1000); } set { Set("Fps", value.ToString()); } }
+        public bool WaterLight { get { return Get("WaterLight", "0") == "1"; } set { Set("WaterLight", value ? "1" : "0"); } }
+        public bool RayTracing { get { return Get("RayTracing", "0") == "1"; } set { Set("RayTracing", value ? "1" : "0"); } }
+        /// Texture detail on demand (less video memory, may blur): only offered under 12 GB.
+        public bool LowMemory { get { return Get("LowMemory", "0") == "1"; } set { Set("LowMemory", value ? "1" : "0"); } }
+        public bool Fullscreen { get { return Get("Fullscreen", "1") == "1"; } set { Set("Fullscreen", value ? "1" : "0"); } }
+        public bool ShowConsole { get { return Get("ShowConsole", "0") == "1"; } set { Set("ShowConsole", value ? "1" : "0"); } }
+        public bool FpsLine { get { return Get("FpsLine", "1") == "1"; } set { Set("FpsLine", value ? "1" : "0"); } }
+        /// "normal", "above", "high".
+        public string Priority { get { return Get("Priority", "above"); } set { Set("Priority", value); } }
+        /// "auto", "es", "en".
+        public string Language { get { return Get("Language", "auto"); } set { Set("Language", value); } }
+        /// Further switches, "NAME=value" separated by spaces or new lines (advanced).
+        public string Extra { get { return Get("Extra", ""); } set { Set("Extra", value); } }
+        /// "used" (the pipelines played with: minutes) or "all" (every known one: about an hour).
+        public string WarmKind { get { return Get("WarmKind", "used"); } set { Set("WarmKind", value); } }
+
+        static int ParseInt(string s, int fallback)
+        {
+            int n;
+            return int.TryParse(s, out n) ? n : fallback;
+        }
+
+        // ---- File -------------------------------------------------------------------------
+
+        public static Settings Load()
+        {
+            var s = new Settings();
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    foreach (string raw in File.ReadAllLines(FilePath, Encoding.UTF8))
+                    {
+                        string line = raw.Trim();
+                        if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";")) continue;
+                        int eq = line.IndexOf('=');
+                        if (eq <= 0) continue;
+                        // Extra keeps its line breaks escaped as \n.
+                        s.values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim().Replace("\\n", "\n");
+                    }
+                }
+            }
+            catch (Exception) { /* unreadable: defaults */ }
+            return s;
+        }
+
+        public void Save()
+        {
+            Directory.CreateDirectory(Home);
+            var sb = new StringBuilder();
+            sb.AppendLine("# ItsNotPasttelito VI - settings (the launcher writes this file)");
+            var keys = new List<string>(values.Keys);
+            keys.Sort(StringComparer.OrdinalIgnoreCase);
+            foreach (string k in keys)
+                sb.Append(k).Append('=').AppendLine((values[k] ?? "").Replace("\r", "").Replace("\n", "\\n"));
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
+            if (File.Exists(FilePath)) File.Delete(FilePath);
+            File.Move(tmp, FilePath);
+        }
+
+        // ---- Defaults by card (the user's rule: never lower other PCs' picture) -------------
+
+        /// First start: picks settings for the card found. Everything stays changeable.
+        public void ApplyDefaultsFor(Hardware hw)
+        {
+            if (hw.IsNvidiaRtx && hw.VramGb >= 11.5)
+            {
+                // 12 GB and more: the profile the layer is tuned on (play.rs defaults).
+                Console = "series-x"; XRes = "1440"; Dlss = "quality";
+                FrameGen = 0; FgType = "auto"; LowMemory = false;
+            }
+            else if (hw.IsNvidiaRtx && hw.RtxSeries >= 40)
+            {
+                // 8 GB RTX 40: the fastest measured (RTX 4060: 19.3 fps rendered, ~38 shown).
+                Console = "series-s"; Dlss = "performance"; FrameGen = 2; FgType = "dlss"; LowMemory = false;
+            }
+            else if (hw.IsNvidiaRtx)
+            {
+                // RTX 20/30: DLSS upscaling yes, NVIDIA frame generation no.
+                Console = "series-s"; Dlss = "performance"; FrameGen = 0; FgType = "auto"; LowMemory = hw.VramGb < 11.5;
+            }
+            else
+            {
+                // Other cards: the title's own FidelityFX upscaling at half size.
+                Console = "series-s"; Dlss = "performance"; FrameGen = 0; FgType = "auto"; LowMemory = hw.VramGb > 0 && hw.VramGb < 11.5;
+            }
+            Fps = 1000; WaterLight = false; RayTracing = false; Fullscreen = true; FpsLine = true;
+            Set("DefaultsFor", hw.GpuName + " " + hw.VramGb.ToString("0") + " GB");
+        }
+
+        /// The quality presets of the main screen ("540p" ... "1440p"): console and DLSS mode.
+        /// Series S's output is 1920x1080 and DLSS/FidelityFX draw the scene at the mode's scale
+        /// (performance 0.5, balanced 0.58, quality 0.67, DLAA 1.0: crates\victory-gpu\src\streamline\plan.rs).
+        public void ApplyQuality(string preset)
+        {
+            switch (preset)
+            {
+                case "540": Console = "series-s"; Dlss = "performance"; break;
+                case "720": Console = "series-s"; Dlss = "quality"; break;
+                case "1080": Console = "series-s"; Dlss = "dlaa"; break;
+                case "1440": Console = "series-x"; XRes = "1440"; Dlss = "quality"; break;
+            }
+        }
+
+        /// Which quality preset the settings are (or "" if none).
+        public string QualityPreset
+        {
+            get
+            {
+                if (Console == "series-s" && Dlss == "performance") return "540";
+                if (Console == "series-s" && Dlss == "quality") return "720";
+                if (Console == "series-s" && Dlss == "dlaa") return "1080";
+                if (Console == "series-x" && XRes == "1440" && Dlss == "quality") return "1440";
+                return "";
+            }
+        }
+    }
+}

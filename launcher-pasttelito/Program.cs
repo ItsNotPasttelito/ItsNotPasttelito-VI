@@ -1,0 +1,105 @@
+// ItsNotPasttelito VI - start: one launcher at a time, settings, the window.
+// `--snapshot <file.png> [main|settings|setup|compile|dialog|shaders]`: a picture of the window
+// without showing it (for checking the look); nothing is started.
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Pasttelito
+{
+    static class Program
+    {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr FindWindow(string cls, string title);
+        [DllImport("user32.dll")]
+        static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr h);
+
+        [STAThread]
+        static int Main(string[] args)
+        {
+            bool snapshot = args.Length >= 2 && args[0] == "--snapshot";
+            bool first;
+            using (var one = new Mutex(true, snapshot ? "Local\\ItsNotPasttelitoVI-snapshot-" + Guid.NewGuid() : "Local\\ItsNotPasttelitoVI", out first))
+            {
+                if (!first)
+                {
+                    // Already open: bring that one to the front.
+                    IntPtr h = FindWindow(null, "ItsNotPasttelito VI");
+                    if (h != IntPtr.Zero) { ShowWindow(h, 9 /* SW_RESTORE */); SetForegroundWindow(h); }
+                    return 0;
+                }
+                var app = new Application();
+                app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                app.DispatcherUnhandledException += (o, e) =>
+                {
+                    Report(e.Exception);
+                    MessageBox.Show("Algo falló en el launcher (se guardó en " + CrashFile + "):\n\n" + e.Exception.Message,
+                                    "ItsNotPasttelito VI", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    e.Handled = true;
+                };
+                try
+                {
+                    Settings s = Settings.Load();
+                    Hardware hw = Hardware.Detect();
+                    if (!s.Has("DefaultsFor"))
+                    {
+                        s.ApplyDefaultsFor(hw);
+                        TrySave(s);
+                    }
+                    Game.PullMenu(s);
+                    L.Init(s.Language);
+                    if (args.Length >= 1 && args[0] == "--status")
+                    {
+                        // For checking: what the launcher sees, printed (nothing is started).
+                        string v = Game.FindVictory(s);
+                        DateTime t0 = DateTime.Now;
+                        ShaderState st = ShaderState.Check(s, v, hw);
+                        Console.WriteLine("gpu=" + hw.GpuName + " vram=" + hw.VramGb.ToString("0.0") + " rtx=" + hw.RtxSeries + " fg=" + hw.HasDlssFrameGen + " driver=" + hw.DriverVersion);
+                        Console.WriteLine("ram=" + hw.RamGb.ToString("0.0") + " commit=" + hw.CommitLimitGb.ToString("0.0") + " build=" + hw.WindowsBuild);
+                        Console.WriteLine("victory=" + v + " streamline=" + Game.FindStreamline(s, v) + " menu=" + Game.MenuFile);
+                        Console.WriteLine("shaders needed=" + st.Needed + " first=" + st.FirstTime + " new=" + st.NewPipelines + " (" + (DateTime.Now - t0).TotalMilliseconds.ToString("0") + " ms) " + st.Reason);
+                        return 0;
+                    }
+                    var ui = new Ui();
+                    Window w = ui.Build(s, hw);
+                    if (snapshot)
+                    {
+                        ui.Snapshot(args[1], args.Length > 2 ? args[2] : "main");
+                        return 0;
+                    }
+                    return app.Run(w);
+                }
+                catch (Exception e)
+                {
+                    Report(e);
+                    if (snapshot) { Console.Error.WriteLine(e); return 1; }
+                    MessageBox.Show("El launcher no pudo abrirse (detalles en " + CrashFile + "):\n\n" + e.Message,
+                                    "ItsNotPasttelito VI", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return 1;
+                }
+            }
+        }
+
+        static void TrySave(Settings s)
+        {
+            try { s.Save(); } catch (Exception) { }
+        }
+
+        static string CrashFile { get { return Path.Combine(Settings.Home, "launcher-errores.txt"); } }
+
+        static void Report(Exception e)
+        {
+            try
+            {
+                Directory.CreateDirectory(Settings.Home);
+                File.AppendAllText(CrashFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + e + "\r\n\r\n");
+            }
+            catch (Exception) { }
+        }
+    }
+}

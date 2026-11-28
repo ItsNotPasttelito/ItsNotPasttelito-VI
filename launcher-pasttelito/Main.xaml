@@ -1,0 +1,479 @@
+<!-- ItsNotPasttelito VI: the window. Loaded at run time (XamlReader); MainWindow.cs finds the
+     named parts and gives them their text and behaviour. -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ItsNotPasttelito VI" Width="1120" Height="680"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="14"
+        Foreground="#F4EEFF" UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Window.Resources>
+    <LinearGradientBrush x:Key="Accent" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#FF4FA3" Offset="0"/>
+      <GradientStop Color="#FF8A4C" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Card" Color="#E61B1230"/>
+    <SolidColorBrush x:Key="Line" Color="#3A2B5E"/>
+    <SolidColorBrush x:Key="Sub" Color="#C3B4E3"/>
+    <SolidColorBrush x:Key="Muted" Color="#8E7FB0"/>
+
+    <!-- JUGAR -->
+    <Style x:Key="Primary" TargetType="Button">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontSize" Value="24"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="glow" CornerRadius="16" Background="{StaticResource Accent}">
+                <Border.Effect>
+                  <DropShadowEffect BlurRadius="28" ShadowDepth="0" Color="#FF4FA3" Opacity="0.55"/>
+                </Border.Effect>
+              </Border>
+              <Border x:Name="hl" CornerRadius="16" Background="White" Opacity="0"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="hl" Property="Opacity" Value="0.13"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="hl" Property="Opacity" Value="0.25"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="hl" Property="Opacity" Value="0.10"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="glow" Property="Background" Value="#3A2F55"/>
+                <Setter TargetName="glow" Property="Effect" Value="{x:Null}"/>
+                <Setter Property="Foreground" Value="#B3A6D1"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Secondary buttons -->
+    <Style x:Key="Ghost" TargetType="Button">
+      <Setter Property="Foreground" Value="#F4EEFF"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="18,9"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="10" Background="#2A1D47" BorderBrush="#4B3A78" BorderThickness="1">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#372659"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="#FF6FA8"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#46306E"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="#FF6FA8"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="b" Property="Opacity" Value="0.45"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Orange: shaders to make -->
+    <Style x:Key="Warm" TargetType="Button" BasedOn="{StaticResource Ghost}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="10" Background="#33FF9F45" BorderBrush="#FFB061" BorderThickness="1">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#55FF9F45"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#77FF9F45"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="b" Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Title bar buttons -->
+    <Style x:Key="Chrome" TargetType="Button">
+      <Setter Property="Foreground" Value="#D9CCF5"/>
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="40"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="Transparent" CornerRadius="8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#22FFFFFF"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="ChromeClose" TargetType="Button" BasedOn="{StaticResource Chrome}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="Transparent" CornerRadius="0,15,0,8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#E81123"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Choice pills (radio buttons) -->
+    <Style x:Key="Pill" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#D9CCF5"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="Margin" Value="0,0,8,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Grid>
+              <Border x:Name="b" CornerRadius="10" Background="#241840" BorderBrush="#40305F" BorderThickness="1"/>
+              <Border x:Name="on" CornerRadius="10" Background="{StaticResource Accent}" Opacity="0"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="#FF6FA8"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="#FF6FA8"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="on" Property="Opacity" Value="1"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.35"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- On/off switches (check boxes) -->
+    <Style x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#F4EEFF"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Background="Transparent">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <ContentPresenter VerticalAlignment="Center" Margin="0,0,16,0"/>
+              <Grid Grid.Column="1" Width="44" Height="24" VerticalAlignment="Center">
+                <Border x:Name="track" CornerRadius="12" Background="#2C2048" BorderBrush="#54437E" BorderThickness="1"/>
+                <Border x:Name="trackOn" CornerRadius="12" Background="{StaticResource Accent}" Opacity="0"/>
+                <Ellipse x:Name="knob" Width="16" Height="16" Fill="#CFC3EA" HorizontalAlignment="Left" Margin="4,0,0,0"/>
+              </Grid>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="trackOn" Property="Opacity" Value="1"/>
+                <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="knob" Property="Margin" Value="0,0,4,0"/>
+                <Setter TargetName="knob" Property="Fill" Value="White"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="track" Property="BorderBrush" Value="#FF6FA8"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Field" TargetType="TextBox">
+      <Setter Property="Background" Value="#140D24"/>
+      <Setter Property="Foreground" Value="#F4EEFF"/>
+      <Setter Property="CaretBrush" Value="#FF8AC0"/>
+      <Setter Property="BorderBrush" Value="#40305F"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="b" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="#FF6FA8"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Bar" TargetType="ProgressBar">
+      <Setter Property="Height" Value="12"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border x:Name="PART_Track" CornerRadius="6" Background="#2A1D47"/>
+              <Border x:Name="PART_Indicator" CornerRadius="6" HorizontalAlignment="Left" Background="{StaticResource Accent}">
+                <Border.Effect>
+                  <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF6FA8" Opacity="0.6"/>
+                </Border.Effect>
+              </Border>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Thin scroll bar for the settings -->
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Border CornerRadius="4" Background="#4B3A78"/>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="H2" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#FF8AC0"/>
+      <Setter Property="Margin" Value="0,22,0,10"/>
+    </Style>
+    <Style x:Key="Label" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,10,0,8"/>
+    </Style>
+    <Style x:Key="Note" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Foreground" Value="#A898CC"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+  </Window.Resources>
+
+  <Border x:Name="Frame" CornerRadius="16" Background="#120B1F" BorderBrush="#33264F" BorderThickness="1">
+    <Grid x:Name="Root">
+      <!-- The game's art, on the right, fading into the dark on the left -->
+      <Image x:Name="ArtBg" Stretch="UniformToFill" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.95"/>
+      <Rectangle IsHitTestVisible="False">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#FF120B1F" Offset="0"/>
+            <GradientStop Color="#F2120B1F" Offset="0.36"/>
+            <GradientStop Color="#99120B1F" Offset="0.58"/>
+            <GradientStop Color="#22120B1F" Offset="1"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <Rectangle IsHitTestVisible="False">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#99120B1F" Offset="0"/>
+            <GradientStop Color="#00120B1F" Offset="0.16"/>
+            <GradientStop Color="#00120B1F" Offset="0.70"/>
+            <GradientStop Color="#E6120B1F" Offset="1"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+
+      <!-- Title bar -->
+      <Grid x:Name="TitleBar" VerticalAlignment="Top" Height="48" Background="Transparent">
+        <StackPanel Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center">
+          <Border x:Name="AppIcon" Width="26" Height="26" CornerRadius="7" Margin="0,0,10,0"/>
+          <TextBlock Text="ItsNotPasttelito" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text=" VI" FontSize="14.5" FontWeight="Black" Foreground="#FF6FA8" VerticalAlignment="Center"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <Button x:Name="BtnSettings" Style="{StaticResource Chrome}" Content="&#xE713;" Height="48"/>
+          <Button x:Name="BtnMin" Style="{StaticResource Chrome}" Content="&#xE921;" FontSize="10" Height="48"/>
+          <Button x:Name="BtnClose" Style="{StaticResource ChromeClose}" Content="&#xE8BB;" FontSize="10" Height="48"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- Main screen -->
+      <Grid x:Name="Main" Margin="52,70,52,30">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="452"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <DockPanel LastChildFill="False">
+          <StackPanel DockPanel.Dock="Top">
+            <Border x:Name="LogoBox" Width="104" Height="104" CornerRadius="22" HorizontalAlignment="Left" Background="#2A1D47">
+              <Border.Effect>
+                <DropShadowEffect BlurRadius="30" ShadowDepth="0" Color="#000000" Opacity="0.6"/>
+              </Border.Effect>
+            </Border>
+            <TextBlock x:Name="GameName" FontSize="32" FontWeight="Bold" Margin="0,18,0,0" TextWrapping="Wrap"/>
+            <TextBlock x:Name="GameSub" FontSize="13" Foreground="{StaticResource Sub}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="QualityTitle" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+            <WrapPanel x:Name="QualityPills"/>
+            <TextBlock x:Name="QualitySummary" Style="{StaticResource Note}" Margin="2,2,0,0"/>
+
+            <!-- Shaders: shown when they should be made -->
+            <Border x:Name="ShaderCard" Margin="0,18,0,0" CornerRadius="14" Padding="16,14" Background="#2A1A2E" BorderBrush="#7A4A3A" BorderThickness="1">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                  <TextBlock x:Name="ShaderTitle" FontWeight="Bold" Foreground="#FFC07A"/>
+                  <TextBlock x:Name="ShaderText" Style="{StaticResource Note}" Margin="0,3,0,0"/>
+                </StackPanel>
+                <Button x:Name="BtnCompile" Grid.Column="1" Style="{StaticResource Warm}" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+            <StackPanel x:Name="ShaderOk" Orientation="Horizontal" Margin="2,16,0,0">
+              <TextBlock Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#3DDC97" VerticalAlignment="Center" FontSize="12"/>
+              <TextBlock x:Name="ShaderOkText" Foreground="#9FE8C4" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
+              <TextBlock x:Name="LinkCompileAgain" FontSize="12.5" Foreground="#A898CC" Margin="14,0,0,0" Cursor="Hand" TextDecorations="Underline" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Button x:Name="BtnPlay" Style="{StaticResource Primary}" Height="70" Margin="0,18,0,0"/>
+            <DockPanel Margin="2,12,0,0">
+              <TextBlock x:Name="LinkLog" DockPanel.Dock="Right" FontSize="12" Foreground="#A898CC" Cursor="Hand" TextDecorations="Underline"/>
+              <TextBlock x:Name="LinkStop" DockPanel.Dock="Right" FontSize="12" Foreground="#FF8A8A" Cursor="Hand" TextDecorations="Underline" Margin="0,0,16,0"/>
+              <TextBlock x:Name="HwText" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+          </StackPanel>
+        </DockPanel>
+      </Grid>
+
+      <!-- First start: add the game -->
+      <Grid x:Name="OverlaySetup" Visibility="Collapsed" Background="#D90B0714">
+        <Border Width="560" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="18" Padding="34,30" Background="#1B1230" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <StackPanel>
+            <Border x:Name="SetupIcon" Width="72" Height="72" CornerRadius="18" HorizontalAlignment="Left"/>
+            <TextBlock x:Name="SetupTitle" FontSize="26" FontWeight="Bold" Margin="0,18,0,0"/>
+            <TextBlock x:Name="SetupText" Style="{StaticResource Note}" FontSize="14" Margin="0,8,0,0" Foreground="{StaticResource Sub}"/>
+            <TextBlock x:Name="SetupError" Style="{StaticResource Note}" Foreground="#FF8A8A" Margin="0,12,0,0" Visibility="Collapsed"/>
+            <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
+              <Button x:Name="BtnPickGame" Style="{StaticResource Primary}" FontSize="16" Padding="26,12"/>
+              <Button x:Name="BtnPickVictory" Style="{StaticResource Ghost}" Margin="12,0,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Making shaders -->
+      <Grid x:Name="OverlayCompile" Visibility="Collapsed" Background="#D90B0714">
+        <Border Width="600" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="18" Padding="34,30" Background="#1B1230" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <StackPanel>
+            <TextBlock x:Name="CompileTitle" FontSize="24" FontWeight="Bold"/>
+            <TextBlock x:Name="CompilePhase" FontSize="14" Foreground="{StaticResource Sub}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            <Grid Margin="0,20,0,0">
+              <ProgressBar x:Name="CompileBar" Style="{StaticResource Bar}" Minimum="0" Maximum="1000"/>
+            </Grid>
+            <DockPanel Margin="0,10,0,0">
+              <TextBlock x:Name="CompilePercent" DockPanel.Dock="Right" FontWeight="Bold" Foreground="#FF8AC0"/>
+              <TextBlock x:Name="CompileDetail" Style="{StaticResource Note}"/>
+            </DockPanel>
+            <TextBlock x:Name="CompileNote" Style="{StaticResource Note}" Margin="0,16,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+              <Button x:Name="BtnCompileLog" Style="{StaticResource Ghost}" Margin="0,0,10,0"/>
+              <Button x:Name="BtnCompileCancel" Style="{StaticResource Ghost}"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Settings -->
+      <Grid x:Name="OverlaySettings" Visibility="Collapsed" Background="#E60B0714">
+        <Border Margin="70,56,70,40" CornerRadius="18" Background="#1B1230" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="32,22,22,6">
+              <Button x:Name="BtnSettingsDone" DockPanel.Dock="Right" Style="{StaticResource Primary}" FontSize="15" Padding="26,10"/>
+              <TextBlock x:Name="SettingsTitle" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,8,14" Padding="32,0,24,10">
+              <StackPanel x:Name="SettingsBody"/>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <!-- Messages and questions -->
+      <Grid x:Name="OverlayDialog" Visibility="Collapsed" Background="#CC0B0714">
+        <Border Width="520" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="18" Padding="30,26" Background="#1F1538" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <StackPanel>
+            <TextBlock x:Name="DialogTitle" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="DialogText" Style="{StaticResource Note}" FontSize="13.5" Foreground="{StaticResource Sub}" Margin="0,10,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+              <Button x:Name="DialogNo" Style="{StaticResource Ghost}" Margin="0,0,10,0"/>
+              <Button x:Name="DialogYes" Style="{StaticResource Primary}" FontSize="14.5" Padding="22,9"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>
