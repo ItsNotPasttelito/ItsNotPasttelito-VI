@@ -1481,15 +1481,18 @@ mod tests {
         // SAFETY: plain DXGI queries on a live device.
         unsafe {
             let luid = device.GetAdapterLuid();
+            // Not found: not a card we know, so not one to measure on.
             let Ok(factory) = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0)) else {
-                return false;
+                return true;
             };
             let Ok(adapter) = factory.EnumAdapterByLuid::<IDXGIAdapter1>(luid) else {
-                return false;
+                return true;
             };
-            adapter
-                .GetDesc1()
-                .is_ok_and(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0)
+            // Microsoft's own adapters (0x1414: WARP, the Basic Render Driver,
+            // a virtual machine's display) are software however they are flagged.
+            adapter.GetDesc1().map_or(true, |d| {
+                d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || d.VendorId == 0x1414
+            })
         }
     }
 
