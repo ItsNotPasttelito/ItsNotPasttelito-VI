@@ -653,6 +653,7 @@ namespace Pasttelito
                 // The game closed: what F1 changed comes back, and new places may want shaders.
                 Game.PullMenu(s);
                 SaveQuietly();
+                BuildSettingsLater(); // (an open Settings page shows what F1 changed)
                 bool early = (lastSeen - startedAt).TotalSeconds < 40 && startedAt > DateTime.MinValue;
                 started = null;
                 if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
