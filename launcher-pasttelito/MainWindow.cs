@@ -127,6 +127,9 @@ namespace Pasttelito
             root = Part<Grid>("Root"); titleBar = Part<Grid>("TitleBar");
             overlaySetup = Part<Grid>("OverlaySetup"); overlayCompile = Part<Grid>("OverlayCompile");
             overlaySettings = Part<Grid>("OverlaySettings"); overlayDialog = Part<Grid>("OverlayDialog");
+            // A download's progress (started from Settings too) shows over Settings; a dialog over everything.
+            Panel.SetZIndex(overlayCompile, 10);
+            Panel.SetZIndex(overlayDialog, 20);
             artBg = Part<Image>("ArtBg");
             appIcon = Part<Border>("AppIcon"); logoBox = Part<Border>("LogoBox"); setupIcon = Part<Border>("SetupIcon");
             shaderCard = Part<Border>("ShaderCard");
@@ -1348,9 +1351,13 @@ namespace Pasttelito
                     sl == null && rtx ? L.T("Descargar de NVIDIA", "Get from NVIDIA") : null,
                     () => GetTool("get-dlss", L.T("Instalando DLSS de NVIDIA", "Installing NVIDIA DLSS"), 70, BuildSettingsLater, null));
             if (!hw.HasDlssFrameGen)
-                PathRow(L.T("FSR 3 de AMD (frame gen)", "AMD FSR 3 (frame gen)"), L.T("Para frame gen en esta gráfica", "For frame generation on this card"),
-                        L.T("Descargar de AMD", "Get from AMD"),
+            {
+                string fsr = Game.FindFsr(victory);
+                PathRow(L.T("FSR 3 de AMD (frame gen)", "AMD FSR 3 (frame gen)"),
+                        fsr ?? L.T("No está en este PC (para frame gen en esta gráfica)", "Not on this PC (for frame generation on this card)"),
+                        fsr == null ? L.T("Descargar de AMD", "Get from AMD") : null,
                         () => GetTool("get-fsr", L.T("Instalando FSR 3 de AMD", "Installing AMD FSR 3"), 30, BuildSettingsLater, null));
+            }
 
             Header(L.T("Más ajustes del juego (los del menú F1)", "More game settings (the F1 menu's)"));
             Note(L.T("Los mismos que el menú F1 dentro del juego, con sus mismos valores. Se aplican al abrir el juego.",
@@ -1582,8 +1589,10 @@ namespace Pasttelito
             }
             else if (view == "shortcut") ShortcutDialog();
             else if (view == "dlss") { s.Dlss = "performance"; s.StreamlineDir = @"Z:\none"; BeforeStart(() => { }); }
-            else if (view == "tool")
+            else if (view == "tool" || view == "settings-tool")
             {
+                // settings-tool: a download started from Settings shows over it.
+                if (view == "settings-tool") OpenSettings();
                 toolLog = Path.Combine(Path.GetTempPath(), "pasttelito-tool-sample.txt");
                 File.WriteAllText(toolLog, "NVIDIA Streamline v2.14.16 ...:\r\n  bin\\x64\\sl.interposer.dll  0.4 MB\r\n  bin\\x64\\nvngx_dlss.dll  56,2 MB\r\n  bin\\x64\\nvngx_dlss.license.txt  0.0 MB\r\n");
                 toolMb = 70;
