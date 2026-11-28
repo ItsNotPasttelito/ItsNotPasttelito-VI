@@ -663,13 +663,18 @@ namespace Pasttelito
                 w.Activate();
                 Refresh();
                 RefreshShaderAsync();
-                if (early)
+                bool crashed = Report.CrashedSince(s, startedAt);
+                if (early || crashed)
                 {
-                    // Closed right after starting: say what it printed (hidden starts write it to a file).
+                    // Closed right after starting, or by a crash: what it printed, and a short report to share
+                    // (the crash first: a chat shows only the beginning of a long paste).
                     string log = Game.ConsoleLog(s, false);
-                    Message(L.T("El juego se cerró al empezar", "The game closed right after starting"),
-                            (File.Exists(log) && new FileInfo(log).Length > 0 ? LogTail(log, 8) + "\n\n" : "")
-                            + L.T("Más detalles en \"Ver registro\".", "More in \"View log\"."));
+                    Ask(crashed ? L.T("El juego se cerró por un error", "The game closed with an error")
+                                : L.T("El juego se cerró al empezar", "The game closed right after starting"),
+                        (File.Exists(log) && new FileInfo(log).Length > 0 ? LogTail(log, 8) + "\n\n" : "")
+                        + L.T("Si pides ayuda, comparte el informe: lleva el error al principio y es corto.",
+                              "If you ask for help, share the report: the error comes first and it is short."),
+                        L.T("Copiar informe", "Copy report"), L.T("Cerrar", "Close"), CopyReport, null);
                 }
                 startedAt = DateTime.MinValue;
             }
@@ -936,6 +941,19 @@ namespace Pasttelito
             try { tool = Game.RunTool(s, victory, command, toolLog); }
             catch (Exception e) { tool = null; overlayCompile.Visibility = Visibility.Collapsed; Message(title, e.Message); }
             ShowPlay();
+        }
+
+        /// Makes the report of the last start, puts it on the clipboard and shows its file.
+        void CopyReport()
+        {
+            string text = Report.Make(s, hw, Version, Game.ConsoleLog(s, false));
+            bool copied = false;
+            try { Clipboard.SetText(text); copied = true; } catch (Exception) { }
+            string file = Report.FileFor(s);
+            try { Process.Start("explorer.exe", "/select,\"" + file + "\""); } catch (Exception) { }
+            Message(L.T("Informe listo", "Report ready"),
+                    (copied ? L.T("Copiado: pégalo en Discord (o donde pidas ayuda). ", "Copied: paste it in Discord (or wherever you ask for help). ") : "")
+                    + L.T("También puedes enviar el archivo:\n", "You can also send the file:\n") + file);
         }
 
         string CardName { get { return string.IsNullOrEmpty(hw.GpuName) ? L.T("tu gráfica", "your card") : hw.GpuName; } }
@@ -1380,6 +1398,9 @@ namespace Pasttelito
                     L.T("Antes de cada inicio se copian (las 10 últimas). Actualizar el launcher o victory.exe no toca tus partidas.",
                         "Copied before every start (the last 10). Updating the launcher or victory.exe never touches your saves."),
                     L.T("Abrir", "Open"), () => OpenFolder(Path.Combine(Settings.Home, "copias-partidas")));
+            PathRow(L.T("Informe para pedir ayuda", "Report to ask for help"),
+                    L.T("Si el juego se cierra: el error del último inicio primero, corto para Discord", "If the game closes: the last start's error first, short for Discord"),
+                    L.T("Copiar informe", "Copy report"), CopyReport);
             PathRow(L.T("DLSS de NVIDIA", "NVIDIA DLSS"), sl ?? L.T("No está en este PC", "Not on this PC"),
                     sl == null ? L.T("Descargar de NVIDIA", "Get from NVIDIA") : null, GetDlssAsked);
             {

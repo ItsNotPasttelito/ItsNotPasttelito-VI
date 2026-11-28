@@ -108,6 +108,12 @@ namespace Pasttelito
                         Console.WriteLine("after=" + Shortcut.OnDesktop());
                         return 0;
                     }
+                    if (args.Length >= 1 && args[0] == "--report")
+                    {
+                        // For checking: the report "Copy report" makes, written to its file and printed.
+                        Console.Write(Pasttelito.Report.Make(s, hw, BuildInfo.Version, Game.ConsoleLog(s, false)));
+                        return 0;
+                    }
                     if (args.Length >= 1 && args[0] == "--status")
                     {
                         // For checking: what the launcher sees, printed (nothing is started).
