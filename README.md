@@ -4,12 +4,6 @@ English | [Español](README.es.md)
   <img src="assets/banner.jpg" alt="ItsNotPasttelito VI" width="100%">
 </p>
 
-<p align="center">
-  <img src="assets/icon-256.png" alt="ItsNotPasttelito VI icon" width="128" height="128">
-</p>
-
-<h1 align="center">ItsNotPasttelito VI</h1>
-
 <p align="center"><strong>Play the Xbox Series version of Grand Theft Auto VI on your Windows PC, with your own game files.</strong></p>
 
 <p align="center">

@@ -4,12 +4,6 @@
   <img src="assets/banner.jpg" alt="ItsNotPasttelito VI" width="100%">
 </p>
 
-<p align="center">
-  <img src="assets/icon-256.png" alt="Icono de ItsNotPasttelito VI" width="128" height="128">
-</p>
-
-<h1 align="center">ItsNotPasttelito VI</h1>
-
 <p align="center"><strong>Juega en tu PC con Windows a la versión de Xbox Series de Grand Theft Auto VI, con tus propios archivos del juego.</strong></p>
 
 <p align="center">
