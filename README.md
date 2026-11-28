@@ -1,7 +1,7 @@
 English | [Español](README.es.md)
 
 <p align="center">
-  <img src="assets/banner.svg" alt="ItsNotPasttelito VI" width="100%">
+  <img src="assets/banner.jpg" alt="ItsNotPasttelito VI" width="100%">
 </p>
 
 <p align="center">
@@ -58,12 +58,13 @@ It is made for **NVIDIA GeForce RTX** graphics cards.
 > [!IMPORTANT]
 > This is an **experimental project**. Performance varies a lot from one PC to another — see [Compatibility](#compatibility) and [Known issues](#known-issues).
 
-### Two ways to get it
+### Ways to get it
 
 | Way | How |
 |---|---|
 | **Recommended: download the launcher** | Get the `.zip` from the [latest release](https://github.com/ItsNotPasttelito/ItsNotPasttelito-VI/releases/latest), unzip it, and open `ItsNotPasttelito VI.exe`. |
-| **Build it yourself** | Download or clone this repo and compile it — see [Build it yourself](#build-it-yourself). |
+| **Just the emulator, no launcher needed** | Download or clone this repo and build `victory.exe` — see [Build it yourself](#build-it-yourself). The launcher is optional: `victory.exe` is what runs the game. The launcher is only a convenient front-end for settings, shader compilation, save backups and updates. |
+| **Build it all yourself** | Compile both the launcher and `victory.exe` from the code in this repo — see [Build it yourself](#build-it-yourself). |
 
 ## What the launcher does
 
@@ -94,7 +95,7 @@ It is made for **NVIDIA GeForce RTX** graphics cards.
 |---|---|
 | Windows | Windows 10 or 11, 64-bit |
 | CPU | With AVX2 |
-| RAM | 32 GB or more |
+| RAM | 16 GB or more |
 | Storage | SSD |
 | GPU | NVIDIA GeForce RTX with a recent driver — this is what it is made for and where it was tested |
 

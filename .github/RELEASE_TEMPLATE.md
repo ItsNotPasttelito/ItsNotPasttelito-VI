@@ -29,6 +29,6 @@
 
 ## Requirements
 
-- Windows 10 or 11, 64-bit · CPU with AVX2 · 32 GB RAM or more · SSD
+- Windows 10 or 11, 64-bit · CPU with AVX2 · 16 GB RAM or more · SSD
 - NVIDIA GeForce RTX with a recent driver
 - Your own legal copy of the game: Xbox Series version v1.0.2.1 (`game_scarlett_master.exe`)
