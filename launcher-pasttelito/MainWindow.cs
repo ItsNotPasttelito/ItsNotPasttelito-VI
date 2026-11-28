@@ -543,20 +543,25 @@ namespace Pasttelito
             {
                 // Once: what to expect from an experimental layer, and what helps.
                 s.Set("FirstPlayNotice", "1"); SaveQuietly();
-                Ask(L.T("Antes de jugar: es experimental", "Before you play: it is experimental"),
-                    L.T("• La primera vez que ves una zona o una cinemática, el juego prepara sus gráficos sobre la marcha: puede ir lento, a tirones, o verse mal un momento (caras que no salen, texturas negras o borrosas).\n\n" +
-                        "• Al cerrar el juego, el launcher te avisa si hay gráficos nuevos de las zonas que visitaste. Pulsa \"Compilar\": la próxima vez esas zonas irán mejor.\n\n" +
-                        "• Si se pone lento o las texturas no cargan, cierra el juego y compila de nuevo. En gráficas de 8 GB, bajar la calidad o quitar el frame gen ayuda.\n\n" +
-                        "• En el juego, F1 abre los ajustes y F3 las estadísticas.",
-                        "• The first time you see a place or a cutscene, the game makes its graphics as it goes: it may be slow, stutter, or look wrong for a moment (faces missing, black or blurry textures).\n\n" +
-                        "• When you close the game, the launcher tells you if there are new graphics from the places you visited. Press \"Make\": next time those places run better.\n\n" +
-                        "• If it gets slow or textures do not load, close the game and make the shaders again. On 8 GB cards, a lower quality or no frame generation helps.\n\n" +
-                        "• In the game, F1 opens the settings and F3 the stats."),
+                Ask(NoticeTitle, NoticeText,
                     L.T("Entendido, ¡a jugar!", "Got it, let's play!"), null, then, null);
                 return;
             }
             then();
         }
+
+        /// The notice before the first play (also the snapshot "notice").
+        static string NoticeTitle { get { return L.T("Antes de jugar: es experimental", "Before you play: it is experimental"); } }
+        static string NoticeText { get { return
+                L.T("• Algunas escenas pueden no cargar bien, sobre todo la primera vez que ves una zona o una cinemática: puede ir lento, a tirones, o verse mal un momento (caras que no salen, texturas negras o borrosas). Cuánto, depende de tus componentes (gráfica, memoria, procesador).\n\n" +
+                        "• De vez en cuando tendrás que compilar los shaders de las zonas nuevas: al cerrar el juego, el launcher te avisa si hay. Pulsa \"Compilar\" y esas zonas irán mejor. Si se pone lento o las texturas no cargan, cierra y compila de nuevo.\n\n" +
+                        "• Dentro del juego, F1 abre el menú con muchos más ajustes, y F3 las estadísticas.\n\n" +
+                        "• Se está trabajando en muchas mejoras: el launcher te avisará de cada actualización (Ajustes → Actualizaciones). Novedades y ayuda en nuestro Discord (Ajustes → Comunidad).",
+                        "• Some scenes may not load well, above all the first time you see a place or a cutscene: it may be slow, stutter, or look wrong for a moment (faces missing, black or blurry textures). How much depends on your parts (graphics card, memory, processor).\n\n" +
+                        "• Now and then you will need to make the shaders of new places: when you close the game, the launcher tells you if there are any. Press \"Make\" and those places run better. If it gets slow or textures do not load, close the game and make them again.\n\n" +
+                        "• In the game, F1 opens a menu with many more settings, and F3 the stats.\n\n" +
+                        "• Many improvements are being worked on: the launcher tells you of every update (Settings → Updates). News and help on our Discord (Settings → Community).");
+            } }
 
         void Play2()
         {
@@ -1241,6 +1246,12 @@ namespace Pasttelito
             settingsBody.Children.Add(upd);
             if (updateNote.Length > 0) Note(updateNote, null);
 
+            Header(L.T("Comunidad", "Community"));
+            Note(L.T("Novedades, ayuda y pruebas en nuestro servidor de Discord.", "News, help and testing on our Discord server."), null);
+            var community = new WrapPanel();
+            community.Children.Add(SmallButton(L.T("Unirse al Discord", "Join the Discord"), () => OpenLink(DiscordInvite)));
+            settingsBody.Children.Add(community);
+
             // Language next, so it is easy to find; it changes the whole launcher at once.
             Header(L.T("Idioma · Language", "Language · Idioma"));
             Choice(null, "lang", new[] { new[] { "en", "English", "English" }, new[] { "es", "Español", "Español" } },
@@ -1427,6 +1438,17 @@ namespace Pasttelito
             catch (Exception) { }
         }
 
+        /// The project's Discord server (Settings → Community).
+        const string DiscordInvite = "https://discord.gg/CtDcumvRTD";
+
+        /// Opens an https link in the default browser.
+        static void OpenLink(string url)
+        {
+            if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception) { }
+        }
+
         static void OpenFolder(string dir)
         {
             try
@@ -1575,6 +1597,7 @@ namespace Pasttelito
                 phase = 2; pipeDone = 5321; pipeTotal = 14870; compileBegan = DateTime.Now.AddMinutes(-7); phaseBegan = DateTime.Now.AddMinutes(-4);
                 ShowCompile();
             }
+            else if (view == "notice") Message(NoticeTitle, NoticeText);
             else if (view == "dialog") Message(L.T("¿Compilar los shaders primero?", "Make the shaders first?"), L.T("Texto de ejemplo para ver el diálogo.", "Sample text."));
             else if (view == "shaders") { shaderKnown = true; shader = new ShaderState { Needed = true, NewPipelines = 87, Reason = L.T("87 gráficos nuevos de zonas que exploraste.", "87 new pipelines.") }; ShowShader(); }
             var frame = (FrameworkElement)w.Content;
