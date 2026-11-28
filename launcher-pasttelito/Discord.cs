@@ -18,8 +18,10 @@ namespace Pasttelito
     {
         /// The Discord application "ItsNotPasttelito VI" (its public Application ID).
         public const string AppId = "1576035704725569606";
-        /// The logo uploaded under Rich Presence → Art Assets (Discord keeps the keys in lower case).
-        public const string Logo = "itsnotpasttelito";
+
+        /// The logo: the Discord application's own icon (General Information → App Icon), from Discord's CDN
+        /// (Rich Presence takes an https image). If the icon is changed there, its hash here changes too.
+        public const string Logo = "https://cdn.discordapp.com/app-icons/" + AppId + "/286817451eb852f34e26835f3c3ac788.png?size=512";
 
         readonly object gate = new object();
         readonly AutoResetEvent wake = new AutoResetEvent(false);
