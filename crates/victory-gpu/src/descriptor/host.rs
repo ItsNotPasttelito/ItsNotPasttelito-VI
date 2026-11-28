@@ -6176,7 +6176,17 @@ mod tests {
             return; // no host GPU here
         };
         let memory = vec![0u64; 1 << 13];
-        let start = (memory.as_ptr() as u64).next_multiple_of(4096);
+        let first = (memory.as_ptr() as u64).next_multiple_of(4096);
+        // The views' copy is a window on a grid, wherever the memory lies: a
+        // start 8 bytes past a multiple of 456 there would put the structured
+        // view on its elements (about one run in 57 failed on CI that way).
+        let start = (0..8)
+            .map(|i| first + i * 4096)
+            .find(|&s| {
+                crate::shadow::find(s + 8, 4 * 456)
+                    .is_some_and(|w| w.offset_in(s + 8).is_some() && !(w.offset(s) + 8).is_multiple_of(456))
+            })
+            .expect("a start off the elements");
         // SAFETY: a plain CPU-side heap of one view.
         let cpu: ID3D12DescriptorHeap = unsafe {
             host.device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
