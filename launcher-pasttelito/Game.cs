@@ -74,7 +74,47 @@ namespace Pasttelito
             return File.Exists(p) ? p : null;
         }
 
-        // ---- NVIDIA's files ------------------------------------------------------------------
+        // ---- NVIDIA's and AMD's files ------------------------------------------------------------
+        // victory.exe asks for them itself only in a console of its own (the F1 menu's and the
+        // warm-up's restarts open one); the launcher asks first, in its window, and either gets them
+        // or leaves victory.exe's own "declined" mark (play.rs: `<home>\nvidia-sdk\declined`,
+        // `<home>\amd-fidelityfx\declined`), so that console never asks. `get-dlss`/`get-fsr` remove it.
+
+        public static string NvidiaDeclined { get { return Path.Combine(VictoryHome, @"nvidia-sdk\declined"); } }
+        public static string AmdDeclined { get { return Path.Combine(VictoryHome, @"amd-fidelityfx\declined"); } }
+
+        public static void Decline(string mark, string command)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(mark));
+                File.WriteAllText(mark, "asked once (ItsNotPasttelito VI); `victory " + command + "` fetches them\r\n");
+            }
+            catch (Exception) { }
+        }
+
+        static readonly string[] FsrFiles = { "amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_framegeneration_dx12.dll" };
+
+        /// The folder with AMD's FSR 3 files, as play.rs looks for them, or null.
+        public static string FindFsr(string victory)
+        {
+            var places = new List<string>();
+            places.Add(Path.Combine(VictoryHome, "amd-fidelityfx"));
+            if (victory != null)
+            {
+                string here = Path.GetDirectoryName(victory);
+                places.Add(Path.Combine(here, "fidelityfx"));
+                places.Add(Path.Combine(here, @"amd-sdk\FidelityFX\bin"));
+                places.Add(here);
+            }
+            foreach (string p in places)
+            {
+                bool all = true;
+                foreach (string f in FsrFiles) if (!File.Exists(Path.Combine(p, f))) { all = false; break; }
+                if (all) return p;
+            }
+            return null;
+        }
 
         static bool HasStreamline(string dir)
         {

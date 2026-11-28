@@ -60,6 +60,9 @@ namespace Pasttelito
         Process tool;
         string toolLog;
         Action toolDone;
+        string toolCommand, toolTitle, toolDecline;
+        double toolMb;
+        string noteBeforeTool;
 
         Action dialogYesAction, dialogNoAction;
 
@@ -168,7 +171,7 @@ namespace Pasttelito
             btnPickGame.Click += (o, e) => PickGame();
             btnPickVictory.Click += (o, e) => PickVictory();
             btnCompileCancel.Click += (o, e) => AskCancelCompile();
-            btnCompileLog.Click += (o, e) => OpenFile(Game.ConsoleLog(s, true));
+            btnCompileLog.Click += (o, e) => OpenFile(tool != null ? toolLog : Game.ConsoleLog(s, true));
             dialogYes.Click += (o, e) => CloseDialog(true);
             dialogNo.Click += (o, e) => CloseDialog(false);
             f1Hint = Part<TextBlock>("F1Hint"); f3Hint = Part<TextBlock>("F3Hint");
@@ -487,19 +490,52 @@ namespace Pasttelito
         void Play()
         {
             if (running || compiling || !GameReady) return;
-            // DLSS chosen on an RTX card without NVIDIA's files: offer them once.
-            if (hw.IsNvidiaRtx && s.Dlss != "off" && Game.FindStreamline(s, victory) == null && s.Get("DlssOffered", "0") != "1")
+            BeforeStart(Play2);
+        }
+
+        /// Before any start (PLAY, or making the shaders, which starts the game when it ends): NVIDIA's
+        /// DLSS files and, where frame generation would use it, AMD's FSR 3 — asked here, in the window,
+        /// so victory.exe never asks in a console of its own (Game.NvidiaDeclined).
+        void BeforeStart(Action then)
+        {
+            if (hw.IsNvidiaRtx && s.Dlss != "off" && Game.FindStreamline(s, victory) == null && !File.Exists(Game.NvidiaDeclined))
             {
-                s.Set("DlssOffered", "1"); SaveQuietly();
-                Ask(L.T("Falta DLSS de NVIDIA", "NVIDIA DLSS is missing"),
-                    L.T("Tu gráfica tiene DLSS, pero sus archivos no están en este PC. Son de NVIDIA (su licencia) y se descargan una vez desde su GitHub oficial, github.com/NVIDIA-RTX/Streamline (unos 70 MB). Sin ellos el juego usa su propio escalado y no hay frame gen de NVIDIA.\n\n¿Descargarlos ahora?",
-                        "Your card has DLSS, but its files are not on this PC. They are NVIDIA's (their licence) and come once from their official GitHub, github.com/NVIDIA-RTX/Streamline (about 70 MB). Without them the game uses its own upscaling and no NVIDIA frame generation.\n\nDownload them now?"),
-                    L.T("Descargar", "Download"), L.T("Jugar sin DLSS", "Play without DLSS"),
-                    () => GetTool("get-dlss", L.T("Descargando DLSS de NVIDIA…", "Downloading NVIDIA DLSS…"), Play2),
-                    Play2);
+                Ask(L.T("Activar DLSS de NVIDIA", "Turn on NVIDIA DLSS"),
+                    string.Format(L.T(
+                        "Tu gráfica ({0}) tiene DLSS: el juego se ve más nítido y va más fluido{1}.\n\n" +
+                        "Para usarlo hacen falta unos archivos de NVIDIA (unos 70 MB) que el launcher no puede traer incluidos por su licencia. " +
+                        "Se descargan una sola vez desde el GitHub oficial de NVIDIA (github.com/NVIDIA-RTX/Streamline) y se quedan en tu PC.\n\n" +
+                        "Si eliges \"Ahora no\", el juego funciona igual, con su propio escalado y sin frame generation de NVIDIA. Puedes descargarlos cuando quieras en Ajustes.",
+                        "Your card ({0}) has DLSS: the game looks sharper and runs smoother{1}.\n\n" +
+                        "It needs a few NVIDIA files (about 70 MB) the launcher may not include, by NVIDIA's licence. " +
+                        "They come once from NVIDIA's official GitHub (github.com/NVIDIA-RTX/Streamline) and stay on your PC.\n\n" +
+                        "With \"Not now\" the game still runs, with its own upscaling and no NVIDIA frame generation. You can get them any time in Settings."),
+                        hw.GpuName, hw.HasDlssFrameGen ? L.T(", y con frame generation muestra fotogramas extra", ", and frame generation shows extra frames") : ""),
+                    L.T("Descargar e instalar (recomendado)", "Download and install (recommended)"), L.T("Ahora no", "Not now"),
+                    () => GetTool("get-dlss", L.T("Instalando DLSS de NVIDIA", "Installing NVIDIA DLSS"), 70,
+                                  () => BeforeStart(then), Game.NvidiaDeclined),
+                    () => { Game.Decline(Game.NvidiaDeclined, "get-dlss"); BeforeStart(then); });
                 return;
             }
-            Play2();
+            bool fsrUsed = s.FrameGen > 0 && (s.FgType == "fsr" || !hw.HasDlssFrameGen);
+            if (fsrUsed && Game.FindFsr(victory) == null && !File.Exists(Game.AmdDeclined))
+            {
+                Ask(L.T("Activar frame generation (FSR 3 de AMD)", "Turn on frame generation (AMD FSR 3)"),
+                    L.T("Tienes frame generation encendido. En tu gráfica funciona con FSR 3 de AMD (2x): muestra fotogramas extra y el juego se ve más fluido.\n\n" +
+                        "Hacen falta unos archivos de AMD (unos 30 MB) que el launcher no puede traer incluidos por su licencia. " +
+                        "Se descargan una sola vez desde el GitHub oficial de AMD (FidelityFX SDK) y se quedan en tu PC.\n\n" +
+                        "Si eliges \"Ahora no\", el juego funciona igual, sin frame generation. Puedes descargarlos cuando quieras en Ajustes.",
+                        "Frame generation is on. On your card it runs with AMD's FSR 3 (2x): extra frames, so the game looks smoother.\n\n" +
+                        "It needs a few AMD files (about 30 MB) the launcher may not include, by AMD's licence. " +
+                        "They come once from AMD's official GitHub (FidelityFX SDK) and stay on your PC.\n\n" +
+                        "With \"Not now\" the game still runs, without frame generation. You can get them any time in Settings."),
+                    L.T("Descargar e instalar (recomendado)", "Download and install (recommended)"), L.T("Ahora no", "Not now"),
+                    () => GetTool("get-fsr", L.T("Instalando FSR 3 de AMD", "Installing AMD FSR 3"), 30,
+                                  () => BeforeStart(then), Game.AmdDeclined),
+                    () => { Game.Decline(Game.AmdDeclined, "get-fsr"); BeforeStart(then); });
+                return;
+            }
+            then();
         }
 
         void Play2()
@@ -578,7 +614,7 @@ namespace Pasttelito
             foreach (Process p in procs) p.Dispose();
 
             if (compiling) CompileTick();
-            if (tool != null && HasExited(tool)) ToolEnded();
+            if (tool != null) { if (HasExited(tool)) ToolEnded(); else ToolProgress(); }
 
             if (wasRunning && !running && !compiling)
             {
@@ -621,7 +657,7 @@ namespace Pasttelito
                 L.T("Se traducen los shaders del juego y se preparan los gráficos de las zonas que ya visitaste, para que no haya tirones. Usa todo el procesador un rato (la primera vez puede ser bastante) y al terminar se abre el juego.",
                     "The game's shaders are translated and the pipelines of the places you visited are made, so there is no stutter. It uses the whole processor for a while (the first time can be long) and the game starts when it ends."),
                 L.T("Compilar y jugar", "Make and play"), L.T("Ahora no", "Not now"),
-                () => StartCompile(), null);
+                () => BeforeStart(StartCompile), null);
         }
 
         void StartCompile()
@@ -829,22 +865,72 @@ namespace Pasttelito
 
         // ---- Downloads by victory.exe (NVIDIA's DLSS, AMD's FSR 3) -----------------------------------------
 
-        void GetTool(string command, string title, Action then)
+        /// Runs `victory <command>` (get-dlss / get-fsr) with the progress window. `totalMb`: about how
+        /// much comes (for the bar). `then`: after it worked. `declineMark`: on a failure the person
+        /// may try again or go on without (that mark is left, so victory.exe asks nothing); null: just say it.
+        void GetTool(string command, string title, double totalMb, Action then, string declineMark)
         {
             if (victory == null || tool != null) return;
             toolLog = Path.Combine(s.LogDir, command + ".txt");
             Directory.CreateDirectory(s.LogDir);
-            toolDone = then;
+            toolCommand = command; toolTitle = title; toolMb = totalMb; toolDone = then; toolDecline = declineMark;
             overlayCompile.Visibility = Visibility.Visible;
             compileTitle.Text = title;
-            compilePhase.Text = L.T("Desde el GitHub oficial del fabricante. Un momento…", "From the maker's official GitHub. A moment…");
-            compileBar.Value = 500;
-            compilePercent.Text = "";
+            compilePhase.Text = L.T("Descargando desde el GitHub oficial del fabricante…", "Downloading from the maker's official GitHub…");
+            compileBar.Value = 0;
+            compilePercent.Text = "0 %";
             compileDetail.Text = "";
+            noteBeforeTool = compileNote.Text;
+            compileNote.Text = L.T("Solo hace falta una vez. Al terminar, todo sigue solo.", "Needed only once. When it ends, everything goes on by itself.");
             btnCompileCancel.IsEnabled = false;
             try { tool = Game.RunTool(s, victory, command, toolLog); }
             catch (Exception e) { tool = null; overlayCompile.Visibility = Visibility.Collapsed; Message(title, e.Message); }
             ShowPlay();
+        }
+
+        static readonly Regex ReToolFile = new Regex(@"^\s+\S.*?\s+([\d.,]+) (MB|KB)\s*$");
+        static readonly Regex ReToolPercent = new Regex(@"(\d+(?:[.,]\d+)?)%");
+
+        /// The download's progress from what victory.exe's fetcher prints: a line per file got
+        /// ("  bin\x64\nvngx_dlss.dll  56.2 MB"), or curl's own percentage for a whole archive.
+        void ToolProgress()
+        {
+            string text;
+            try
+            {
+                using (var fs = new FileStream(toolLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var r = new StreamReader(fs)) text = r.ReadToEnd();
+            }
+            catch (Exception) { return; }
+            double mb = 0, curl = -1;
+            int files = 0;
+            foreach (string raw in text.Split('\n'))
+            {
+                foreach (string part in raw.Split('\r'))
+                {
+                    Match m = ReToolFile.Match(part);
+                    if (m.Success && part.IndexOf("license", StringComparison.OrdinalIgnoreCase) < 0 && part.IndexOf("licence", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        double v;
+                        if (double.TryParse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
+                        {
+                            mb += m.Groups[2].Value == "KB" ? v / 1024 : v;
+                            files++;
+                        }
+                    }
+                    Match p = ReToolPercent.Match(part);
+                    if (p.Success)
+                    {
+                        double v;
+                        if (double.TryParse(p.Groups[1].Value.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) curl = v;
+                    }
+                }
+            }
+            double frac = curl >= 0 ? curl / 100 : Math.Min(0.99, mb / Math.Max(1, toolMb));
+            compileBar.Value = Math.Round(frac * 1000);
+            compilePercent.Text = Math.Floor(frac * 100) + " %";
+            compileDetail.Text = curl >= 0 ? L.T("Descargando el paquete completo…", "Getting the whole package…")
+                                           : string.Format(L.T("{0} archivos · {1:0} de unos {2:0} MB", "{0} files · {1:0} of about {2:0} MB"), files, mb, toolMb);
         }
 
         void ToolEnded()
@@ -853,14 +939,27 @@ namespace Pasttelito
             try { code = tool.ExitCode; } catch (Exception) { }
             tool.Dispose();
             tool = null;
+            if (code == 0) { compileBar.Value = 1000; compilePercent.Text = "100 %"; }
             overlayCompile.Visibility = Visibility.Collapsed;
             compileTitle.Text = L.T("Compilando shaders", "Making shaders");
+            if (noteBeforeTool != null) { compileNote.Text = noteBeforeTool; noteBeforeTool = null; }
             btnCompileCancel.IsEnabled = true;
-            if (code != 0)
-                Message(L.T("La descarga no terminó", "The download did not finish"), LogTail(toolLog, 6));
             Refresh();
             Action then = toolDone; toolDone = null;
-            if (code == 0 && then != null) then();
+            if (code == 0) { if (then != null) then(); return; }
+            string why = LogTail(toolLog, 6);
+            if (toolDecline == null)
+            {
+                Message(L.T("La descarga no terminó", "The download did not finish"), why);
+                return;
+            }
+            string command = toolCommand, title = toolTitle, mark = toolDecline; double mb = toolMb;
+            Ask(L.T("La descarga no terminó", "The download did not finish"),
+                why + "\n\n" + L.T("Comprueba tu conexión a internet. Puedes intentarlo otra vez o seguir sin ellos (luego se pueden descargar en Ajustes).",
+                                   "Check your internet connection. You can try again or go on without them (they can be got later in Settings)."),
+                L.T("Reintentar", "Try again"), L.T("Seguir sin ellos", "Go on without"),
+                () => GetTool(command, title, mb, then, mark),
+                () => { Game.Decline(mark, command); if (then != null) then(); });
         }
 
         // ---- Updates (GitHub releases of the launcher's repository) -------------------------------------------
@@ -1176,11 +1275,11 @@ namespace Pasttelito
                     L.T("Abrir", "Open"), () => OpenFolder(Path.Combine(Settings.Home, "copias-partidas")));
             PathRow(L.T("DLSS de NVIDIA", "NVIDIA DLSS"), sl ?? L.T("No está en este PC", "Not on this PC"),
                     sl == null && rtx ? L.T("Descargar de NVIDIA", "Get from NVIDIA") : null,
-                    () => GetTool("get-dlss", L.T("Descargando DLSS de NVIDIA…", "Downloading NVIDIA DLSS…"), BuildSettingsLater));
+                    () => GetTool("get-dlss", L.T("Instalando DLSS de NVIDIA", "Installing NVIDIA DLSS"), 70, BuildSettingsLater, null));
             if (!hw.HasDlssFrameGen)
                 PathRow(L.T("FSR 3 de AMD (frame gen)", "AMD FSR 3 (frame gen)"), L.T("Para frame gen en esta gráfica", "For frame generation on this card"),
                         L.T("Descargar de AMD", "Get from AMD"),
-                        () => GetTool("get-fsr", L.T("Descargando FSR 3 de AMD…", "Downloading AMD FSR 3…"), BuildSettingsLater));
+                        () => GetTool("get-fsr", L.T("Instalando FSR 3 de AMD", "Installing AMD FSR 3"), 30, BuildSettingsLater, null));
 
             Header(L.T("Más ajustes del juego (los del menú F1)", "More game settings (the F1 menu's)"));
             Note(L.T("Los mismos que el menú F1 dentro del juego, con sus mismos valores. Se aplican al abrir el juego.",
@@ -1365,6 +1464,19 @@ namespace Pasttelito
                 if (sv != null) sv.ScrollToVerticalOffset(double.Parse(view.Substring(9), System.Globalization.CultureInfo.InvariantCulture));
             }
             else if (view == "shortcut") ShortcutDialog();
+            else if (view == "dlss") { s.Dlss = "performance"; s.StreamlineDir = @"Z:\none"; BeforeStart(() => { }); }
+            else if (view == "tool")
+            {
+                toolLog = Path.Combine(Path.GetTempPath(), "pasttelito-tool-sample.txt");
+                File.WriteAllText(toolLog, "NVIDIA Streamline v2.14.16 ...:\r\n  bin\\x64\\sl.interposer.dll  0.4 MB\r\n  bin\\x64\\nvngx_dlss.dll  56,2 MB\r\n  bin\\x64\\nvngx_dlss.license.txt  0.0 MB\r\n");
+                toolMb = 70;
+                overlayCompile.Visibility = Visibility.Visible;
+                compileTitle.Text = L.T("Instalando DLSS de NVIDIA", "Installing NVIDIA DLSS");
+                compilePhase.Text = L.T("Descargando desde el GitHub oficial del fabricante…", "Downloading from the maker's official GitHub…");
+                compileNote.Text = L.T("Solo hace falta una vez. Al terminar, todo sigue solo.", "Needed only once. When it ends, everything goes on by itself.");
+                btnCompileCancel.IsEnabled = false;
+                ToolProgress();
+            }
             else if (view == "setup") overlaySetup.Visibility = Visibility.Visible;
             else if (view == "compile")
             {
