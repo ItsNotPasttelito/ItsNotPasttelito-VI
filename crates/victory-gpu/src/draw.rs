@@ -842,6 +842,38 @@ pub(crate) static HEAP_TEXTURES_FULL: AtomicU64 = AtomicU64::new(0);
 /// the last line of the log.
 pub(crate) static HEAP_TEXTURES_NO_PLACE: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
+/// How long a slot may be refused a place by the pool's gate before its
+/// block is made anyway (a texture never left old or black for want of one).
+const NO_PLACE_MOST: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// Slots refused a place by the gate: since when, and for which write.
+static NO_PLACE_SINCE: std::sync::Mutex<std::collections::BTreeMap<u32, (u64, std::time::Instant)>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Whether the slot (for this write) may still wait for a place: true for
+/// [`NO_PLACE_MOST`] from its first refusal; then false, once.
+fn no_place_waited(index: u32, write: u64) -> bool {
+    let mut since = NO_PLACE_SINCE.lock().unwrap_or_else(|e| e.into_inner());
+    let now = std::time::Instant::now();
+    let first = since.entry(index).or_insert((write, now));
+    if first.0 != write {
+        *first = (write, now);
+    }
+    if now.duration_since(first.1) < NO_PLACE_MOST {
+        return true;
+    }
+    since.remove(&index);
+    false
+}
+
+/// The slot found its place: its wait is over.
+fn no_place_done(index: u32) {
+    let mut since = NO_PLACE_SINCE.lock().unwrap_or_else(|e| e.into_inner());
+    if !since.is_empty() {
+        since.remove(&index);
+    }
+}
+
 /// Frames after a whole upload of a texture picked by index at which its
 /// memory is looked at again, each counted from the look before.
 const RECHECK_FRAMES: [u64; 5] = [4, 12, 40, 120, 400];
@@ -3422,12 +3454,19 @@ impl State {
                     && crate::resource::title_fills(wanted as This)
                     && let (None, true) = crate::pool::waiting(|| crate::resource::host_resource(wanted as This))
                 {
-                    for count in &HEAP_TEXTURES_NO_PLACE {
-                        count.fetch_add(1, Ordering::Relaxed);
+                    // Not for ever: a slot refused for [`NO_PLACE_MOST`] goes on below,
+                    // where its block is made past the line (`Grow::Must`), so a texture
+                    // the blocks never find a place for is not left old or black.
+                    if no_place_waited(index, write) {
+                        for count in &HEAP_TEXTURES_NO_PLACE {
+                            count.fetch_add(1, Ordering::Relaxed);
+                        }
+                        outcome(slot_outcome::HELD);
+                        tells.tell(index, write, Told::Later(frame, most));
+                        continue;
                     }
-                    outcome(slot_outcome::HELD);
-                    tells.tell(index, write, Told::Later(frame, most));
-                    continue;
+                } else {
+                    no_place_done(index);
                 }
             }
             // A slot that shows the texture by an earlier view of it (one

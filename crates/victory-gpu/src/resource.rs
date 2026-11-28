@@ -1979,6 +1979,8 @@ fn block_fits(used: u64, kept: u64, line: u64) -> bool {
 /// grow for minutes with no room test (+850 MB in that run) and put the card
 /// over its budget again. An arena is not given back either.
 #[cfg(windows)]
+// (fxceless's arenas of title memory use it; their port is left out: kept with its test.)
+#[allow(dead_code)]
 pub(crate) fn by_address_room(budget: u64, used: u64, len: u64) -> bool {
     by_address_fits(budget, used, len, targets_to_come())
 }

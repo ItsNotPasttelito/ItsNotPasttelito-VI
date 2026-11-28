@@ -793,6 +793,26 @@ pub(crate) fn save(now: bool) {
         tracing::warn!(error = %e, "host pipeline library not saved");
         return;
     }
+    // One process at a time (the game, `victory warm`, a second start on the same
+    // cache): the temporary file is shared, so a save while another process holds
+    // the lock is left for the next one (the lock goes with the process).
+    #[cfg(windows)]
+    let _between_processes = {
+        use std::os::windows::fs::OpenOptionsExt;
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(dir.join(LIBRARY_FILE).with_extension("lock"))
+        {
+            Ok(lock) => lock,
+            Err(e) => {
+                tracing::info!(error = %e, "host pipeline library not saved now: another process is saving it");
+                return;
+            }
+        }
+    };
     let tmp = dir.join(LIBRARY_FILE).with_extension("tmp");
     // The bytes of the library written to `tmp`; 0 when no pipeline was
     // added: the library on disk is then what it was, and only the early
