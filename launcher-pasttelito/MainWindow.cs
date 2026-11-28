@@ -114,6 +114,9 @@ namespace Pasttelito
 
         // ---- Building ---------------------------------------------------------------------------
 
+        /// For the checking modes (--snapshot): nothing is shown on Discord.
+        public bool NoPresence;
+
         public Window Build(Settings settings, Hardware hardware)
         {
             s = settings;
@@ -194,6 +197,7 @@ namespace Pasttelito
                 CheckUpdates(false);
             // The first time it opens: offer the desktop shortcut (once; Settings has the button too).
             w.ContentRendered += (o, e) => OfferShortcut();
+            if (!NoPresence) StartPresence();
 
             timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Interval = TimeSpan.FromMilliseconds(1000);
@@ -614,6 +618,7 @@ namespace Pasttelito
             foreach (Process p in procs) p.Dispose();
 
             if (compiling) CompileTick();
+            UpdatePresence();
             if (tool != null) { if (HasExited(tool)) ToolEnded(); else ToolProgress(); }
 
             if (wasRunning && !running && !compiling)
@@ -1258,6 +1263,10 @@ namespace Pasttelito
             Switch(L.T("Minimizar el launcher al jugar", "Minimize the launcher while playing"), null, s.Get("MinimizeOnPlay", "1") == "1", v => s.Set("MinimizeOnPlay", v ? "1" : "0"));
             Switch(L.T("Prioridad alta para el juego", "High priority for the game"), L.T("Le da preferencia al juego en el procesador.", "Gives the game the processor first."),
                    s.Priority != "normal", v => s.Priority = v ? "above" : "normal");
+            Switch(L.T("Mostrar en Discord", "Show on Discord"),
+                   L.T("Tu perfil de Discord muestra \"Jugando a ItsNotPasttelito VI\" (en el menú o en partida, con el tiempo jugado) y un botón al repo de GitHub.",
+                       "Your Discord profile shows \"Playing ItsNotPasttelito VI\" (in the menu or in game, with the time played) and a button to the GitHub repo."),
+                   s.Get("Discord", "1") == "1", v => { s.Set("Discord", v ? "1" : "0"); if (v) StartPresence(); else StopPresence(); });
             var shortcutRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
             shortcutRow.Children.Add(SmallButton(Shortcut.OnDesktop() ? L.T("Rehacer el acceso directo del escritorio", "Make the desktop shortcut again")
                                                                       : L.T("Crear acceso directo en el escritorio", "Create a desktop shortcut"),
@@ -1436,6 +1445,50 @@ namespace Pasttelito
 
         bool closingConfirmed;
 
+        // ---- Discord (Rich Presence) ------------------------------------------------------------------
+
+        DiscordPresence presence;
+        string presenceKey = "";
+        DateTime playSinceUtc;
+
+        void StartPresence()
+        {
+            if (presence != null || s.Get("Discord", "1") != "1") return;
+            presence = new DiscordPresence();
+            presence.Start();
+            presenceKey = "";
+            UpdatePresence();
+        }
+
+        void StopPresence()
+        {
+            if (presence == null) return;
+            presence.Dispose();
+            presence = null;
+        }
+
+        /// What the profile shows: in the menu, making shaders, or playing (with the time played).
+        void UpdatePresence()
+        {
+            if (presence == null) return;
+            string state = compiling ? "compile" : running ? "play" : "menu";
+            string key = state + "|" + L.Es + "|" + s.Console + s.Dlss + s.FrameGen;
+            if (key == presenceKey) return;
+            if (state == "play" && !presenceKey.StartsWith("play")) playSinceUtc = DateTime.UtcNow;
+            presenceKey = key;
+            if (state == "compile")
+                presence.Show(DiscordPresence.Activity(L.T("Compilando shaders", "Making shaders"), "Grand Theft Auto VI", null));
+            else if (state == "play")
+            {
+                string how = s.Console == "series-x" ? "Series X" : "Series S";
+                if (s.Dlss != "off" && hw.IsNvidiaRtx) how += " · DLSS " + DlssName(s.Dlss);
+                if (s.FrameGen > 0) how += " · Frame gen " + s.FrameGen + "x";
+                presence.Show(DiscordPresence.Activity(L.T("Jugando a Grand Theft Auto VI", "Playing Grand Theft Auto VI"), how, playSinceUtc));
+            }
+            else
+                presence.Show(DiscordPresence.Activity(L.T("En el menú", "In the menu"), "Grand Theft Auto VI", null));
+        }
+
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             if (overlaySettings.Visibility == Visibility.Visible) SaveQuietly();
@@ -1447,6 +1500,7 @@ namespace Pasttelito
                     L.T("Cancelar y cerrar", "Stop and close"), L.T("Volver", "Back"),
                     () => { Game.KillTree(started); closingConfirmed = true; w.Close(); }, null);
             }
+            if (!e.Cancel) StopPresence();
         }
 
         // ---- Tests: a picture of the window without showing it ---------------------------------------------

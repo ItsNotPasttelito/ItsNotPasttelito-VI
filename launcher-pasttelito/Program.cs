@@ -77,6 +77,20 @@ namespace Pasttelito
                         Console.WriteLine("installed; new launcher started");
                         return 0;
                     }
+                    if (args.Length >= 1 && args[0] == "--discord-test")
+                    {
+                        // For checking: shows "in the menu" on Discord for a few seconds, prints Discord's answers, clears it.
+                        var d = new DiscordPresence();
+                        d.Show(DiscordPresence.Activity(L.T("En el menú", "In the menu"), "Grand Theft Auto VI", null));
+                        d.Start();
+                        Thread.Sleep(2500);
+                        Console.WriteLine("connected=" + d.Connected);
+                        Console.WriteLine("reply " + d.LastReply);
+                        Thread.Sleep(args.Length >= 2 ? int.Parse(args[1]) * 1000 : 6000);
+                        d.Dispose();
+                        Console.WriteLine("cleared, reply " + d.LastReply);
+                        return 0;
+                    }
                     if (args.Length >= 1 && args[0] == "--shortcut-test")
                     {
                         // For checking: makes the shortcut (PASTTELITO_DESKTOP may point elsewhere) and reads it back.
@@ -107,6 +121,7 @@ namespace Pasttelito
                         return 0;
                     }
                     var ui = new Ui();
+                    ui.NoPresence = snapshot;
                     Window w = ui.Build(s, hw);
                     if (snapshot)
                     {
