@@ -1,0 +1,247 @@
+// ItsNotPasttelito VI - updates from the repository's GitHub releases.
+// The newest release (api.github.com/repos/<repo>/releases/latest) has a zip with the program
+// files (the launcher, victory.exe, ...). Updating: download it (checked against the SHA-256
+// GitHub publishes for it), unpack it beside, put the running launcher aside (Windows lets a
+// running exe be renamed), copy the new files over the program's folder, start the new launcher
+// and close. Settings, saves, shaders and logs live outside the program's folder
+// (%LOCALAPPDATA%\ItsNotPasttelito and %LOCALAPPDATA%\victory), so an update never touches them.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Web.Script.Serialization;
+
+namespace Pasttelito
+{
+    public sealed class Release
+    {
+        public string Tag = "", Name = "", Notes = "", ZipUrl = "", ZipName = "", Sha256 = "";
+        public long ZipSize;
+        public Version Version;
+    }
+
+    public static class Updater
+    {
+        /// "owner/name" of the repository (BuildInfo.Repo, set when the launcher is built), or the
+        /// feed PASTTELITO_UPDATE_FEED names (a file or URL with the same JSON: for testing).
+        public static string Feed
+        {
+            get
+            {
+                string named = Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_FEED");
+                if (!string.IsNullOrEmpty(named)) return named;
+                return BuildInfo.Repo.Length == 0 ? "" : "https://api.github.com/repos/" + BuildInfo.Repo + "/releases/latest";
+            }
+        }
+
+        public static Version Current { get { return Parse(BuildInfo.Version) ?? new Version(0, 0); } }
+
+        static Version Parse(string tag)
+        {
+            string t = (tag ?? "").Trim().TrimStart('v', 'V');
+            int dash = t.IndexOfAny(new[] { '-', '+', ' ' });
+            if (dash >= 0) t = t.Substring(0, dash);
+            Version v;
+            if (!Version.TryParse(t, out v))
+            {
+                int n;
+                if (int.TryParse(t, out n)) return new Version(n, 0);
+                return null;
+            }
+            return v;
+        }
+
+        static WebClient Client()
+        {
+            // GitHub wants TLS 1.2 and a user agent.
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            var c = new WebClient();
+            c.Headers[HttpRequestHeader.UserAgent] = "ItsNotPasttelito-VI-launcher";
+            c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+            return c;
+        }
+
+        /// The newest release, or throws with a reason to show.
+        public static Release Latest()
+        {
+            string feed = Feed;
+            if (feed.Length == 0) throw new InvalidOperationException(L.T("Esta copia del launcher no tiene repositorio de actualizaciones.", "This copy of the launcher has no update repository."));
+            string json;
+            using (WebClient c = Client()) json = c.DownloadString(feed);
+            var js = new JavaScriptSerializer();
+            var root = js.DeserializeObject(json) as Dictionary<string, object>;
+            if (root == null) throw new InvalidOperationException(L.T("Respuesta de GitHub no válida.", "GitHub's answer is not valid."));
+            var r = new Release();
+            r.Tag = Str(root, "tag_name");
+            r.Name = Str(root, "name");
+            r.Notes = Str(root, "body");
+            r.Version = Parse(r.Tag);
+            var assets = root.ContainsKey("assets") ? root["assets"] as IEnumerable : null;
+            if (assets != null)
+                foreach (object o in assets)
+                {
+                    var a = o as Dictionary<string, object>;
+                    if (a == null) continue;
+                    string name = Str(a, "name");
+                    if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || name.IndexOf("ItsNotPasttelito", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    r.ZipName = name;
+                    r.ZipUrl = Str(a, "browser_download_url");
+                    long size; long.TryParse(Str(a, "size"), out size); r.ZipSize = size;
+                    string digest = Str(a, "digest"); // "sha256:<hex>" (GitHub fills it for new uploads)
+                    if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) r.Sha256 = digest.Substring(7).ToLowerInvariant();
+                    break;
+                }
+            if (r.Version == null) throw new InvalidOperationException(L.T("La última versión publicada no tiene un número de versión válido: ", "The newest release has no valid version number: ") + r.Tag);
+            return r;
+        }
+
+        static string Str(Dictionary<string, object> d, string k)
+        {
+            object v;
+            return d.TryGetValue(k, out v) && v != null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : "";
+        }
+
+        public static string UpdateDir { get { return Path.Combine(Settings.Home, "update"); } }
+
+        /// Starts the download; `progress` gets 0..1, `done` the zip's path or the error.
+        public static WebClient Download(Release r, Action<double> progress, Action<string, Exception> done)
+        {
+            if (r.ZipUrl.Length == 0) throw new InvalidOperationException(L.T("La versión nueva no trae el paquete del launcher (.zip).", "The new release has no launcher package (.zip)."));
+            if (Directory.Exists(UpdateDir)) Directory.Delete(UpdateDir, true);
+            Directory.CreateDirectory(UpdateDir);
+            string zip = Path.Combine(UpdateDir, "update.zip");
+            WebClient c = Client();
+            c.Headers.Remove(HttpRequestHeader.Accept);
+            c.DownloadProgressChanged += (o, e) =>
+            {
+                long total = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : r.ZipSize;
+                if (total > 0) progress(Math.Min(1.0, e.BytesReceived / (double)total));
+            };
+            c.DownloadFileCompleted += (o, e) =>
+            {
+                c.Dispose();
+                if (e.Cancelled) { done(null, new OperationCanceledException()); return; }
+                if (e.Error != null) { done(null, e.Error); return; }
+                done(zip, null);
+            };
+            c.DownloadFileAsync(new Uri(r.ZipUrl), zip);
+            return c;
+        }
+
+        static string Sha256Of(string path)
+        {
+            using (var sha = SHA256.Create())
+            using (var f = File.OpenRead(path))
+                return BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+        }
+
+        /// Checks and unpacks the zip, puts the files in the program's folder and starts the new
+        /// launcher. Returns when the caller should close; throws (nothing changed) on a problem.
+        public static void Install(Release r, string zip)
+        {
+            if (r.Sha256.Length > 0 && Sha256Of(zip) != r.Sha256)
+                throw new InvalidOperationException(L.T("El archivo descargado no coincide con el que publicó GitHub (SHA-256). No se instaló nada.",
+                                                        "The download does not match what GitHub published (SHA-256). Nothing was installed."));
+            string unpacked = Path.Combine(UpdateDir, "new");
+            string unpackedFull = Path.GetFullPath(unpacked) + Path.DirectorySeparatorChar;
+            using (ZipArchive a = ZipFile.OpenRead(zip))
+            {
+                foreach (ZipArchiveEntry e in a.Entries)
+                {
+                    string to = Path.GetFullPath(Path.Combine(unpacked, e.FullName));
+                    if (!to.StartsWith(unpackedFull, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("zip: " + e.FullName);
+                    if (e.FullName.EndsWith("/") || e.FullName.EndsWith("\\")) { Directory.CreateDirectory(to); continue; }
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    e.ExtractToFile(to, true);
+                }
+            }
+            // The package's files may sit in one folder inside the zip.
+            string top = unpacked;
+            const string exeName = "ItsNotPasttelito VI.exe";
+            if (!File.Exists(Path.Combine(top, exeName)))
+            {
+                string[] dirs = Directory.GetDirectories(unpacked);
+                if (dirs.Length == 1 && File.Exists(Path.Combine(dirs[0], exeName))) top = dirs[0];
+                else throw new InvalidOperationException(L.T("El paquete no tiene \"" + exeName + "\".", "The package has no \"" + exeName + "\"."));
+            }
+
+            string here = Game.LauncherDir;
+            string self = Process.GetCurrentProcess().MainModule.FileName;
+            // Can we write there? (A launcher put under Program Files cannot update itself.)
+            string probe = Path.Combine(here, ".write-test");
+            try { File.WriteAllText(probe, ""); File.Delete(probe); }
+            catch (Exception)
+            {
+                throw new InvalidOperationException(L.T("No se puede escribir en la carpeta del launcher (" + here + "). Muévelo a otra carpeta (por ejemplo Documentos) y vuelve a intentarlo.",
+                                                        "The launcher's folder cannot be written (" + here + "). Move it elsewhere (Documents, say) and try again."));
+            }
+
+            // Files in use get set aside first (.old, deleted at the next start); then the new ones go in.
+            var placed = new List<KeyValuePair<string, string>>(); // (target, its .old)
+            try
+            {
+                foreach (string from in Directory.GetFiles(top, "*", SearchOption.AllDirectories))
+                {
+                    string rel = from.Substring(top.Length).TrimStart('\\', '/');
+                    string to = Path.Combine(here, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    if (File.Exists(to))
+                    {
+                        string old = to + ".old";
+                        if (File.Exists(old)) File.Delete(old);
+                        File.Move(to, old);
+                        placed.Add(new KeyValuePair<string, string>(to, old));
+                    }
+                    else placed.Add(new KeyValuePair<string, string>(to, null));
+                    File.Copy(from, to, false);
+                }
+            }
+            catch (Exception)
+            {
+                // Put back what was there: the launcher stays as it was.
+                for (int i = placed.Count - 1; i >= 0; i--)
+                {
+                    try
+                    {
+                        if (File.Exists(placed[i].Key)) File.Delete(placed[i].Key);
+                        if (placed[i].Value != null) File.Move(placed[i].Value, placed[i].Key);
+                    }
+                    catch (Exception) { }
+                }
+                throw;
+            }
+            // The files set aside, so the next start removes exactly those (nothing else of the folder).
+            var aside = new List<string>();
+            foreach (var p in placed) if (p.Value != null) aside.Add(p.Value);
+            try { File.WriteAllLines(AsideList, aside.ToArray()); } catch (Exception) { }
+            Process.Start(new ProcessStartInfo(Path.Combine(here, exeName), "--updated") { UseShellExecute = false, WorkingDirectory = here });
+        }
+
+        static string AsideList { get { return Path.Combine(Settings.Home, "update-aside.txt"); } }
+
+        /// At start: the files the last update set aside (and only those), and its download.
+        public static void CleanUp()
+        {
+            try
+            {
+                if (File.Exists(AsideList))
+                {
+                    var left = new List<string>();
+                    foreach (string f in File.ReadAllLines(AsideList))
+                    {
+                        if (!f.EndsWith(".old", StringComparison.OrdinalIgnoreCase)) continue;
+                        try { if (File.Exists(f)) File.Delete(f); }
+                        catch (Exception) { left.Add(f); } // still in use: next time
+                    }
+                    if (left.Count == 0) File.Delete(AsideList); else File.WriteAllLines(AsideList, left.ToArray());
+                }
+                if (Directory.Exists(UpdateDir)) Directory.Delete(UpdateDir, true);
+            }
+            catch (Exception) { }
+        }
+    }
+}

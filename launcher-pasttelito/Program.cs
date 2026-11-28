@@ -26,6 +26,12 @@ namespace Pasttelito
             bool first;
             using (var one = new Mutex(true, snapshot ? "Local\\ItsNotPasttelitoVI-snapshot-" + Guid.NewGuid() : "Local\\ItsNotPasttelitoVI", out first))
             {
+                if (!first && Array.IndexOf(args, "--updated") >= 0)
+                {
+                    // Started by an update: the old launcher is closing; wait for it.
+                    try { first = one.WaitOne(20000); }
+                    catch (AbandonedMutexException) { first = true; }
+                }
                 if (!first)
                 {
                     // Already open: bring that one to the front.
@@ -38,12 +44,13 @@ namespace Pasttelito
                 app.DispatcherUnhandledException += (o, e) =>
                 {
                     Report(e.Exception);
-                    MessageBox.Show("Algo falló en el launcher (se guardó en " + CrashFile + "):\n\n" + e.Exception.Message,
+                    MessageBox.Show(L.T("Algo falló en el launcher (se guardó en ", "Something failed in the launcher (saved in ") + CrashFile + "):\n\n" + e.Exception.Message,
                                     "ItsNotPasttelito VI", MessageBoxButton.OK, MessageBoxImage.Warning);
                     e.Handled = true;
                 };
                 try
                 {
+                    if (!snapshot) Updater.CleanUp();
                     Settings s = Settings.Load();
                     Hardware hw = Hardware.Detect();
                     if (!s.Has("DefaultsFor"))
@@ -54,6 +61,22 @@ namespace Pasttelito
                     Game.PullMenu(s);
                     s.Sanitize(hw);
                     L.Init(s.Language);
+                    if (args.Length >= 1 && args[0] == "--update-test")
+                    {
+                        // For checking the updater without the window: what the "Update" button does.
+                        Console.WriteLine("installed " + Updater.Current + " feed " + Updater.Feed);
+                        Release r = Updater.Latest();
+                        Console.WriteLine("latest " + r.Tag + " zip " + r.ZipName + " sha " + r.Sha256);
+                        if (!(r.Version > Updater.Current)) { Console.WriteLine("up to date"); return 0; }
+                        var done = new ManualResetEvent(false);
+                        string zip = null; Exception err = null;
+                        Updater.Download(r, p => { }, (z, e) => { zip = z; err = e; done.Set(); });
+                        done.WaitOne();
+                        if (err != null) { Console.WriteLine("download failed: " + err.Message); return 1; }
+                        Updater.Install(r, zip);
+                        Console.WriteLine("installed; new launcher started");
+                        return 0;
+                    }
                     if (args.Length >= 1 && args[0] == "--status")
                     {
                         // For checking: what the launcher sees, printed (nothing is started).
@@ -87,8 +110,9 @@ namespace Pasttelito
                 catch (Exception e)
                 {
                     Report(e);
-                    if (snapshot) { Console.Error.WriteLine(e); return 1; }
-                    MessageBox.Show("El launcher no pudo abrirse (detalles en " + CrashFile + "):\n\n" + e.Message,
+                    // Checking modes (--snapshot, --status, --update-test) say it as text, no window.
+                    if (snapshot || (args.Length >= 1 && args[0].StartsWith("--") && args[0] != "--updated")) { Console.Error.WriteLine(e); return 1; }
+                    MessageBox.Show(L.T("El launcher no pudo abrirse (detalles en ", "The launcher could not open (details in ") + CrashFile + "):\n\n" + e.Message,
                                     "ItsNotPasttelito VI", MessageBoxButton.OK, MessageBoxImage.Error);
                     return 1;
                 }

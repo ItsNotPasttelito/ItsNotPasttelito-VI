@@ -350,6 +350,9 @@
           <TextBlock Text=" VI" FontSize="14.5" FontWeight="Black" Foreground="#FF6FA8" VerticalAlignment="Center"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <Border x:Name="UpdateBadge" Visibility="Collapsed" Cursor="Hand" VerticalAlignment="Center" Margin="0,0,8,0" CornerRadius="9" Padding="10,3" Background="{StaticResource Accent}">
+            <TextBlock x:Name="UpdateBadgeText" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
+          </Border>
           <Button x:Name="BtnSettings" Style="{StaticResource Chrome}" Content="&#xE713;" Height="48"/>
           <Button x:Name="BtnMin" Style="{StaticResource Chrome}" Content="&#xE921;" FontSize="10" Height="48"/>
           <Button x:Name="BtnClose" Style="{StaticResource ChromeClose}" Content="&#xE8BB;" FontSize="10" Height="48"/>

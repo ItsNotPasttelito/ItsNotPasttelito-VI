@@ -20,7 +20,7 @@ namespace Pasttelito
 {
     public sealed class Ui
     {
-        public const string Version = "1.0.0";
+        static string Version { get { return BuildInfo.Version; } }
 
         Window w;
         Settings s;
@@ -181,6 +181,14 @@ namespace Pasttelito
             Refresh();
             RefreshShaderAsync();
             StartDrift();
+            updateBadge = Part<Border>("UpdateBadge");
+            updateBadgeText = Part<TextBlock>("UpdateBadgeText");
+            updateBadge.MouseLeftButtonUp += (o, e) => { if (newer != null) AskUpdate(newer); };
+            // A quiet look for a new version, once a day at most.
+            DateTime last;
+            if (!DateTime.TryParse(s.Get("UpdateChecked", ""), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out last)
+                || (DateTime.UtcNow - last).TotalHours >= 24 || Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_FEED") != null)
+                CheckUpdates(false);
 
             timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Interval = TimeSpan.FromMilliseconds(1000);
@@ -822,6 +830,122 @@ namespace Pasttelito
             if (code == 0 && then != null) then();
         }
 
+        // ---- Updates (GitHub releases of the launcher's repository) -------------------------------------------
+
+        Release newer;
+        string updateNote = "";
+        Border updateBadge;
+        TextBlock updateBadgeText;
+        bool updating, checkingUpdates;
+
+        /// `loud`: asked from the settings (says what it found); else quiet, a badge if there is one.
+        void CheckUpdates(bool loud)
+        {
+            if (checkingUpdates) return;
+            if (Updater.Feed.Length == 0)
+            {
+                if (loud) { updateNote = L.T("Esta copia del launcher no tiene repositorio de actualizaciones.", "This copy of the launcher has no update repository."); BuildSettingsLater(); }
+                return;
+            }
+            checkingUpdates = true;
+            if (loud) { updateNote = L.T("Buscando…", "Checking…"); BuildSettingsLater(); }
+            Dispatcher ui = w.Dispatcher;
+            Task.Factory.StartNew(() => Updater.Latest()).ContinueWith(t =>
+            {
+                Release r = t.Exception == null ? t.Result : null;
+                string error = t.Exception != null ? t.Exception.GetBaseException().Message : null;
+                ui.BeginInvoke(new Action(() =>
+                {
+                    checkingUpdates = false;
+                    s.Set("UpdateChecked", DateTime.UtcNow.ToString("o"));
+                    SaveQuietly();
+                    if (r != null && r.Version > Updater.Current)
+                    {
+                        newer = r;
+                        updateNote = string.Format(L.T("Hay una versión nueva: {0}.", "A new version is out: {0}."), r.Tag)
+                                     + (r.Notes.Length > 0 ? "\n" + (r.Notes.Length > 400 ? r.Notes.Substring(0, 400) + "…" : r.Notes) : "");
+                        updateBadgeText.Text = string.Format(L.T("Actualización {0}", "Update {0}"), r.Tag);
+                        updateBadge.Visibility = Visibility.Visible;
+                    }
+                    else if (r != null)
+                    {
+                        newer = null;
+                        updateNote = string.Format(L.T("Tienes la última versión ({0}).", "You have the newest version ({0})."), Version);
+                        updateBadge.Visibility = Visibility.Collapsed;
+                    }
+                    else updateNote = L.T("No se pudo comprobar: ", "Could not check: ") + error;
+                    if (loud) BuildSettingsLater();
+                }));
+            });
+        }
+
+        void AskUpdate(Release r)
+        {
+            if (updating) return;
+            if (running || compiling)
+            {
+                Message(L.T("Primero cierra el juego", "Close the game first"),
+                        L.T("El launcher se actualiza con el juego cerrado y sin compilar shaders.", "The launcher updates with the game closed and no shaders being made."));
+                return;
+            }
+            Ask(string.Format(L.T("Actualizar a {0}", "Update to {0}"), r.Tag),
+                L.T("Se descarga la versión nueva desde GitHub, el launcher se cierra y se vuelve a abrir ya actualizado. Tus ajustes, partidas y shaders se quedan como están.",
+                    "The new version is downloaded from GitHub, the launcher closes and opens again updated. Your settings, saves and shaders stay as they are.")
+                + (r.Notes.Length > 0 ? "\n\n" + (r.Notes.Length > 500 ? r.Notes.Substring(0, 500) + "…" : r.Notes) : ""),
+                L.T("Actualizar", "Update"), L.T("Ahora no", "Not now"), () => StartUpdate(r), null);
+        }
+
+        void StartUpdate(Release r)
+        {
+            updating = true;
+            SaveQuietly(); // what is set now is kept as it is
+            overlaySettings.Visibility = Visibility.Collapsed;
+            overlayCompile.Visibility = Visibility.Visible;
+            compileTitle.Text = L.T("Actualizando", "Updating");
+            compilePhase.Text = string.Format(L.T("Descargando {0}…", "Downloading {0}…"), r.Tag);
+            compileNote.Text = L.T("Tus ajustes, partidas y shaders no se tocan. Al terminar, el launcher se reinicia solo.",
+                                   "Your settings, saves and shaders are not touched. When it ends, the launcher restarts by itself.");
+            compileBar.Value = 0; compilePercent.Text = "0 %"; compileDetail.Text = r.ZipSize > 0 ? string.Format("{0:0.0} MB", r.ZipSize / 1048576.0) : "";
+            btnCompileCancel.IsEnabled = false;
+            btnCompileLog.Visibility = Visibility.Collapsed;
+            Dispatcher ui = w.Dispatcher;
+            Action<string> fail = why => ui.BeginInvoke(new Action(() =>
+            {
+                updating = false;
+                overlayCompile.Visibility = Visibility.Collapsed;
+                btnCompileCancel.IsEnabled = true;
+                btnCompileLog.Visibility = Visibility.Visible;
+                Texts();
+                Message(L.T("No se pudo actualizar", "The update failed"), why + L.T("\n\nEl launcher sigue como estaba.", "\n\nThe launcher stays as it was."));
+            }));
+            try
+            {
+                Updater.Download(r,
+                    p => ui.BeginInvoke(new Action(() => { compileBar.Value = p * 900; compilePercent.Text = ((int)(p * 90)) + " %"; })),
+                    (zip, error) =>
+                    {
+                        if (error != null) { fail(error.GetBaseException().Message); return; }
+                        ui.BeginInvoke(new Action(() =>
+                        {
+                            compilePhase.Text = L.T("Instalando…", "Installing…");
+                            compileBar.Value = 950; compilePercent.Text = "95 %";
+                            try
+                            {
+                                Updater.Install(r, zip);
+                                compileBar.Value = 1000; compilePercent.Text = "100 %";
+                                compilePhase.Text = L.T("Listo. Reiniciando el launcher…", "Done. Restarting the launcher…");
+                                closingConfirmed = true;
+                                var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+                                t.Tick += (o, e) => { t.Stop(); w.Close(); };
+                                t.Start();
+                            }
+                            catch (Exception e) { fail(e.Message); }
+                        }));
+                    });
+            }
+            catch (Exception e) { fail(e.Message); }
+        }
+
         // ---- Settings ----------------------------------------------------------------------------------------
 
         void OpenSettings()
@@ -1045,6 +1169,16 @@ namespace Pasttelito
                         "Picture, frame generation and game options go back to what is recommended for your card (" + hw.GpuName + "). Folders stay."),
                     L.T("Sí", "Yes"), L.T("No", "No"), () => { s.ApplyDefaultsFor(hw); BuildSettingsLater(); }, null)));
             settingsBody.Children.Add(buttons);
+
+            Header(L.T("Actualizaciones", "Updates"));
+            Note(string.Format(L.T("Versión instalada: {0}. Al actualizar se conservan tus ajustes, partidas y shaders.",
+                                   "Installed version: {0}. Updating keeps your settings, saves and shaders."), Version), null);
+            var upd = new WrapPanel();
+            upd.Children.Add(SmallButton(L.T("Buscar actualizaciones", "Check for updates"), () => CheckUpdates(true)));
+            if (newer != null)
+                upd.Children.Add(SmallButton(string.Format(L.T("Actualizar a {0}", "Update to {0}"), newer.Tag), () => AskUpdate(newer)));
+            settingsBody.Children.Add(upd);
+            if (updateNote.Length > 0) Note(updateNote, null);
 
             Header(L.T("Acerca de", "About"));
             Note("ItsNotPasttelito VI " + Version + L.T(" — un launcher para VIctory-NVIDIA (trustno1-coder), basado en foxhound/VIctory. Código libre bajo GPL-3.0.",
