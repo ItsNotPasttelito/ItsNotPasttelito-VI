@@ -108,6 +108,9 @@ const SETTINGS: &[(&str, &str)] = &[
     ("VICTORY_LEAVE_OUT", "02384a60fda6f2d0,731a39171b568298"),
     // Pipelines the title makes are written down, for `victory warm`
     ("VICTORY_PIPELINE_BOOK", "1"),
+    // Texture pieces placed as before (first block that fits), as fxceless measured the gate
+    // (2eade68): fullest block first changes how often an empty block goes back, not counted yet.
+    ("VICTORY_POOL_FULLEST", "0"),
     // Memory stack (skornuta): texture slots left unused are given back, old command allocators
     // are taken anew, small buffers share card memory (off since .8; on again 2026-11-28)
     ("VICTORY_SLOT_EVICT", "1"),
