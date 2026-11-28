@@ -5149,6 +5149,11 @@ impl State {
         if crate::pipeline::is_builder(self.pipeline as This) && !crate::pipeline::builder_runs() {
             return false;
         }
+        // A structure-builder input program while the builder is off: left out on
+        // purpose, as for direct dispatches (not counted as a dropped indirect).
+        if kind == 2 && crate::pipeline::bvh_input_skipped(self.pipeline as This) {
+            return true;
+        }
         const DRAW: u32 = 0;
         const INDEXED: u32 = 1;
         const DISPATCH: u32 = 2;
