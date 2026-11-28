@@ -1230,7 +1230,18 @@ namespace Pasttelito
             bool rtx = hw.IsNvidiaRtx;
             string sl = Game.FindStreamline(s, victory);
 
-            // Language first, so it is easy to find; it changes the whole launcher at once.
+            // Updates first, so a new version is seen at once (the user's wish); the language next.
+            Header(L.T("Actualizaciones", "Updates"));
+            Note(string.Format(L.T("Versión instalada: {0}. Al actualizar se conservan tus ajustes, partidas y shaders.",
+                                   "Installed version: {0}. Updating keeps your settings, saves and shaders."), Version), null);
+            var upd = new WrapPanel();
+            if (newer != null)
+                upd.Children.Add(SmallButton(string.Format(L.T("Actualizar a {0}", "Update to {0}"), newer.Tag), () => AskUpdate(newer)));
+            upd.Children.Add(SmallButton(L.T("Buscar actualizaciones", "Check for updates"), () => CheckUpdates(true)));
+            settingsBody.Children.Add(upd);
+            if (updateNote.Length > 0) Note(updateNote, null);
+
+            // Language next, so it is easy to find; it changes the whole launcher at once.
             Header(L.T("Idioma · Language", "Language · Idioma"));
             Choice(null, "lang", new[] { new[] { "en", "English", "English" }, new[] { "es", "Español", "Español" } },
                 s.Language, v => { s.Language = v; L.Init(v); SaveQuietly(); Texts(); Refresh(); BuildSettingsLater(); }, null);
@@ -1355,16 +1366,6 @@ namespace Pasttelito
                         "Picture, frame generation and game options go back to what is recommended for your card (" + hw.GpuName + "). Folders stay."),
                     L.T("Sí", "Yes"), L.T("No", "No"), () => { s.ApplyDefaultsFor(hw); BuildSettingsLater(); }, null)));
             settingsBody.Children.Add(buttons);
-
-            Header(L.T("Actualizaciones", "Updates"));
-            Note(string.Format(L.T("Versión instalada: {0}. Al actualizar se conservan tus ajustes, partidas y shaders.",
-                                   "Installed version: {0}. Updating keeps your settings, saves and shaders."), Version), null);
-            var upd = new WrapPanel();
-            upd.Children.Add(SmallButton(L.T("Buscar actualizaciones", "Check for updates"), () => CheckUpdates(true)));
-            if (newer != null)
-                upd.Children.Add(SmallButton(string.Format(L.T("Actualizar a {0}", "Update to {0}"), newer.Tag), () => AskUpdate(newer)));
-            settingsBody.Children.Add(upd);
-            if (updateNote.Length > 0) Note(updateNote, null);
 
             Header(L.T("Acerca de", "About"));
             Note("ItsNotPasttelito VI " + Version + L.T(" — un launcher para VIctory-NVIDIA (trustno1-coder), basado en foxhound/VIctory. Código libre bajo GPL-3.0.",

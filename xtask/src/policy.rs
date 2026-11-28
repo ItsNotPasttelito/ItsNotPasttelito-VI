@@ -16,6 +16,8 @@ const MAX_ENCODED_RUN: usize = 512;
 
 const ALLOWED_EXTENSIONS: &[&str] = &[
     "rs", "toml", "md", "txt", "lock", "yml", "yaml", "json", "hlsl", "hlsli", "ps1", "cmd", "sh", "py",
+    // The launcher (launcher-pasttelito/): C# and its window's XAML.
+    "cs", "xaml",
 ];
 const ALLOWED_NAMES: &[&str] = &[
     ".gitignore",
@@ -29,10 +31,18 @@ const ALLOWED_NAMES: &[&str] = &[
 ];
 
 /// Paths explicitly exempted, with a reason. Keep this empty if at all possible.
-const EXCEPTIONS: &[(&str, &str)] = &[(
-    "crates/victory-formats/src/bcpack-tables.bin",
-    "the BCPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",
-)];
+const EXCEPTIONS: &[(&str, &str)] = &[
+    (
+        "crates/victory-formats/src/bcpack-tables.bin",
+        "the BCPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",
+    ),
+    // ItsNotPasttelito VI's own art (drawn for the project, no game material; docs/asset-policy.md).
+    ("launcher-pasttelito/assets/ItsNotPasttelito.png", "the launcher's own icon artwork (master image)"),
+    ("launcher-pasttelito/assets/ItsNotPasttelito.ico", "the launcher's own icon, made from the master image"),
+    ("launcher-pasttelito/assets/icon-256.png", "the launcher's own icon at 256 px"),
+    ("assets/banner.jpg", "the README's own banner artwork"),
+    ("assets/icon-256.png", "the README's own icon artwork"),
+];
 
 /// Signatures of formats that must never be committed.
 const FORBIDDEN_MAGIC: &[(&[u8], &str)] = &[
