@@ -53,6 +53,7 @@ namespace Pasttelito
                     if (!snapshot) Updater.CleanUp();
                     Settings s = Settings.Load();
                     Hardware hw = Hardware.Detect();
+                    Game.CardHasDlss = hw.IsNvidiaRtx;
                     if (!s.Has("DefaultsFor"))
                     {
                         s.ApplyDefaultsFor(hw);

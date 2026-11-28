@@ -938,6 +938,39 @@ namespace Pasttelito
             ShowPlay();
         }
 
+        string CardName { get { return string.IsNullOrEmpty(hw.GpuName) ? L.T("tu gráfica", "your card") : hw.GpuName; } }
+
+        /// Settings' "Get from NVIDIA": straight on an RTX; elsewhere it says why it does nothing there first.
+        /// Got anyway, the files stay unused there (Game.CardHasDlss: DLSS stays off), so nothing changes.
+        void GetDlssAsked()
+        {
+            Action get = () => GetTool("get-dlss", L.T("Instalando DLSS de NVIDIA", "Installing NVIDIA DLSS"), 70, BuildSettingsLater, null);
+            if (hw.IsNvidiaRtx) { get(); return; }
+            Ask(L.T("No compatible con tu gráfica", "Not compatible with your card"),
+                string.Format(L.T("DLSS solo funciona en gráficas NVIDIA RTX (serie 20 o más nueva). {0} no lo puede usar.\n\n" +
+                                  "No te hace falta: el juego usa su propio escalado y funciona bien sin él. Si lo descargas igualmente, se queda guardado sin usarse y no cambia nada.",
+                                  "DLSS only runs on NVIDIA RTX cards (20 series or newer). {0} cannot use it.\n\n" +
+                                  "You do not need it: the game uses its own upscaling and runs fine without it. Got anyway, it stays unused and changes nothing."), CardName),
+                L.T("Descargar de todos modos", "Download anyway"), L.T("Cerrar", "Close"), get, null);
+            dialogNo.Focus(); // Enter and Esc close it
+        }
+
+        /// Settings' "Get from AMD": straight on an RTX 20/30 (its only frame generation, with DLSS);
+        /// an RTX 40/50 has NVIDIA's own, and without DLSS FSR 3 frame generation stays off (it closed the game).
+        void GetFsrAsked()
+        {
+            Action get = () => GetTool("get-fsr", L.T("Instalando FSR 3 de AMD", "Installing AMD FSR 3"), 30, BuildSettingsLater, null);
+            if (hw.IsNvidiaRtx && !hw.HasDlssFrameGen) { get(); return; }
+            string text = hw.HasDlssFrameGen
+                ? string.Format(L.T("{0} ya tiene el frame gen de NVIDIA (DLSS), que es mejor: FSR 3 no hace falta (solo se usaría si eliges FSR 3 en el tipo de frame gen).\n\nSi lo descargas igualmente, se queda guardado y no cambia nada.",
+                                    "{0} already has NVIDIA's frame generation (DLSS), which is better: FSR 3 is not needed (only used if you pick FSR 3 as the frame generation type).\n\nGot anyway, it stays unused and changes nothing."), CardName)
+                : string.Format(L.T("En este juego el frame gen FSR 3 solo funciona junto con DLSS, y {0} no tiene DLSS (solo NVIDIA RTX). Sin DLSS el juego se cerraba, así que aquí no se activa.\n\nSi lo descargas igualmente, se queda guardado sin usarse y no cambia nada.",
+                                    "In this game FSR 3 frame generation only runs together with DLSS, and {0} has no DLSS (NVIDIA RTX only). Without DLSS the game closed, so it is not turned on here.\n\nGot anyway, it stays unused and changes nothing."), CardName);
+            Ask(L.T("No hace falta en tu gráfica", "Not needed on your card"), text,
+                L.T("Descargar de todos modos", "Download anyway"), L.T("Cerrar", "Close"), get, null);
+            dialogNo.Focus(); // Enter and Esc close it
+        }
+
         static readonly Regex ReToolFile = new Regex(@"^\s+\S.*?\s+([\d.,]+) (MB|KB)\s*$");
         static readonly Regex ReToolPercent = new Regex(@"(\d+(?:[.,]\d+)?)%");
 
@@ -1348,15 +1381,14 @@ namespace Pasttelito
                         "Copied before every start (the last 10). Updating the launcher or victory.exe never touches your saves."),
                     L.T("Abrir", "Open"), () => OpenFolder(Path.Combine(Settings.Home, "copias-partidas")));
             PathRow(L.T("DLSS de NVIDIA", "NVIDIA DLSS"), sl ?? L.T("No está en este PC", "Not on this PC"),
-                    sl == null && rtx ? L.T("Descargar de NVIDIA", "Get from NVIDIA") : null,
-                    () => GetTool("get-dlss", L.T("Instalando DLSS de NVIDIA", "Installing NVIDIA DLSS"), 70, BuildSettingsLater, null));
-            if (!hw.HasDlssFrameGen)
+                    sl == null ? L.T("Descargar de NVIDIA", "Get from NVIDIA") : null, GetDlssAsked);
             {
                 string fsr = Game.FindFsr(victory);
                 PathRow(L.T("FSR 3 de AMD (frame gen)", "AMD FSR 3 (frame gen)"),
-                        fsr ?? L.T("No está en este PC (para frame gen en esta gráfica)", "Not on this PC (for frame generation on this card)"),
-                        fsr == null ? L.T("Descargar de AMD", "Get from AMD") : null,
-                        () => GetTool("get-fsr", L.T("Instalando FSR 3 de AMD", "Installing AMD FSR 3"), 30, BuildSettingsLater, null));
+                        fsr ?? (hw.IsNvidiaRtx && !hw.HasDlssFrameGen
+                                ? L.T("No está en este PC (frame gen en esta gráfica)", "Not on this PC (frame generation on this card)")
+                                : L.T("No está en este PC (no hace falta en esta gráfica)", "Not on this PC (not needed on this card)")),
+                        fsr == null ? L.T("Descargar de AMD", "Get from AMD") : null, GetFsrAsked);
             }
 
             Header(L.T("Más ajustes del juego (los del menú F1)", "More game settings (the F1 menu's)"));
@@ -1589,6 +1621,15 @@ namespace Pasttelito
             }
             else if (view == "shortcut") ShortcutDialog();
             else if (view == "dlss") { s.Dlss = "performance"; s.StreamlineDir = @"Z:\none"; BeforeStart(() => { }); }
+            else if (view == "amd-dlss" || view == "amd-fsr" || view == "rtx40-fsr" || view == "amd-settings")
+            {
+                // The not-compatible notices as an AMD card (or an RTX 40 for FSR 3) sees them; nothing is fetched.
+                if (view.StartsWith("amd")) { hw.IsNvidia = false; hw.IsAmd = true; hw.RtxSeries = 0; hw.GpuName = "AMD Radeon RX 6600"; }
+                else { hw.IsNvidia = true; hw.RtxSeries = 40; hw.GpuName = "NVIDIA GeForce RTX 4060"; }
+                OpenSettings();
+                if (view == "amd-dlss") GetDlssAsked();
+                else if (view != "amd-settings") GetFsrAsked();
+            }
             else if (view == "tool" || view == "settings-tool")
             {
                 // settings-tool: a download started from Settings shows over it.

@@ -168,6 +168,8 @@ namespace Pasttelito
 
         /// This start has no NVIDIA files: DLSS (and with it frame generation) is written off.
         public static bool DlssHeldOff;
+        /// This PC's card runs DLSS (an NVIDIA RTX); set once the card is known.
+        public static bool CardHasDlss = true;
 
         /// What the launcher puts in the menu's file before each start (empty: unset, the layer's default).
         static List<KeyValuePair<string, string>> Ours(Settings s)
@@ -338,7 +340,8 @@ namespace Pasttelito
             BackupSaves(s);
             // Without NVIDIA's files (declined), DLSS is written off for this start: play.rs fetches them
             // on its own when the menu's file names a DLSS mode (T1). The launcher keeps its choice.
-            DlssHeldOff = FindStreamline(s, victory) == null;
+            // A card without DLSS (not an RTX) is the same with NVIDIA's files got anyway: written off too.
+            DlssHeldOff = !CardHasDlss || FindStreamline(s, victory) == null;
             PushMenu(s);
             s.Save();
 
