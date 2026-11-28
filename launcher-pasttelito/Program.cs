@@ -23,8 +23,10 @@ namespace Pasttelito
         static int Main(string[] args)
         {
             bool snapshot = args.Length >= 2 && args[0] == "--snapshot";
+            // Checking modes run beside an open launcher (their own lock), as a snapshot does.
+            bool checking = snapshot || (args.Length >= 1 && (args[0] == "--update-test" || args[0] == "--report" || args[0] == "--status"));
             bool first;
-            using (var one = new Mutex(true, snapshot ? "Local\\ItsNotPasttelitoVI-snapshot-" + Guid.NewGuid() : "Local\\ItsNotPasttelitoVI", out first))
+            using (var one = new Mutex(true, checking ?"Local\\ItsNotPasttelitoVI-snapshot-" + Guid.NewGuid() : "Local\\ItsNotPasttelitoVI", out first))
             {
                 if (!first && Array.IndexOf(args, "--updated") >= 0)
                 {

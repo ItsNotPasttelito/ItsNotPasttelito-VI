@@ -1125,7 +1125,7 @@ namespace Pasttelito
                 L.T("Se descarga la versión nueva desde GitHub, el launcher se cierra y se vuelve a abrir ya actualizado. Tus ajustes, partidas y shaders se quedan como están.",
                     "The new version is downloaded from GitHub, the launcher closes and opens again updated. Your settings, saves and shaders stay as they are.")
                 + (r.Notes.Length > 0 ? "\n\n" + (r.Notes.Length > 500 ? r.Notes.Substring(0, 500) + "…" : r.Notes) : ""),
-                L.T("Actualizar", "Update"), L.T("Ahora no", "Not now"), () => StartUpdate(r), null);
+                L.T("Instalar (recomendado)", "Install (recommended)"), L.T("Ahora no", "Not now"), () => StartUpdate(r), null);
         }
 
         void StartUpdate(Release r)
@@ -1296,7 +1296,12 @@ namespace Pasttelito
                                    "Installed version: {0}. Updating keeps your settings, saves and shaders."), Version), null);
             var upd = new WrapPanel();
             if (newer != null)
-                upd.Children.Add(SmallButton(string.Format(L.T("Actualizar a {0}", "Update to {0}"), newer.Tag), () => AskUpdate(newer)));
+            {
+                // The new version's install stands out: the accent button, said to be the recommended one.
+                Button install = SmallButton(string.Format(L.T("Instalar {0} (recomendado)", "Install {0} (recommended)"), newer.Tag), () => AskUpdate(newer));
+                install.Style = (Style)w.FindResource("Primary");
+                upd.Children.Add(install);
+            }
             upd.Children.Add(SmallButton(L.T("Buscar actualizaciones", "Check for updates"), () => CheckUpdates(true)));
             settingsBody.Children.Add(upd);
             if (updateNote.Length > 0) Note(updateNote, null);
@@ -1642,6 +1647,29 @@ namespace Pasttelito
             }
             else if (view == "shortcut") ShortcutDialog();
             else if (view == "dlss") { s.Dlss = "performance"; s.StreamlineDir = @"Z:\none"; BeforeStart(() => { }); }
+            else if (view == "update-found" || view == "update-ask" || view == "update-progress")
+            {
+                // The update's steps as the window shows them, with a release made up here (nothing is fetched).
+                var r = new Release { Tag = "v1.0.3", Version = new Version(1, 0, 3), ZipSize = 12 << 20,
+                                      Notes = "ItsNotPasttelito VI v1.0.3: shader and memory fixes, report to share after a crash." };
+                newer = r;
+                updateNote = string.Format(L.T("Hay una versión nueva: {0}.", "A new version is out: {0}."), r.Tag) + "\n" + r.Notes;
+                updateBadgeText.Text = string.Format(L.T("Actualización {0}", "Update {0}"), r.Tag);
+                updateBadge.Visibility = Visibility.Visible;
+                OpenSettings();
+                if (view == "update-ask") AskUpdate(r);
+                else if (view == "update-progress")
+                {
+                    overlaySettings.Visibility = Visibility.Collapsed;
+                    overlayCompile.Visibility = Visibility.Visible;
+                    compileTitle.Text = L.T("Actualizando", "Updating");
+                    compilePhase.Text = string.Format(L.T("Descargando {0}…", "Downloading {0}…"), r.Tag);
+                    compileNote.Text = L.T("Tus ajustes, partidas y shaders no se tocan. Al terminar, el launcher se reinicia solo.",
+                                           "Your settings, saves and shaders are not touched. When it ends, the launcher restarts by itself.");
+                    compileBar.Value = 560; compilePercent.Text = "56 %"; compileDetail.Text = "12.0 MB";
+                    btnCompileCancel.IsEnabled = false; btnCompileLog.Visibility = Visibility.Collapsed;
+                }
+            }
             else if (view == "amd-dlss" || view == "amd-fsr" || view == "rtx40-fsr" || view == "amd-settings")
             {
                 // The not-compatible notices as an AMD card (or an RTX 40 for FSR 3) sees them; nothing is fetched.
