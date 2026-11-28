@@ -166,6 +166,9 @@ namespace Pasttelito
             return null;
         }
 
+        /// This start has no NVIDIA files: DLSS (and with it frame generation) is written off.
+        public static bool DlssHeldOff;
+
         /// What the launcher puts in the menu's file before each start (empty: unset, the layer's default).
         static List<KeyValuePair<string, string>> Ours(Settings s)
         {
@@ -173,11 +176,13 @@ namespace Pasttelito
             Action<string, string> add = (k, v) => o.Add(new KeyValuePair<string, string>(k, v));
             add("VICTORY_MENU_CONSOLE", s.Console);
             add("VICTORY_MENU_RES", s.XRes);
-            add("VICTORY_MENU_DLSS", s.Dlss);
+            string dlss = DlssHeldOff ? "off" : s.Dlss;
+            s.Set("DlssHeldOff", DlssHeldOff ? "1" : "");
+            add("VICTORY_MENU_DLSS", dlss);
             // Series S picture (T1 63b902f): its saved size would choose the DLSS mode over the
             // launcher's, so it follows the launcher's mode (dlaa 1080, quality 720, balanced 626,
             // performance 540; 720 without DLSS). F1 changes both and the launcher reads DLSS back.
-            add("VICTORY_MENU_S_RES", s.Dlss == "dlaa" ? "1080" : s.Dlss == "balanced" ? "626" : s.Dlss == "performance" ? "540" : "720");
+            add("VICTORY_MENU_S_RES", dlss == "dlaa" ? "1080" : dlss == "balanced" ? "626" : dlss == "performance" ? "540" : "720");
             add("VICTORY_MENU_FRAMEGEN", s.FrameGen.ToString());
             add("VICTORY_MENU_FG_TYPE", s.FgType);
             add("VICTORY_MENU_FPS", s.Fps.ToString());
@@ -250,9 +255,12 @@ namespace Pasttelito
             string v;
             if ((v = Find(m, "VICTORY_MENU_CONSOLE")) == "series-s" || v == "series-x") s.Console = v;
             v = Find(m, "VICTORY_MENU_RES"); if (v == "1440" || v == "1080to1440" || v == "4k") s.XRes = v;
-            v = Find(m, "VICTORY_MENU_DLSS"); if (v == "off" || v == "dlaa" || v == "quality" || v == "balanced" || v == "performance") s.Dlss = v;
+            // DLSS written off for a start without NVIDIA's files: that "off" (and the frame
+            // generation it turned off) is not the player's choice.
+            bool heldOff = s.Get("DlssHeldOff", "") == "1";
+            v = Find(m, "VICTORY_MENU_DLSS"); if ((v == "off" && !heldOff) || v == "dlaa" || v == "quality" || v == "balanced" || v == "performance") s.Dlss = v;
             int n;
-            v = Find(m, "VICTORY_MENU_FRAMEGEN"); if (v != null && int.TryParse(v, out n) && n >= 0 && n <= 6) s.FrameGen = n == 1 ? 2 : n;
+            v = Find(m, "VICTORY_MENU_FRAMEGEN"); if (!heldOff && v != null && int.TryParse(v, out n) && n >= 0 && n <= 6) s.FrameGen = n == 1 ? 2 : n;
             v = Find(m, "VICTORY_MENU_FG_TYPE"); if (v == "auto" || v == "dlss" || v == "fsr") s.FgType = v;
             v = Find(m, "VICTORY_MENU_FPS"); if (v != null && int.TryParse(v, out n) && n >= 1 && n <= 1000) s.Fps = n;
             v = Find(m, "VICTORY_FPS_LINE"); if (v != null) s.FpsLine = v != "0";
@@ -328,6 +336,9 @@ namespace Pasttelito
             if (!File.Exists(title)) throw new InvalidOperationException(L.T("No se encuentra el juego: ", "The game is not found: ") + title);
             if (victory == null) throw new InvalidOperationException(L.T("Falta victory.exe junto al launcher.", "victory.exe is missing beside the launcher."));
             BackupSaves(s);
+            // Without NVIDIA's files (declined), DLSS is written off for this start: play.rs fetches them
+            // on its own when the menu's file names a DLSS mode (T1). The launcher keeps its choice.
+            DlssHeldOff = FindStreamline(s, victory) == null;
             PushMenu(s);
             s.Save();
 
