@@ -521,7 +521,7 @@ namespace Pasttelito
                     () => { Game.Decline(Game.NvidiaDeclined, "get-dlss"); BeforeStart(then); });
                 return;
             }
-            bool fsrUsed = s.FrameGen > 0 && (s.FgType == "fsr" || !hw.HasDlssFrameGen);
+            bool fsrUsed = s.FrameGen > 0 && s.Dlss != "off" && (s.FgType == "fsr" || !hw.HasDlssFrameGen);
             if (fsrUsed && Game.FindFsr(victory) == null && !File.Exists(Game.AmdDeclined))
             {
                 Ask(L.T("Activar frame generation (FSR 3 de AMD)", "Turn on frame generation (AMD FSR 3)"),
