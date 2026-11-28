@@ -58,3 +58,9 @@ user's dump), `test_titles`, and `cache_dir` for everything derived
 A follow-up commit is not enough. Rewrite history
 (`git filter-repo --path <file> --invert-paths`), force-push, and have
 everyone re-clone.
+
+## ItsNotPasttelito VI's own art
+
+The launcher's icon (`launcher-pasttelito/assets/`, the muffin) and the README's banner and
+icon (`assets/`) were made for this project: no game material. They are the only images in
+the repository, each named in `xtask/src/policy.rs` as an exception.
