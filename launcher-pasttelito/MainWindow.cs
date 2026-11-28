@@ -18,7 +18,7 @@ using System.Windows.Threading;
 
 namespace Pasttelito
 {
-    public sealed class Ui
+    public sealed partial class Ui
     {
         static string Version { get { return BuildInfo.Version; } }
 
@@ -199,7 +199,7 @@ namespace Pasttelito
                 || (DateTime.UtcNow - last).TotalHours >= 24 || Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_FEED") != null)
                 CheckUpdates(false);
             // The first time it opens: offer the desktop shortcut (once; Settings has the button too).
-            w.ContentRendered += (o, e) => OfferShortcut();
+            w.ContentRendered += (o, e) => FirstRun();
             if (!NoPresence) StartPresence();
 
             timer = new DispatcherTimer(DispatcherPriority.Background);
@@ -1558,6 +1558,7 @@ namespace Pasttelito
 
         void OnKey(object sender, KeyEventArgs e)
         {
+            if (WelcomeShown) { if (e.Key == Key.Escape || e.Key == Key.Enter && !(Keyboard.FocusedElement is Button)) e.Handled = true; return; }
             if (e.Key == Key.Escape)
             {
                 if (overlayDialog.Visibility == Visibility.Visible) { CloseDialog(false); e.Handled = true; }
@@ -1646,6 +1647,14 @@ namespace Pasttelito
                 if (sv != null) sv.ScrollToVerticalOffset(double.Parse(view.Substring(9), System.Globalization.CultureInfo.InvariantCulture));
             }
             else if (view == "shortcut") ShortcutDialog();
+            else if (view == "language") AskLanguage();
+            else if (view == "notes" || view == "notes-end")
+            {
+                ShowNotes();
+                var fr = (FrameworkElement)w.Content;
+                fr.Measure(new Size(w.Width, w.Height)); fr.Arrange(new Rect(new Size(w.Width, w.Height))); fr.UpdateLayout();
+                if (view == "notes-end") { notesScroll.ScrollToEnd(); fr.UpdateLayout(); }
+            }
             else if (view == "dlss") { s.Dlss = "performance"; s.StreamlineDir = @"Z:\none"; BeforeStart(() => { }); }
             else if (view == "update-found" || view == "update-ask" || view == "update-progress")
             {
