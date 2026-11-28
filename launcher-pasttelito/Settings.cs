@@ -57,7 +57,7 @@ namespace Pasttelito
         public string FgType { get { return Get("FgType", "auto"); } set { Set("FgType", value); } }
         /// Frames a second at most: 30, 60, 120 or 1000 (no cap).
         public int Fps { get { return ParseInt(Get("Fps", "1000"), 1000); } set { Set("Fps", value.ToString()); } }
-        public bool WaterLight { get { return Get("WaterLight", "0") == "1"; } set { Set("WaterLight", value ? "1" : "0"); } }
+        public bool WaterLight { get { return Get("WaterLight", "1") == "1"; } set { Set("WaterLight", value ? "1" : "0"); } }
         public bool RayTracing { get { return Get("RayTracing", "0") == "1"; } set { Set("RayTracing", value ? "1" : "0"); } }
         /// Texture detail on demand (less video memory, may blur): only offered under 12 GB.
         public bool LowMemory { get { return Get("LowMemory", "0") == "1"; } set { Set("LowMemory", value ? "1" : "0"); } }
@@ -91,7 +91,9 @@ namespace Pasttelito
                 if (fg > 2) fg = 2;
                 if (FgType == "dlss") FgType = "auto";
             }
-            else if (Dlss == "off" && FgType != "fsr") fg = 0; // NVIDIA's frame generation runs with DLSS
+            // Both frame generations run with DLSS upscaling on: NVIDIA's needs it, and FSR 3 without it left
+            // the title on its own upscaler, which closed the game (T1 df2daaf): off without DLSS.
+            if (Dlss == "off" || !hw.IsNvidiaRtx) fg = 0;
             if (fg > 2 && (!hw.HasMultiFrameGen || FgType == "fsr")) fg = 2; // more than 2x: DLSS on an RTX 50 (victory says so too)
             FrameGen = fg;
             if (Priority != "normal" && Priority != "above" && Priority != "high") Priority = "above";
@@ -185,7 +187,7 @@ namespace Pasttelito
                 // Other cards: the title's own FidelityFX upscaling at half size.
                 Console = "series-s"; Dlss = "performance"; FrameGen = 0; FgType = "auto"; LowMemory = hw.VramGb > 0 && hw.VramGb < 11.5;
             }
-            Fps = 1000; WaterLight = false; RayTracing = false; Fullscreen = true; FpsLine = true;
+            Fps = 1000; WaterLight = true; RayTracing = false; Fullscreen = true; FpsLine = true;
             // F1's other settings back to the play defaults (written out, so F1's file follows).
             foreach (F1Item i in F1Item.Every) SetF1(i.Var, i.Default);
             Set("DefaultsFor", hw.GpuName + " " + hw.VramGb.ToString("0") + " GB");

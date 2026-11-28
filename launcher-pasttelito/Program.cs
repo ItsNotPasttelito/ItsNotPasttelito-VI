@@ -58,6 +58,14 @@ namespace Pasttelito
                         s.ApplyDefaultsFor(hw);
                         TrySave(s);
                     }
+                    if (!s.Has("WaterLightFixed"))
+                    {
+                        // The water light was off by default while it drew dark blocks; fixed since T1 64d4931:
+                        // on once for everyone (the switch stays theirs afterwards).
+                        s.WaterLight = true;
+                        s.Set("WaterLightFixed", "1");
+                        TrySave(s);
+                    }
                     Game.PullMenu(s);
                     s.Sanitize(hw);
                     L.Init(s.Language);

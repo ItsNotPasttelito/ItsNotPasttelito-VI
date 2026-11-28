@@ -1288,13 +1288,16 @@ namespace Pasttelito
                 foreach (string x in new[] { "3", "4", "5", "6" }) fgOptions.Add(new[] { x, x + "x", x + "x" });
             Choice(L.T("Generación de fotogramas (frame gen)", "Frame generation"), "fg", fgOptions.ToArray(),
                 s.FrameGen.ToString(), v => { s.FrameGen = int.Parse(v); s.Sanitize(hw); BuildSettingsLater(); },
-                v => v == "0" || ((v == "2" || (hw.HasMultiFrameGen && s.FgType != "fsr")) && (s.Dlss != "off" || !hw.HasDlssFrameGen || s.FgType == "fsr")));
+                v => v == "0" || (s.Dlss != "off" && hw.IsNvidiaRtx && (v == "2" || (hw.HasMultiFrameGen && s.FgType != "fsr"))));
             Note(hw.HasDlssFrameGen
                     ? L.T("Muestra fotogramas extra generados por la gráfica: más fluido. Necesita DLSS encendido. Funciona con la ventana del juego activa.",
                           "Shows extra frames made by the card: smoother. Needs DLSS on. Works while the game's window is active.")
                       + (hw.HasMultiFrameGen ? "" : L.T(" Más de 2x necesita una RTX 50.", " More than 2x needs an RTX 50."))
-                    : L.T("Tu gráfica no tiene el frame gen de NVIDIA (RTX 40 o más nueva): se usa FSR 3 de AMD (solo 2x), que necesita sus archivos (abajo).",
-                          "Your card has no NVIDIA frame generation (RTX 40 or newer): AMD's FSR 3 is used (2x only), which needs its files (below)."), null);
+                    : hw.IsNvidiaRtx
+                        ? L.T("Tu gráfica no tiene el frame gen de NVIDIA (RTX 40 o más nueva): se usa FSR 3 de AMD (solo 2x, con DLSS encendido), que necesita sus archivos (abajo).",
+                              "Your card has no NVIDIA frame generation (RTX 40 or newer): AMD's FSR 3 is used (2x only, with DLSS on), which needs its files (below).")
+                        : L.T("Sin DLSS no hay frame generation: el juego se cerraba con FSR 3 sobre su propio escalado.",
+                              "Without DLSS there is no frame generation: the game closed with FSR 3 on its own upscaling."), null);
             Choice(L.T("Tipo de frame gen", "Frame gen type"), "fgtype", new[] {
                     new[] { "auto", "Automático", "Automatic" }, new[] { "dlss", "DLSS (NVIDIA)", "DLSS (NVIDIA)" }, new[] { "fsr", "FSR 3 (AMD)", "FSR 3 (AMD)" } },
                 s.FgType, v => { s.FgType = v; s.Sanitize(hw); BuildSettingsLater(); }, v => v != "dlss" || hw.HasDlssFrameGen);
@@ -1308,8 +1311,8 @@ namespace Pasttelito
             Switch(L.T("Ahorro de memoria de vídeo", "Save video memory"),
                    L.T("Texturas bajo demanda: para gráficas de menos de 12 GB si el juego se cierra. Puede verse algo más borroso.",
                        "Textures on demand: for cards under 12 GB if the game closes. May look a little blurrier."), s.LowMemory, v => s.LowMemory = v);
-            Switch(L.T("Luz del agua (experimental)", "Water light (experimental)"),
-                   L.T("Puede verse verde y con bloques oscuros.", "May look green, with dark blocks."), s.WaterLight, v => s.WaterLight = v);
+            Switch(L.T("Luz del agua", "Water light"),
+                   L.T("La luz y los reflejos sobre el agua (arreglada: ya sin bloques oscuros).", "Light and reflections on the water (fixed: no more dark blocks)."), s.WaterLight, v => s.WaterLight = v);
             Switch(L.T("Ray tracing (experimental)", "Ray tracing (experimental)"),
                    L.T("Muy lento y con fallos por ahora.", "Very slow and broken for now."), s.RayTracing, v => s.RayTracing = v);
             Note(L.T("En el juego: F1 abre el menú de ajustes y F3 las estadísticas. Lo que cambies en F1 aparece aquí al cerrar el juego.",

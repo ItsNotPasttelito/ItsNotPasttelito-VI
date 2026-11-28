@@ -179,7 +179,7 @@ namespace Pasttelito
             add("VICTORY_MENU_FPS", s.Fps.ToString());
             add("VICTORY_FPS_LINE", s.FpsLine ? "1" : "0");
             add("VICTORY_FULLSCREEN", s.Fullscreen ? "1" : "");
-            add("VICTORY_WATER_LIGHT", s.WaterLight ? "1" : "");
+            add("VICTORY_WATER_LIGHT", s.WaterLight ? "" : "0"); // (since T1 64d4931: empty = on, 0 = off)
             add("VICTORY_BVH_BUILDER", s.RayTracing ? "1" : "");
             add("VICTORY_LEVELS_ON_DEMAND", s.LowMemory ? "1" : "0");
             foreach (F1Item i in F1Item.Every)
@@ -253,7 +253,7 @@ namespace Pasttelito
             v = Find(m, "VICTORY_MENU_FPS"); if (v != null && int.TryParse(v, out n) && n >= 1 && n <= 1000) s.Fps = n;
             v = Find(m, "VICTORY_FPS_LINE"); if (v != null) s.FpsLine = v != "0";
             v = Find(m, "VICTORY_FULLSCREEN"); if (v != null) s.Fullscreen = v == "1";
-            v = Find(m, "VICTORY_WATER_LIGHT"); if (v != null) s.WaterLight = v == "1";
+            v = Find(m, "VICTORY_WATER_LIGHT"); if (v != null) s.WaterLight = v != "0";
             v = Find(m, "VICTORY_BVH_BUILDER"); if (v != null) s.RayTracing = v == "1";
             v = Find(m, "VICTORY_LEVELS_ON_DEMAND"); if (v != null) s.LowMemory = v == "1";
             foreach (F1Item i in F1Item.Every)
