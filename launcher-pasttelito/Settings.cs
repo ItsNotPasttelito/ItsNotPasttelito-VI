@@ -91,8 +91,11 @@ namespace Pasttelito
                         if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";")) continue;
                         int eq = line.IndexOf('=');
                         if (eq <= 0) continue;
-                        // Extra keeps its line breaks escaped as \n.
-                        s.values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim().Replace("\\n", "\n");
+                        // Extra keeps its line breaks escaped as \n (only Extra: a path such as
+                        // C:\Juegos\nuevo must stay as it is).
+                        string key = line.Substring(0, eq).Trim(), value = line.Substring(eq + 1).Trim();
+                        if (key.Equals("Extra", StringComparison.OrdinalIgnoreCase)) value = value.Replace("\\n", "\n");
+                        s.values[key] = value;
                     }
                 }
             }
@@ -108,7 +111,12 @@ namespace Pasttelito
             var keys = new List<string>(values.Keys);
             keys.Sort(StringComparer.OrdinalIgnoreCase);
             foreach (string k in keys)
-                sb.Append(k).Append('=').AppendLine((values[k] ?? "").Replace("\r", "").Replace("\n", "\\n"));
+            {
+                string v = (values[k] ?? "").Replace("\r", "");
+                // Extra's line breaks as \n; any other value is one line (a break there is dropped).
+                v = k.Equals("Extra", StringComparison.OrdinalIgnoreCase) ? v.Replace("\n", "\\n") : v.Replace("\n", " ");
+                sb.Append(k).Append('=').AppendLine(v);
+            }
             string tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
             if (File.Exists(FilePath)) File.Delete(FilePath);

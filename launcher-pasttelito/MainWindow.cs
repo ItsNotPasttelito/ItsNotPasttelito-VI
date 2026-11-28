@@ -44,7 +44,7 @@ namespace Pasttelito
 
         DispatcherTimer timer;
         Process started;            // the last start (cmd.exe for a hidden one)
-        DateTime startedAt = DateTime.MinValue;
+        DateTime startedAt = DateTime.MinValue, lastSeen = DateTime.MinValue;
         bool running, wasRunning;
         readonly HashSet<int> raised = new HashSet<int>();
 
@@ -436,7 +436,8 @@ namespace Pasttelito
             try
             {
                 started = Game.Start(s, victory, preload);
-                startedAt = DateTime.Now;
+                startedAt = lastSeen = DateTime.Now;
+                wasRunning = true; // (so a start that ends at once is noticed too)
                 raised.Clear();
                 if (!preload && s.Get("MinimizeOnPlay", "1") == "1") MinimizeSoon();
             }
@@ -473,7 +474,11 @@ namespace Pasttelito
         void Tick()
         {
             List<Process> procs = Game.Running(victory);
-            running = procs.Count > 0 || (started != null && !HasExited(started) && !compiling);
+            bool alive = procs.Count > 0 || (started != null && !HasExited(started) && !compiling);
+            if (alive) lastSeen = DateTime.Now;
+            // A restart (F1's SAVE AND RESTART, the first start's warm-up) leaves a few seconds
+            // with no game process: that is not the game closing.
+            running = alive || (wasRunning && (DateTime.Now - lastSeen).TotalSeconds < 10);
             if (running && !compiling && s.Priority != "normal")
             {
                 foreach (Process p in procs)
@@ -494,11 +499,21 @@ namespace Pasttelito
                 // The game closed: what F1 changed comes back, and new places may want shaders.
                 Game.PullMenu(s);
                 SaveQuietly();
+                bool early = (lastSeen - startedAt).TotalSeconds < 40 && startedAt > DateTime.MinValue;
                 started = null;
                 if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
                 w.Activate();
                 Refresh();
                 RefreshShaderAsync();
+                if (early)
+                {
+                    // Closed right after starting: say what it printed (hidden starts write it to a file).
+                    string log = Game.ConsoleLog(s, false);
+                    Message(L.T("El juego se cerró al empezar", "The game closed right after starting"),
+                            (File.Exists(log) && new FileInfo(log).Length > 0 ? LogTail(log, 8) + "\n\n" : "")
+                            + L.T("Más detalles en \"Ver registro\".", "More in \"View log\"."));
+                }
+                startedAt = DateTime.MinValue;
             }
             wasRunning = running;
             ShowPlay();

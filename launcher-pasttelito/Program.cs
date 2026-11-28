@@ -63,6 +63,15 @@ namespace Pasttelito
                         Console.WriteLine("ram=" + hw.RamGb.ToString("0.0") + " commit=" + hw.CommitLimitGb.ToString("0.0") + " build=" + hw.WindowsBuild);
                         Console.WriteLine("victory=" + v + " streamline=" + Game.FindStreamline(s, v) + " menu=" + Game.MenuFile);
                         Console.WriteLine("shaders needed=" + st.Needed + " first=" + st.FirstTime + " new=" + st.NewPipelines + " (" + (DateTime.Now - t0).TotalMilliseconds.ToString("0") + " ms) " + st.Reason);
+                        if (args.Length >= 2 && args[1] == "--push")
+                        {
+                            // Writes the menu's file as a start would (VICTORY_HOME may point elsewhere for this).
+                            Game.PushMenu(s);
+                            Console.Write(File.ReadAllText(Game.MenuFile));
+                            var back = Settings.Load();
+                            Game.PullMenu(back);
+                            Console.WriteLine("pulled: " + back.Console + " " + back.Dlss + " fg=" + back.FrameGen + " fps=" + back.Fps + " water=" + back.WaterLight + " full=" + back.Fullscreen);
+                        }
                         return 0;
                     }
                     var ui = new Ui();
