@@ -1,39 +1,90 @@
 name: Release
 
-# Pushing a tag like v1.0.0 builds victory.exe and the launcher here, on GitHub's own
-# Windows machine, packs the zip the launcher updates from, gives every file a GitHub
-# build attestation (proof of where and from which commit it was built) and publishes
-# the release with its notes.
+# Every push to main whose CI passes is released on its own: the version is the newest
+# release's plus one (v1.0.0, v1.0.1, v1.0.2...), or the one written in a commit message
+# as [release v1.2.0]. Pushes that change only docs (*.md, docs/, assets/) are not released.
+# GitHub's own Windows machine builds victory.exe and the launcher, packs the zip the
+# launchers update from (they read releases/latest), gives every file a GitHub build
+# attestation and publishes the release with its notes. Pushing a tag v* by hand still works.
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write      # create the release
+  contents: write      # create the tag and the release
   id-token: write      # sign the build attestation
   attestations: write  # store it
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   release:
+    # From CI: only a push whose checks passed.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Version
+        id: v
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sha = git rev-parse HEAD
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.event_name }}' -eq 'push') {
+            $tag = '${{ github.ref_name }}'
+          } else {
+            # Already released (a run again): nothing to do.
+            $here = git tag --points-at $sha | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' }
+            if ($here) { "Already released as $here."; "skip=true" >> $env:GITHUB_OUTPUT; exit 0 }
+            $last = git tag --list 'v*' | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } |
+              Sort-Object { [version]$_.TrimStart('v') } | Select-Object -Last 1
+            if ($last -and '${{ github.event_name }}' -eq 'workflow_run') {
+              $changed = git diff --name-only "$last" $sha | Where-Object { $_ -notmatch '(\.md$|^docs/|^assets/)' }
+              if (-not $changed) { "Only docs changed since $last; no release."; "skip=true" >> $env:GITHUB_OUTPUT; exit 0 }
+            }
+            $asked = [regex]::Match((git log -1 --format=%B $sha), '\[release (v\d+\.\d+\.\d+)\]')
+            if ($asked.Success) { $tag = $asked.Groups[1].Value }
+            elseif ($last) { $p = [version]$last.TrimStart('v'); $tag = "v$($p.Major).$($p.Minor).$($p.Build + 1)" }
+            else { $tag = 'v1.0.0' }
+            if (git tag --list $tag) { throw "the tag $tag exists already, on another commit" }
+          }
+          "Releasing $tag from $sha"
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          "skip=false" >> $env:GITHUB_OUTPUT
+
       # The version and components pinned in rust-toolchain.toml.
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - if: steps.v.outputs.skip != 'true'
+        run: rustup toolchain install
+      - if: steps.v.outputs.skip != 'true'
+        uses: Swatinem/rust-cache@v2
 
       - name: Build victory.exe
+        if: steps.v.outputs.skip != 'true'
         run: cargo build --release --locked -p victory
 
       - name: Build the launcher and the zip
+        if: steps.v.outputs.skip != 'true'
         shell: pwsh
         run: |
-          $version = '${{ github.ref_name }}'.TrimStart('v')
+          $version = '${{ steps.v.outputs.tag }}'.TrimStart('v')
           powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 `
             -Victory target\release\victory.exe -Version $version -Repo '${{ github.repository }}' -Package
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -43,6 +94,7 @@ jobs:
           "SHA=$((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant())" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Build attestation
+        if: steps.v.outputs.skip != 'true'
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
@@ -51,12 +103,14 @@ jobs:
             target/release/victory.exe
 
       - name: Publish the release
+        if: steps.v.outputs.skip != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = '${{ github.ref_name }}'
+          $tag = '${{ steps.v.outputs.tag }}'
           $notes = Get-Content -Raw .github\release-notes.md
           $notes = $notes.Replace('{TAG}', $tag).Replace('{SHA256}', $env:SHA).Replace('{REPO}', '${{ github.repository }}')
           $notes | Out-File -Encoding utf8 notes.md
-          gh release create $tag $env:ZIP --title "ItsNotPasttelito VI $tag" --notes-file notes.md
+          # Makes the tag at this commit if it is not there yet, and marks the release the latest.
+          gh release create $tag $env:ZIP --target '${{ steps.v.outputs.sha }}' --title "ItsNotPasttelito VI $tag" --notes-file notes.md --latest
