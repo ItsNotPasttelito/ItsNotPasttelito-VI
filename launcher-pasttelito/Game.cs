@@ -420,6 +420,29 @@ namespace Pasttelito
         }
 
         /// The processes of this very victory.exe (the game, a restart from F1, a preload's helpers).
+        /// The game's newest log says it is starting itself again (play.rs/menu.rs `restart` writes
+        /// "settings menu: restarting" just before it ends), within the last half minute.
+        public static bool RestartAnnounced()
+        {
+            try
+            {
+                var dir = new DirectoryInfo(Path.Combine(VictoryHome, "logs"));
+                FileInfo newest = null;
+                foreach (FileInfo f in dir.GetFiles("victory-nvidia-play-*.log"))
+                    if (newest == null || f.LastWriteTimeUtc > newest.LastWriteTimeUtc) newest = f;
+                if (newest == null || (DateTime.UtcNow - newest.LastWriteTimeUtc).TotalSeconds > 30) return false;
+                using (var fs = new FileStream(newest.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    long from = Math.Max(0, fs.Length - 16384);
+                    fs.Seek(from, SeekOrigin.Begin);
+                    var buf = new byte[fs.Length - from];
+                    int n = fs.Read(buf, 0, buf.Length);
+                    return System.Text.Encoding.UTF8.GetString(buf, 0, n).Contains("settings menu: restarting");
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
         public static List<Process> Running(string victory)
         {
             var list = new List<Process>();

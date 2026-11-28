@@ -539,6 +539,22 @@ namespace Pasttelito
                     () => { Game.Decline(Game.AmdDeclined, "get-fsr"); BeforeStart(then); });
                 return;
             }
+            if (s.Get("FirstPlayNotice", "") != "1")
+            {
+                // Once: what to expect from an experimental layer, and what helps.
+                s.Set("FirstPlayNotice", "1"); SaveQuietly();
+                Ask(L.T("Antes de jugar: es experimental", "Before you play: it is experimental"),
+                    L.T("• La primera vez que ves una zona o una cinemática, el juego prepara sus gráficos sobre la marcha: puede ir lento, a tirones, o verse mal un momento (caras que no salen, texturas negras o borrosas).\n\n" +
+                        "• Al cerrar el juego, el launcher te avisa si hay gráficos nuevos de las zonas que visitaste. Pulsa \"Compilar\": la próxima vez esas zonas irán mejor.\n\n" +
+                        "• Si se pone lento o las texturas no cargan, cierra el juego y compila de nuevo. En gráficas de 8 GB, bajar la calidad o quitar el frame gen ayuda.\n\n" +
+                        "• En el juego, F1 abre los ajustes y F3 las estadísticas.",
+                        "• The first time you see a place or a cutscene, the game makes its graphics as it goes: it may be slow, stutter, or look wrong for a moment (faces missing, black or blurry textures).\n\n" +
+                        "• When you close the game, the launcher tells you if there are new graphics from the places you visited. Press \"Make\": next time those places run better.\n\n" +
+                        "• If it gets slow or textures do not load, close the game and make the shaders again. On 8 GB cards, a lower quality or no frame generation helps.\n\n" +
+                        "• In the game, F1 opens the settings and F3 the stats."),
+                    L.T("Entendido, ¡a jugar!", "Got it, let's play!"), null, then, null);
+                return;
+            }
             then();
         }
 
@@ -601,10 +617,16 @@ namespace Pasttelito
         {
             List<Process> procs = Game.Running(victory);
             bool alive = procs.Count > 0 || (started != null && !HasExited(started) && !compiling);
-            if (alive) lastSeen = DateTime.Now;
-            // A restart (F1's SAVE AND RESTART, the first start's warm-up) leaves a few seconds
-            // with no game process: that is not the game closing.
-            running = alive || (wasRunning && (DateTime.Now - lastSeen).TotalSeconds < 10);
+            if (alive) { lastSeen = DateTime.Now; restartChecked = false; }
+            else if (wasRunning && !restartChecked)
+            {
+                // A restart (F1's SAVE AND RESTART, the first start's warm-up) leaves a few seconds with no
+                // game process; the game writes "settings menu: restarting" in its log just before. Without
+                // that line the game was closed: say so at once.
+                restartChecked = true;
+                restartComing = Game.RestartAnnounced();
+            }
+            running = alive || (wasRunning && restartComing && (DateTime.Now - lastSeen).TotalSeconds < 20);
             if (running && !compiling && s.Priority != "normal")
             {
                 foreach (Process p in procs)
@@ -642,10 +664,24 @@ namespace Pasttelito
                 }
                 startedAt = DateTime.MinValue;
             }
+            bool closedNow = wasRunning && !running;
             wasRunning = running;
             UpdateDrift();
             ShowPlay();
+            if (closedNow) RepaintSoon();
             ShowShader();
+        }
+
+        bool restartChecked, restartComing;
+
+        /// A window with see-through edges, back from minimized, may keep its old picture until something
+        /// moves on it: draw it again now and a moment later.
+        void RepaintSoon()
+        {
+            w.InvalidateVisual(); w.UpdateLayout();
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            t.Tick += (o, e) => { t.Stop(); ShowPlay(); w.InvalidateVisual(); w.UpdateLayout(); };
+            t.Start();
         }
 
         static bool HasExited(Process p)
