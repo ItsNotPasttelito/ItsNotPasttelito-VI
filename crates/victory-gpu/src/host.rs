@@ -10244,11 +10244,17 @@ impl Meter {
             }
         }
         if self.caption.is_none() {
-            // The window's own text, read without a message.
-            let mut buffer = vec![0u16; 512];
-            // SAFETY: a window handle and a buffer of that length.
-            let n = unsafe { InternalGetWindowText(hwnd, &mut buffer) };
-            buffer.truncate(n.max(0) as usize);
+            // ItsNotPasttelito VI's name in place of the title's own text
+            // ("Americas"); `VICTORY_CAPTION_TITLE=1`: the window's own text.
+            let buffer = if std::env::var_os("VICTORY_CAPTION_TITLE").is_some_and(|v| v == "1") {
+                let mut buffer = vec![0u16; 512];
+                // SAFETY: a window handle and a buffer of that length.
+                let n = unsafe { InternalGetWindowText(hwnd, &mut buffer) };
+                buffer.truncate(n.max(0) as usize);
+                buffer
+            } else {
+                "ItsNotPasttelito".encode_utf16().collect()
+            };
             self.caption = Some(buffer);
         }
         let Some(caption) = &self.caption else { return };
