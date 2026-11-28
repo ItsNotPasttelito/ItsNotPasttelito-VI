@@ -174,6 +174,10 @@ namespace Pasttelito
             add("VICTORY_MENU_CONSOLE", s.Console);
             add("VICTORY_MENU_RES", s.XRes);
             add("VICTORY_MENU_DLSS", s.Dlss);
+            // Series S picture (T1 63b902f): its saved size would choose the DLSS mode over the
+            // launcher's, so it follows the launcher's mode (dlaa 1080, quality 720, balanced 626,
+            // performance 540; 720 without DLSS). F1 changes both and the launcher reads DLSS back.
+            add("VICTORY_MENU_S_RES", s.Dlss == "dlaa" ? "1080" : s.Dlss == "balanced" ? "626" : s.Dlss == "performance" ? "540" : "720");
             add("VICTORY_MENU_FRAMEGEN", s.FrameGen.ToString());
             add("VICTORY_MENU_FG_TYPE", s.FgType);
             add("VICTORY_MENU_FPS", s.Fps.ToString());
