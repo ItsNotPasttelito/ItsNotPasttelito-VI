@@ -16,6 +16,16 @@ namespace Pasttelito
         public Func<Hardware, bool> Only;
         /// The translated shaders depend on it: a change means making shaders again.
         public bool Shaders;
+        /// Shown in the Game section with its own explanation, not in the F1 list.
+        public bool OwnRow;
+        /// What each value does, shown under the choice when it is picked ({ value, es, en }).
+        public string[][] Explain;
+
+        public string ExplainFor(string v)
+        {
+            if (Explain != null) foreach (string[] e in Explain) if (e[0] == v) return L.T(e[1], e[2]);
+            return null;
+        }
 
         public string Default { get { return Values[0][0]; } }
 
@@ -39,13 +49,22 @@ namespace Pasttelito
         {
             I("VICTORY_PANEL", "Panel de estadísticas (F3)", "Stats panel (F3)", new[] { V("0", "No", "Off"), V("1", "Sí", "On") }, null, null),
             I("VICTORY_MOUSE_CAPTURE", "Capturar el ratón", "Mouse capture", UnsetOn, null, null),
+            I("VICTORY_CONTROLS", "Controles", "Controls",
+              new[] { V("", "Automático", "Auto"), V("keyboard", "Teclado", "Keyboard"), V("gamepad", "Mando", "Gamepad"), V("dualsense", "DualSense (nativo)", "DualSense (native)") },
+              "Automático: indicaciones de mando, o de teclado con \"Mouse and keyboard\" encendido en F1.", "Auto: controller prompts, or keyboard ones with F1's \"Mouse and keyboard\" on."),
+            I("VICTORY_VEHICLE_AUTO_CENTER", "Centrar la cámara en vehículos", "Vehicle camera auto-center", UnsetOn, null, null),
             I("VICTORY_IME_ENGLISH", "Teclado en inglés", "English keyboard", UnsetOn, null, null),
-            I("VICTORY_DLSS_PRESET", "Modelo de DLSS", "DLSS model", new[] { V("", "Por defecto", "Default"), V("k", "K", "K"), V("j", "J", "J"), V("m", "M", "M"), V("l", "L", "L") }, null, null),
+            I("VICTORY_DLSS_PRESET", "Modelo de DLSS", "DLSS model", new[] { V("", "Por defecto", "Default"), V("auto", "Automático (según el modo)", "Auto (by mode)"), V("k", "K", "K"), V("j", "J", "J"), V("m", "M", "M"), V("l", "L", "L") }, null, null),
             I("VICTORY_AMBIENT", "Estimación de luz", "Light estimate", new[] { V("0.8", "0.8", "0.8"), V("1", "1", "1"), V("0.5", "0.5", "0.5"), V("", "No", "Off") },
               "La luz que sustituye al ray tracing de la consola.", "The light that stands in for the console's ray tracing."),
-            I("VICTORY_AMBIENT_SPECULAR", "Estimación de reflejos", "Reflection estimate", OnUnset, null, null),
+            I("VICTORY_SHADOW_LIFT", "Aclarar sombras", "Shadow lift",
+              new[] { V("0", "No", "Off"), V("0.03", "10%", "10%"), V("0.06", "20%", "20%"), V("0.09", "30%", "30%"), V("0.12", "40%", "40%"), V("0.15", "50%", "50%"),
+                      V("0.18", "60%", "60%"), V("0.21", "70%", "70%"), V("0.24", "80%", "80%"), V("0.27", "90%", "90%"), V("0.3", "100%", "100%") },
+              "Aclara las zonas en sombra de la imagen.", "Brightens the picture's shaded parts."),
+            I("VICTORY_AMBIENT_SPECULAR", "Estimación de reflejos", "Reflection estimate", UnsetOn,
+              "Encendida pinta coches verdes o morados.", "On, it paints cars green or purple."),
             I("VICTORY_AMBIENT_AIR", "Tope de niebla", "Fog cap", new[] { V("1.5", "1.5", "1.5"), V("1", "1", "1"), V("2", "2", "2"), V("", "Sin tope", "None") }, null, null),
-            I("VICTORY_LEAVE_OUT", "Calima y desfragmentar calcomanías", "Heat haze and decal defrag",
+            I("VICTORY_LEAVE_OUT", "Reubicación de caras y calima", "Face relocation and heat haze",
               new[] { V("02384a60fda6f2d0,731a39171b568298", "Quitados", "Left out"), V("", "Activos (más lento, manchas)", "Run (slower, smears)") }, null, null),
             I("VICTORY_EARLY_DEPTH", "Prueba de profundidad temprana", "Early depth test", OnUnset,
               "Cambiarlo obliga a compilar los shaders otra vez.", "Changing it means making the shaders again."),
@@ -68,12 +87,48 @@ namespace Pasttelito
             Only = hw => hw.IsNvidia && (hw.RtxSeries == 20 || hw.RtxSeries == 30),
         };
 
+        /// Placed textures freed when the game lets their memory go (crates\victory-gpu\src\resource.rs
+        /// forget_on): automatic is on for cards of 8 GB or less, off on larger ones.
+        public static readonly F1Item FreeTextures = new F1Item
+        {
+            Var = "VICTORY_FORGET_PLACED", Es = "Liberar texturas viejas", En = "Free old textures", OwnRow = true,
+            Values = new[] { V("", "Automático", "Automatic"), V("1", "Sí", "On"), V("0", "No", "Off") },
+            NoteEs = "Devuelve la memoria de vídeo de texturas que el juego ya no usa.",
+            NoteEn = "Gives back the video memory of textures the game no longer uses.",
+            Explain = new[] {
+                V("", "Automático: encendido si la memoria de vídeo del juego es de 8 GB o menos (ayuda a que la memoria de vídeo no se llene y a que DLSS y el frame gen no se apaguen); apagado con más memoria, que no lo necesita.",
+                      "Automatic: on when the game has 8 GB of video memory or less (helps keep video memory from filling up and DLSS and frame gen from turning off); off with more memory, which does not need it."),
+                V("1", "Encendido: libera la memoria de vídeo de texturas que ya no se usan. Recomendado si tu gráfica se queda sin memoria o los FPS caen al rato de jugar.",
+                       "On: frees the video memory of textures no longer used. Recommended if your card runs out of memory or the FPS drop after a while."),
+                V("0", "Apagado: no se libera la memoria de vídeo de las texturas que el juego ya no usa. En gráficas de 8 GB puede llenarse y apagar DLSS y el frame gen.",
+                       "Off: the video memory of textures the game no longer uses is not freed. On 8 GB cards it can fill up and turn DLSS and frame gen off."),
+            },
+        };
+
+        /// VIctory-NVIDIA 9bba2a20 (VICTORY_WAVE_WIDE_FALLBACK): light and shadows of 77 shaders,
+        /// on by default; in the shader cache's key, so a change makes the shaders again.
+        public static readonly F1Item FullLight = new F1Item
+        {
+            Var = "VICTORY_WAVE_WIDE_FALLBACK", Es = "Luz y sombras completas (77 shaders)", En = "Full light and shadows (77 shaders)", OwnRow = true, Shaders = true,
+            Values = new[] { V("", "Sí", "On"), V("0", "No", "Off") },
+            NoteEs = "Cambiarla obliga a compilar los shaders otra vez.",
+            NoteEn = "Changing it means making the shaders again.",
+            Explain = new[] {
+                V("", "Encendida: luz indirecta, sombras, reflejos y partículas de 77 shaders que la gráfica de NVIDIA no podía hacer. Mejor imagen; gasta algo más de gráfica (según VIctory-NVIDIA, de 29 a 23 FPS en su PC).",
+                      "On: indirect light, shadows, reflections and particles of 77 shaders NVIDIA cards could not run. Better picture; uses some more of the card (VIctory-NVIDIA measured 29 to 23 FPS on their PC)."),
+                V("0", "Apagada: en gráficas NVIDIA esos 77 shaders no se dibujan (menos luz indirecta y sombras). Más FPS si tu gráfica va al límite.",
+                       "Off: on NVIDIA cards those 77 shaders are not drawn (less indirect light and shadows). More FPS if your card is maxed out."),
+            },
+        };
+
         public static IEnumerable<F1Item> Every
         {
             get
             {
                 foreach (F1Item i in All) yield return i;
                 yield return Mfg;
+                yield return FreeTextures;
+                yield return FullLight;
             }
         }
     }

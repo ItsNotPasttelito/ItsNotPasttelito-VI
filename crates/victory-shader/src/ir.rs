@@ -29,8 +29,13 @@ use crate::gfx10::{self, Fields, Flow, Instruction, Operand};
 pub enum Reg {
     S(u8),
     Scc,
-    V(u8),
+    /// VGPRs 0-255 by machine words, past those through a rewrite's VGPR base
+    /// (`gfx10::Instruction::vgpr_base`), up to [`MAX_VGPRS`].
+    V(u16),
 }
+
+/// The VGPRs the IR can name.
+pub const MAX_VGPRS: u16 = 512;
 
 pub const VCC: u8 = 106;
 pub const M0: u8 = 124;
@@ -131,6 +136,15 @@ impl Inst {
 /// ([`ShaderError::Unsupported`]).
 pub fn build(code: &[u8], wave64: bool, vgprs: u16) -> Result<Program, ShaderError> {
     let mut list = gfx10::decode(code)?;
+    // A folded program's VGPR bases (`crate::fold`)
+    let bases = crate::fold::vgpr_bases(code);
+    if !bases.is_empty() {
+        for inst in &mut list {
+            if let Ok(k) = bases.binary_search_by_key(&inst.offset, |b| b.0) {
+                inst.vgpr_base = bases[k].1;
+            }
+        }
+    }
     let lanes = 1 + u8::from(wave64);
     let isa = |offset, reason| ShaderError::Isa { offset, reason };
 
@@ -275,7 +289,7 @@ fn unspill(
     vgprs: u16,
 ) -> Vec<(usize, u8, u8)> {
     /// `v_writelane_b32 vN, sX, K` / `v_readlane_b32 sX, vN, K`: (save, N, X, K).
-    fn parked(inst: &gfx10::Instruction, fields: &Fields) -> Option<(bool, u8, u8, u32)> {
+    fn parked(inst: &gfx10::Instruction, fields: &Fields) -> Option<(bool, u16, u8, u32)> {
         let Fields::Valu(v) = fields else { return None };
         if v.abs != 0 || v.neg != 0 || v.opsel != 0 || v.clamp || v.omod != 0 || v.sdwa.is_some() || v.dpp.is_some() {
             return None;
@@ -296,10 +310,10 @@ fn unspill(
     }
     // VGPRs used by parking alone, the scalar codes the program uses, and
     // per instruction the scalar codes it writes.
-    let mut stores = [false; 256];
-    let mut other: [Option<usize>; 256] = [None; 256]; // the last such use
+    let mut stores = [false; MAX_VGPRS as usize];
+    let mut other: [Option<usize>; MAX_VGPRS as usize] = [None; MAX_VGPRS as usize]; // the last such use
     let mut used = [false; 256];
-    let mut parks: Vec<Option<(bool, u8, u8, u32)>> = Vec::with_capacity(list.len());
+    let mut parks: Vec<Option<(bool, u16, u8, u32)>> = Vec::with_capacity(list.len());
     let mut written: Vec<Vec<u8>> = Vec::with_capacity(list.len());
     let mut read: Vec<Vec<u8>> = Vec::with_capacity(list.len());
     for inst in list.iter() {
@@ -345,9 +359,9 @@ fn unspill(
         read.push(from);
     }
     let leader = |i: usize| leaders.binary_search(&list[i].offset).is_ok();
-    for reg in 0..256 {
+    for reg in 0..MAX_VGPRS as usize {
         let Some(last) = other[reg] else { continue };
-        let of = |p: &Option<(bool, u8, u8, u32)>| p.filter(|p| usize::from(p.1) == reg);
+        let of = |p: &Option<(bool, u16, u8, u32)>| p.filter(|p| usize::from(p.1) == reg);
         let first = parks.iter().position(|p| of(p).is_some_and(|p| p.0));
         let late = first.is_some_and(|first| {
             let end = parks.iter().rposition(|p| of(p).is_some()).unwrap_or(first);
@@ -422,7 +436,7 @@ fn unspill(
     };
     // The store each parking instruction uses, and what the stores are lanes
     // of: one per (VGPR, lane), or (`split`) one per life of it.
-    let stores_of = |split: bool| -> (Vec<usize>, Vec<(u8, u32)>) {
+    let stores_of = |split: bool| -> (Vec<usize>, Vec<(u16, u32)>) {
         let slot = |i: usize| parks[i].map(|p| (p.1, p.3));
         // Instructions of one store, by the first of them.
         let mut first: Vec<usize> = (0..list.len()).collect();
@@ -470,14 +484,14 @@ fn unspill(
                 first[i] = root(&mut first, i);
             }
         } else {
-            let mut of: HashMap<(u8, u32), usize> = HashMap::new();
+            let mut of: HashMap<(u16, u32), usize> = HashMap::new();
             for i in 0..list.len() {
                 if let Some(s) = slot(i) {
                     first[i] = *of.entry(s).or_insert(i);
                 }
             }
         }
-        let mut stores: Vec<((u8, u32), usize)> = (0..list.len())
+        let mut stores: Vec<((u16, u32), usize)> = (0..list.len())
             .filter(|&i| first[i] == i)
             .filter_map(|i| Some((slot(i)?, i)))
             .collect();
@@ -1081,7 +1095,7 @@ pub(crate) fn without_skips(p: &Program, deep: bool) -> Option<Program> {
 /// Placeholder before renaming.
 const NONE: Value = Value(u32::MAX);
 /// Scalar codes 0-255 (from [`PARKED`] up: parked scalars), SCC, VGPRs 0-255.
-const REGS: usize = 256 + 1 + 256;
+const REGS: usize = 256 + 1 + MAX_VGPRS as usize;
 type RegSet = [u64; REGS.div_ceil(64)];
 
 fn index(reg: Reg) -> usize {
@@ -1096,7 +1110,7 @@ fn reg_at(i: usize) -> Reg {
     match i {
         0..256 => Reg::S(i as u8),
         256 => Reg::Scc,
-        _ => Reg::V((i - 257) as u8),
+        _ => Reg::V((i - 257) as u16),
     }
 }
 
@@ -1110,11 +1124,23 @@ fn contains(set: &RegSet, reg: Reg) -> bool {
     set[i / 64] >> (i % 64) & 1 != 0
 }
 
-/// In [`Reg`] order, which is also index order.
+/// In [`Reg`] order, which is also index order. Walks the set's words by
+/// their lowest bit, not every one of the `REGS` places: a set holds a few
+/// registers, and this runs twice a block (slatefield's change,
+/// Marvisak/VIctory#1833: `ir::build` 4.5 % faster on programs of 12,000
+/// and 24,000 instructions). Only [`insert`] sets bits, so none lies past
+/// `REGS`; one there would end the walk.
 fn members(set: &RegSet) -> impl Iterator<Item = Reg> + '_ {
-    (0..REGS)
-        .filter(|&i| set[i / 64] >> (i % 64) & 1 != 0)
-        .map(reg_at)
+    let (mut word, mut bits) = (0, set[0]);
+    std::iter::from_fn(move || loop {
+        if bits != 0 {
+            let at = word * 64 + bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            return (at < REGS).then(|| reg_at(at));
+        }
+        word += 1;
+        bits = *set.get(word)?;
+    })
 }
 
 /// `outs` is sorted by register, and holds every register live out.
@@ -1496,6 +1522,13 @@ pub(crate) fn operand_reads(p: &Program, inst: &Inst) -> Vec<Reg> {
         .map_or_else(Vec::new, |e| e.0)
 }
 
+/// The registers a decoded machine instruction reads and writes, one per
+/// dword (`None`: the IR drops it, or cannot express it).
+pub(crate) fn machine_effects(inst: &Instruction, wave64: bool, vgprs: u16) -> Option<(Vec<Reg>, Vec<Reg>)> {
+    let name = inst.name()?;
+    effects(inst, &inst.fields(wave64), name, 1 + u8::from(wave64), vgprs).ok().flatten()
+}
+
 /// Registers an instruction reads and writes, one per dword, or `None` if
 /// the IR drops it.
 fn effects(
@@ -1610,8 +1643,8 @@ fn effects(
             };
             // v[reg + M0] for any M0 that stays inside the program's VGPRs.
             let indexed = |op: &Operand, out: &mut Vec<Reg>| match *op {
-                Operand::Vector { reg, .. } if u16::from(reg) < vgprs => {
-                    out.extend((u16::from(reg)..vgprs).map(|r| Reg::V(r as u8)));
+                Operand::Vector { reg, .. } if reg < vgprs => {
+                    out.extend((reg..vgprs).map(Reg::V));
                     Ok(())
                 }
                 _ => Err(ShaderError::Isa {
@@ -1850,10 +1883,10 @@ fn add_regs(op: &Operand, lanes: u8, out: &mut Vec<Reg>) -> Result<(), ()> {
             out.extend((u16::from(code)..end).map(|c| Reg::S(c as u8)));
         }
         Operand::Vector { reg, dwords } => {
-            if u16::from(reg) + u16::from(dwords) > 256 {
+            if reg + u16::from(dwords) > MAX_VGPRS {
                 return Err(());
             }
-            out.extend((0..dwords).map(|i| Reg::V(reg + i)));
+            out.extend((0..dwords).map(|i| Reg::V(reg + u16::from(i))));
         }
         Operand::Const(251) => out.extend((0..lanes).map(|i| Reg::S(VCC + i))),
         Operand::Const(252) => out.extend((0..lanes).map(|i| Reg::S(EXEC + i))),
@@ -1869,6 +1902,44 @@ mod tests {
     use super::*;
 
     const S_ENDPGM: u32 = 0xBF81_0000;
+
+    /// [`members`] gives what a test of every place gives, in the same order:
+    /// for no register, every one, and random sets of a few to many.
+    #[test]
+    fn a_live_set_walked_by_its_bits_is_every_place_tested() {
+        let every_place = |set: &RegSet| -> Vec<Reg> {
+            (0..REGS).filter(|&i| set[i / 64] >> (i % 64) & 1 != 0).map(reg_at).collect()
+        };
+        let mut sets = vec![[0u64; REGS.div_ceil(64)]];
+        let mut all = [0u64; REGS.div_ceil(64)];
+        for i in 0..REGS {
+            insert(&mut all, reg_at(i));
+        }
+        sets.push(all);
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        for count in [1, 2, 3, 7, 40, 300] {
+            for _ in 0..50 {
+                let mut set = [0u64; REGS.div_ceil(64)];
+                for _ in 0..count {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    insert(&mut set, reg_at(seed as usize % REGS));
+                }
+                sets.push(set);
+            }
+        }
+        // The places at the ends of words, and the first and last register.
+        for i in [0, 63, 64, 255, 256, 257, 319, 320, REGS - 1] {
+            let mut set = [0u64; REGS.div_ceil(64)];
+            insert(&mut set, reg_at(i));
+            sets.push(set);
+        }
+        for set in &sets {
+            assert_eq!(members(set).collect::<Vec<_>>(), every_place(set));
+        }
+        assert_eq!(members(&all).count(), REGS);
+    }
 
     fn build_words(words: &[u32], wave64: bool) -> Program {
         let code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
@@ -2112,7 +2183,7 @@ mod tests {
         let [movreld, movrels, _] = &p.blocks[0].insts[..] else {
             panic!()
         };
-        let vgprs = |regs: &[(Reg, Value)]| -> Vec<u8> {
+        let vgprs = |regs: &[(Reg, Value)]| -> Vec<u16> {
             regs.iter()
                 .filter_map(|r| match r.0 {
                     Reg::V(v) => Some(v),

@@ -41,6 +41,10 @@ fn main() {
     let mut state = [0xcbf2_9ce4_8422_2325u64, 0x8422_2325_cbf2_9ce4u64];
     let mut switches = std::collections::BTreeSet::new();
     for p in &list {
+        // Each file named: `src` alone was not seen to change when files below it did (a merge
+        // of 2026-11-28 kept the switches and the hash of the translator before it, so the
+        // shader cache would have served the old translations).
+        println!("cargo:rerun-if-changed={}", p.display());
         let rel = p.strip_prefix(&src).unwrap_or(p).to_string_lossy().replace('\\', "/");
         let text = std::fs::read(p).unwrap_or_default();
         fnv(&mut state, rel.as_bytes());

@@ -63,7 +63,7 @@ Está pensado para tarjetas **NVIDIA GeForce RTX**.
 ## Lo que hace el launcher
 
 - ▶️ **Botón JUGAR.** Detecta tu gráfica, tu VRAM y tu RAM y pone solos los ajustes recomendados.
-- 🎚️ **Calidad en un clic:** 540p (la más rápida), 720p (equilibrada), 1080p (nítida) y 1440p (Series X).
+- 🎚️ **Calidad en un clic:** 540p (la más rápida), 720p (equilibrada) y 1440p (Series X).
 - 🧩 **Compila los shaders con una barra de progreso y un tiempo estimado.** El botón aparece solo cuando hace falta: la primera vez, cuando hay un driver o una versión nueva, o cuando hay gráficos nuevos de zonas que exploraste.
 - ⚙️ **Todos los ajustes del juego están en el launcher:** consola (Series S/X), DLSS, frame generation, tipo de frame gen, límite de FPS, pantalla completa y todo lo del menú F1. Lo que cambies en F1 dentro del juego aparece en el launcher al cerrarlo.
 - ⌨️ **En el juego, F1 abre el menú de ajustes y F3 las estadísticas.**
@@ -139,8 +139,8 @@ Es un proyecto experimental y el rendimiento varía según el PC.
 <details>
 <summary>Qué adjuntar</summary>
 
-- **El log de la partida:** `%LOCALAPPDATA%\victory\logs\` (el más nuevo). El launcher tiene el enlace «Ver registro».
-- **El log de cierres:** `%LOCALAPPDATA%\VIctory\data\7952987A\crashes.log` y, si lo hay, el `.crash.log` más nuevo de `%LOCALAPPDATA%\VIctory\data\7952987A\temp\`.
+- **El log de la partida:** `%LOCALAPPDATA%\ItsNotPasttelito\victory\logs\` (el más nuevo). El launcher tiene el enlace «Ver registro».
+- **El log de cierres:** `%LOCALAPPDATA%\ItsNotPasttelito\victory\data\7952987A\crashes.log` y, si lo hay, el `.crash.log` más nuevo de `%LOCALAPPDATA%\ItsNotPasttelito\victory\data\7952987A\temp\`.
 - **Los errores del launcher:** `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt`.
 - **Tu PC:** la gráfica, la versión de Windows (10 u 11) y la versión del launcher (Ajustes → Actualizaciones).
 

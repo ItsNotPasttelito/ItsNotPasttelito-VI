@@ -69,7 +69,16 @@ namespace Pasttelito
                         s.Set("WaterLightFixed", "1");
                         TrySave(s);
                     }
-                    Game.PullMenu(s);
+                    if (!s.Has("ReflectionEstimateOff"))
+                    {
+                        // The reflection estimate was on by default until v1.0.4; VIctory-NVIDIA 0338ec6c
+                        // turned it off (its stand-in reflections painted whole cars green or purple):
+                        // off once for everyone (the switch stays theirs afterwards).
+                        if (s.F1("VICTORY_AMBIENT_SPECULAR") == "1") s.SetF1("VICTORY_AMBIENT_SPECULAR", "");
+                        s.Set("ReflectionEstimateOff", "1");
+                        TrySave(s);
+                    }
+                    Game.PullMenu(s, hw);
                     s.Sanitize(hw);
                     L.Init(s.Language);
                     if (args.Length >= 1 && args[0] == "--update-test")
@@ -125,6 +134,7 @@ namespace Pasttelito
                         Console.WriteLine("gpu=" + hw.GpuName + " vram=" + hw.VramGb.ToString("0.0") + " rtx=" + hw.RtxSeries + " fg=" + hw.HasDlssFrameGen + " driver=" + hw.DriverVersion);
                         Console.WriteLine("ram=" + hw.RamGb.ToString("0.0") + " commit=" + hw.CommitLimitGb.ToString("0.0") + " build=" + hw.WindowsBuild);
                         Console.WriteLine("victory=" + v + " streamline=" + Game.FindStreamline(s, v) + " menu=" + Game.MenuFile);
+                        Console.WriteLine("stamp=" + ShaderState.Stamp(s, v, hw));
                         Console.WriteLine("shaders needed=" + st.Needed + " first=" + st.FirstTime + " new=" + st.NewPipelines + " (" + (DateTime.Now - t0).TotalMilliseconds.ToString("0") + " ms) " + st.Reason);
                         if (args.Length >= 2 && args[1] == "--push")
                         {
@@ -135,6 +145,21 @@ namespace Pasttelito
                             Game.PullMenu(back);
                             Console.WriteLine("pulled: " + back.Console + " " + back.Dlss + " fg=" + back.FrameGen + " fps=" + back.Fps + " water=" + back.WaterLight + " full=" + back.Fullscreen);
                         }
+                        return 0;
+                    }
+                    if (args.Length >= 1 && args[0] == "--own-home-test")
+                    {
+                        // For checking: the first start, and "Copy my saves" answered, without the window.
+                        Console.WriteLine("legacy=" + Game.LegacyHome + " own=" + Game.VictoryHome);
+                        bool ask = OwnHome.FirstStart(s);
+                        Console.WriteLine("ask=" + ask + " cache=" + s.CacheDir + " data=" + s.DataDir);
+                        if (ask)
+                        {
+                            int[] n = OwnHome.CopySaves(OwnHome.LegacyData, s.DataDir);
+                            Console.WriteLine("copied=" + n[0] + " kept=" + n[1]);
+                            OwnHome.Done(s);
+                        }
+                        Console.WriteLine("after: cache=" + s.CacheDir + " data=" + s.DataDir + " dlss=" + s.Dlss + " console=" + s.Console);
                         return 0;
                     }
                     var ui = new Ui();

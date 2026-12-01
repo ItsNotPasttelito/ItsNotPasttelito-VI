@@ -112,7 +112,11 @@ namespace Pasttelito
                     line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
                     line.ColumnDefinitions.Add(new ColumnDefinition());
                     line.Children.Add(new TextBlock { Text = "•", FontSize = 13.5, Foreground = (Brush)w.FindResource("Sub") });
-                    var t = new TextBlock { Text = section[i], TextWrapping = TextWrapping.Wrap, FontSize = 13.5, Foreground = (Brush)w.FindResource("Sub") };
+                    // (A line that starts with "**" stands out.)
+                    bool strong = section[i].StartsWith("**", StringComparison.Ordinal);
+                    var t = new TextBlock { Text = strong ? section[i].Substring(2) : section[i], TextWrapping = TextWrapping.Wrap, FontSize = 13.5 };
+                    if (strong) t.FontWeight = FontWeights.Bold;
+                    else t.Foreground = (Brush)w.FindResource("Sub");
                     Grid.SetColumn(t, 1);
                     line.Children.Add(t);
                     body.Children.Add(line);

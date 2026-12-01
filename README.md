@@ -63,7 +63,7 @@ It is made for **NVIDIA GeForce RTX** graphics cards.
 ## What the launcher does
 
 - ▶️ **PLAY button.** It detects your GPU, VRAM and RAM and sets the recommended settings for you.
-- 🎚️ **One-click quality:** 540p (fastest), 720p (balanced), 1080p (sharp) and 1440p (Series X).
+- 🎚️ **One-click quality:** 540p (fastest), 720p (balanced) and 1440p (Series X).
 - 🧩 **Shader compilation with a progress bar and estimated time.** The button only shows up when it's needed: the first time, when there is a new driver or a new version, or when there are new graphics from areas you explored.
 - ⚙️ **All game settings are in the launcher:** console (Series S/X), DLSS, frame generation, frame gen type, FPS limit, fullscreen, and everything from the F1 menu. What you change in F1 inside the game shows up in the launcher when you close the game.
 - ⌨️ **In the game, F1 opens the settings menu and F3 shows the statistics.**
@@ -139,8 +139,8 @@ Found a problem? Open an [issue](https://github.com/ItsNotPasttelito/ItsNotPastt
 <details>
 <summary>What to attach</summary>
 
-- **Game log:** `%LOCALAPPDATA%\victory\logs\` (the newest one). The launcher has a "View log" link.
-- **Crash log:** `%LOCALAPPDATA%\VIctory\data\7952987A\crashes.log` and, if there is one, the newest `.crash.log` in `%LOCALAPPDATA%\VIctory\data\7952987A\temp\`.
+- **Game log:** `%LOCALAPPDATA%\ItsNotPasttelito\victory\logs\` (the newest one). The launcher has a "View log" link.
+- **Crash log:** `%LOCALAPPDATA%\ItsNotPasttelito\victory\data\7952987A\crashes.log` and, if there is one, the newest `.crash.log` in `%LOCALAPPDATA%\ItsNotPasttelito\victory\data\7952987A\temp\`.
 - **Launcher errors:** `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt`.
 - **Your PC:** GPU, Windows version (10 or 11) and launcher version (Settings → Updates).
 

@@ -53,6 +53,8 @@ namespace Pasttelito
         DateTime compileBegan, phaseBegan;
         long logPos;
         string logRest = "";
+        string warmFingerprint = "";
+        int shadersPercent = -1;
         int phase, shadersDone, shadersTotalGuess, pipeDone, pipeTotal, libDone, libTotal;
         string compileError = "";
 
@@ -65,44 +67,70 @@ namespace Pasttelito
         string noteBeforeTool;
 
         Action dialogYesAction, dialogNoAction;
+        bool dialogEscOnlyCloses; // Esc is neither of the answers (a "no" that would be kept and start the game)
 
         // The background's slow drift (as a console's home screen does)
         System.Windows.Media.Animation.AnimationClock driftX, driftY;
+        TranslateTransform driftMove;
+        TimeSpan driftAtX, driftAtY;
 
         void StartDrift()
         {
-            var scale = new ScaleTransform(1.07, 1.07);
-            var move = new TranslateTransform();
+            driftMove = new TranslateTransform();
             var g = new TransformGroup();
-            g.Children.Add(scale);
-            g.Children.Add(move);
+            g.Children.Add(new ScaleTransform(1.07, 1.07));
+            g.Children.Add(driftMove);
             artBg.RenderTransformOrigin = new Point(0.5, 0.5);
             artBg.RenderTransform = g;
-            var ease = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut };
-            var ax = new System.Windows.Media.Animation.DoubleAnimation(-26, 26, TimeSpan.FromSeconds(40))
-                { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever, EasingFunction = ease };
-            var ay = new System.Windows.Media.Animation.DoubleAnimation(-9, 9, TimeSpan.FromSeconds(29))
-                { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever, EasingFunction = ease };
-            // 30 frames a second is plenty for something this slow, and lighter on the PC.
-            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(ax, 30);
-            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(ay, 30);
-            driftX = ax.CreateClock();
-            driftY = ay.CreateClock();
-            move.ApplyAnimationClock(TranslateTransform.XProperty, driftX);
-            move.ApplyAnimationClock(TranslateTransform.YProperty, driftY);
             UpdateDrift();
         }
 
-        /// Moving only while it can be seen and wanted (not minimized, not while playing).
+        static System.Windows.Media.Animation.AnimationClock DriftClock(double far, int seconds, TimeSpan at)
+        {
+            var a = new System.Windows.Media.Animation.DoubleAnimation(-far, far, TimeSpan.FromSeconds(seconds))
+                { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+                  EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut } };
+            // 10 frames a second is plenty for something this slow (a pixel or two a second), and
+            // lighter on the PC: each one draws the whole window again.
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(a, 10);
+            var c = a.CreateClock();
+            c.Controller.Seek(at, System.Windows.Media.Animation.TimeSeekOrigin.BeginTime);
+            return c;
+        }
+
+        /// Moving only while it can be seen and wanted (not minimized, not behind another window,
+        /// not while playing nor making shaders). Otherwise there is no clock at all: a paused one
+        /// still costs the processor something.
         void UpdateDrift()
         {
-            if (driftX == null) return;
-            bool on = s.Get("MovingArt", "1") == "1" && w.WindowState != WindowState.Minimized && !running;
-            foreach (var c in new[] { driftX, driftY })
+            if (driftMove == null) return;
+            bool on = s.Get("MovingArt", "1") == "1" && w.WindowState != WindowState.Minimized && w.IsActive && !running && !compiling;
+            if (on == (driftX != null)) return;
+            if (on)
             {
-                if (on && c.IsPaused) c.Controller.Resume();
-                else if (!on && !c.IsPaused) c.Controller.Pause();
+                driftX = DriftClock(26, 40, driftAtX);
+                driftY = DriftClock(9, 29, driftAtY);
+                driftMove.ApplyAnimationClock(TranslateTransform.XProperty, driftX);
+                driftMove.ApplyAnimationClock(TranslateTransform.YProperty, driftY);
+                return;
             }
+            // It stays where it is, and goes on from there later.
+            double x = driftMove.X, y = driftMove.Y;
+            driftAtX = DriftTime(driftX, 80); driftAtY = DriftTime(driftY, 58);
+            driftMove.ApplyAnimationClock(TranslateTransform.XProperty, null);
+            driftMove.ApplyAnimationClock(TranslateTransform.YProperty, null);
+            driftMove.X = x; driftMove.Y = y;
+            driftX = driftY = null;
+        }
+
+        /// How far into its there and back (of `loop` seconds) a clock is.
+        static TimeSpan DriftTime(System.Windows.Media.Animation.AnimationClock c, double loop)
+        {
+            TimeSpan? t = c.CurrentTime;
+            double half = loop / 2, now = t.HasValue ? t.Value.TotalSeconds : 0;
+            // (CurrentTime goes up and back down; the way back is told from the global speed.)
+            if (c.CurrentGlobalSpeed.HasValue && c.CurrentGlobalSpeed.Value < 0) now = loop - now;
+            return TimeSpan.FromSeconds(Math.Max(0, Math.Min(now, 2 * half)));
         }
 
         T Part<T>(string name) where T : class
@@ -177,11 +205,20 @@ namespace Pasttelito
             btnPickGame.Click += (o, e) => PickGame();
             btnPickVictory.Click += (o, e) => PickVictory();
             btnCompileCancel.Click += (o, e) => AskCancelCompile();
-            btnCompileLog.Click += (o, e) => OpenFile(tool != null ? toolLog : Game.ConsoleLog(s, true));
+            btnCompileLog.Click += (o, e) => OpenFile(tool != null ? toolLog : compileLog ?? Game.ConsoleLog(s, true));
             dialogYes.Click += (o, e) => CloseDialog(true);
             dialogNo.Click += (o, e) => CloseDialog(false);
             f1Hint = Part<TextBlock>("F1Hint"); f3Hint = Part<TextBlock>("F3Hint");
+            // A screen smaller than the window (1366x768 at 125 %, 1080p at 175 %): the whole window, smaller.
+            double fit = Math.Min(1, Math.Min(SystemParameters.WorkArea.Width / w.Width, SystemParameters.WorkArea.Height / w.Height));
+            if (fit < 1)
+            {
+                w.Width *= fit; w.Height *= fit;
+                ((FrameworkElement)w.Content).LayoutTransform = new ScaleTransform(fit, fit);
+            }
             w.StateChanged += (o, e) => UpdateDrift();
+            w.Activated += (o, e) => UpdateDrift();
+            w.Deactivated += (o, e) => UpdateDrift();
             w.KeyDown += OnKey;
             w.Closing += OnClosing;
             w.Activated += (o, e) => { if (!running && !compiling) RefreshShaderAsync(); };
@@ -193,13 +230,17 @@ namespace Pasttelito
             updateBadge = Part<Border>("UpdateBadge");
             updateBadgeText = Part<TextBlock>("UpdateBadgeText");
             updateBadge.MouseLeftButtonUp += (o, e) => { if (newer != null) AskUpdate(newer); };
-            // A quiet look for a new version, once a day at most.
+            // A quiet look for a new version, once a day at most (and at every start while the last look
+            // found one not installed yet, so that its notice is not lost).
+            System.Version seen;
+            bool waiting = System.Version.TryParse(s.Get("UpdateSeen", ""), out seen) && seen > Updater.Current;
             DateTime last;
-            if (!DateTime.TryParse(s.Get("UpdateChecked", ""), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out last)
+            if (waiting || !DateTime.TryParse(s.Get("UpdateChecked", ""), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out last)
                 || (DateTime.UtcNow - last).TotalHours >= 24 || Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_FEED") != null)
                 CheckUpdates(false);
             // The first time it opens: offer the desktop shortcut (once; Settings has the button too).
-            w.ContentRendered += (o, e) => FirstRun();
+            // (Before it, once: our own victory folder made from the old shared one.)
+            w.ContentRendered += (o, e) => MakeOwnHome(FirstRun);
             if (!NoPresence) StartPresence();
 
             timer = new DispatcherTimer(DispatcherPriority.Background);
@@ -262,8 +303,7 @@ namespace Pasttelito
             btnPickGame.Content = L.T("Elegir el juego…", "Pick the game…");
             btnPickVictory.Content = L.T("Buscar victory.exe…", "Find victory.exe…");
             compileTitle.Text = L.T("Compilando shaders", "Making shaders");
-            compileNote.Text = L.T("Se hace con todos los núcleos del procesador: el PC puede ir lento mientras tanto. Lo hecho se guarda: si cancelas, la próxima vez sigue desde ahí. Al terminar se abre el juego.",
-                                   "It uses every processor core: the PC may be slow meanwhile. What is done is kept: cancelled, the next time goes on from there. When it ends, the game starts.");
+            compileNote.Text = CompileNoteText;
             btnCompileLog.Content = L.T("Ver detalles", "Details");
             btnCompileCancel.Content = L.T("Cancelar", "Cancel");
             settingsTitle.Text = L.T("Ajustes", "Settings");
@@ -319,7 +359,6 @@ namespace Pasttelito
         {
             new[] { "540", "540p", "Más rápido", "Fastest" },
             new[] { "720", "720p", "Equilibrado", "Balanced" },
-            new[] { "1080", "1080p", "Nítido", "Sharp" },
             new[] { "1440", "1440p", "Series X", "Series X" },
         };
 
@@ -338,10 +377,41 @@ namespace Pasttelito
                 if (value == "1440" && hw.VramGb > 0 && hw.VramGb < 11.5)
                     rb.ToolTip = L.T("Series X a 1440p necesita mucha memoria de vídeo: con menos de 12 GB puede ir lento o cerrarse.",
                                      "Series X at 1440p needs a lot of video memory: under 12 GB it may be slow or close.");
-                rb.Checked += (o, e) => { s.ApplyQuality(value); SaveQuietly(); ShowSummary(); };
+                rb.Checked += (o, e) => { s.ApplyQuality(value); s.Set("EditedAt", DateTime.UtcNow.Ticks.ToString()); SaveQuietly(); ShowSummary(); w.Dispatcher.BeginInvoke(new Action(BuildQuality)); };
+                qualityPills.Children.Add(rb);
+            }
+            if (now.Length == 0)
+            {
+                // A choice from Settings or F1 that is none of the three (Series X 4K, Balanced, Ultra
+                // Performance...): shown selected as what it is, so the main screen always shows it.
+                int[] z = Sizes();
+                var content = new StackPanel { Orientation = Orientation.Vertical, MinWidth = 76 };
+                string label = s.Console != "series-x" ? z[3] + "p" : s.XRes == "4k" ? "4K" : s.XRes == "1080to1440" ? "1080→1440" : "1440p";
+                content.Children.Add(new TextBlock { Text = label, FontSize = 17, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center });
+                content.Children.Add(new TextBlock { Text = L.T("Personalizado", "Custom"), FontSize = 11.5, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center });
+                var rb = new RadioButton { Content = content, GroupName = "quality", IsChecked = true, Padding = new Thickness(12, 8, 12, 8) };
+                rb.Style = (Style)w.FindResource("Pill");
+                rb.ToolTip = L.T("Elegido en Ajustes o en el menú F1.", "Chosen in Settings or in the F1 menu.");
                 qualityPills.Children.Add(rb);
             }
             ShowSummary();
+        }
+
+        /// The picture's and the scene's size this start gets (what the game's log prints as
+        /// "display ... scene ..."): the scene is DLSS's share of the picture (crates\victory-gpu\
+        /// src\streamline\plan.rs `render_size`); without DLSS, Series S draws the game's 720 and
+        /// Series X its picture (1080 for 1080p to 1440p). apps\victory\src\run.rs.
+        int[] Sizes()
+        {
+            int ow = 1920, oh = 1080;
+            if (s.Console == "series-x") { if (s.XRes == "4k") { ow = 3840; oh = 2160; } else { ow = 2560; oh = 1440; } }
+            bool dlss = s.Dlss != "off" && hw.IsNvidiaRtx && Game.FindStreamline(s, victory) != null;
+            double k = !dlss ? 0 : s.Dlss == "dlaa" ? 1.0 : s.Dlss == "quality" ? 2.0 / 3.0 : s.Dlss == "balanced" ? 0.58
+                     : s.Dlss == "ultraperformance" ? 1.0 / 3.0 : 0.5;
+            if (dlss) return new[] { ow, oh, (int)(float)(ow * (float)k), (int)(float)(oh * (float)k) };
+            if (s.Console == "series-s") return new[] { ow, oh, 1280, 720 };
+            if (s.XRes == "1080to1440") return new[] { ow, oh, 1920, 1080 };
+            return new[] { ow, oh, ow, oh };
         }
 
         static string DlssName(string mode)
@@ -352,6 +422,7 @@ namespace Pasttelito
                 case "quality": return L.T("Calidad", "Quality");
                 case "balanced": return L.T("Equilibrado", "Balanced");
                 case "performance": return L.T("Rendimiento", "Performance");
+                case "ultraperformance": return L.T("Ultra rendimiento", "Ultra performance");
                 default: return L.T("Apagado", "Off");
             }
         }
@@ -368,6 +439,8 @@ namespace Pasttelito
             else parts.Add("DLSS " + DlssName(s.Dlss) + (dlssFiles ? "" : L.T(" (faltan los archivos)", " (files missing)")));
             if (s.FrameGen > 0) parts.Add(L.T("Frame gen ", "Frame gen ") + s.FrameGen + "x");
             parts.Add(s.Fps >= 1000 ? L.T("FPS sin límite", "no FPS cap") : s.Fps + " FPS máx.");
+            int[] z = Sizes();
+            parts.Add(string.Format(L.T("imagen {0}×{1}, escena {2}×{3}", "picture {0}×{1}, scene {2}×{3}"), z[0], z[1], z[2], z[3]));
             string text = string.Join("  ·  ", parts.ToArray());
             if (s.QualityPreset.Length == 0) text = L.T("Personalizado: ", "Custom: ") + text;
             qualitySummary.Text = text;
@@ -378,8 +451,8 @@ namespace Pasttelito
             bool show = shader.Needed && GameReady && shaderKnown;
             shaderCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             shaderOk.Visibility = !show && GameReady && shaderKnown ? Visibility.Visible : Visibility.Collapsed;
-            shaderTitle.Text = shader.FirstTime ? L.T("Compilar shaders (recomendado)", "Make shaders (recommended)")
-                                                : L.T("Hay shaders nuevos por compilar", "New shaders to make");
+            shaderTitle.Text = shader.FirstTime ? L.T("Compilar shaders (opcional)", "Make shaders (optional)")
+                                                : L.T("Shaders nuevos por compilar (opcional)", "New shaders to make (optional)");
             shaderText.Text = shader.Reason;
             btnCompile.Content = L.T("Compilar", "Make");
             btnCompile.IsEnabled = !running && !compiling;
@@ -400,7 +473,7 @@ namespace Pasttelito
 
         void RefreshShaderAsync()
         {
-            if (shaderChecking || !GameReady) return;
+            if (shaderChecking || !GameReady || OwnHome.Busy) return;
             shaderChecking = true;
             var settingsNow = s; var victoryNow = victory; var hwNow = hw;
             // (Back on the window's thread through its dispatcher: there is no synchronization
@@ -496,8 +569,19 @@ namespace Pasttelito
 
         void Play()
         {
-            if (running || compiling || !GameReady) return;
+            if (running || compiling || !GameReady || OtherGame()) return;
             BeforeStart(Play2);
+        }
+
+        /// Another victory.exe (VIctory-NVIDIA's, or a copy of ours elsewhere) is open: two games at once
+        /// do not fit in memory. Says so.
+        bool OtherGame()
+        {
+            if (!OwnHome.GameRunning()) return false;
+            Message(L.T("Ya hay un juego abierto", "A game is already open"),
+                    L.T("Hay otro VIctory abierto en este PC. Ciérralo antes de jugar desde aquí: dos a la vez no caben en la memoria.",
+                        "Another VIctory is open on this PC. Close it before playing from here: two at once do not fit in memory."));
+            return true;
         }
 
         /// Before any start (PLAY, or making the shaders, which starts the game when it ends): NVIDIA's
@@ -522,9 +606,10 @@ namespace Pasttelito
                     () => GetTool("get-dlss", L.T("Instalando DLSS de NVIDIA", "Installing NVIDIA DLSS"), 70,
                                   () => BeforeStart(then), Game.NvidiaDeclined),
                     () => { Game.Decline(Game.NvidiaDeclined, "get-dlss"); BeforeStart(then); });
+                dialogEscOnlyCloses = true;
                 return;
             }
-            bool fsrUsed = s.FrameGen > 0 && s.Dlss != "off" && (s.FgType == "fsr" || !hw.HasDlssFrameGen);
+            bool fsrUsed = s.FrameGen > 0 && s.Dlss != "off" && (s.FgType == "fsr" || s.FgType == "fsr4" || !hw.HasDlssFrameGen);
             if (fsrUsed && Game.FindFsr(victory) == null && !File.Exists(Game.AmdDeclined))
             {
                 Ask(L.T("Activar frame generation (FSR 3 de AMD)", "Turn on frame generation (AMD FSR 3)"),
@@ -540,6 +625,7 @@ namespace Pasttelito
                     () => GetTool("get-fsr", L.T("Instalando FSR 3 de AMD", "Installing AMD FSR 3"), 30,
                                   () => BeforeStart(then), Game.AmdDeclined),
                     () => { Game.Decline(Game.AmdDeclined, "get-fsr"); BeforeStart(then); });
+                dialogEscOnlyCloses = true;
                 return;
             }
             if (s.Get("FirstPlayNotice", "") != "1")
@@ -566,17 +652,12 @@ namespace Pasttelito
                         "• Many improvements are being worked on: the launcher tells you of every update (Settings → Updates). News and help on our Discord (Settings → Community).");
             } }
 
+        /// PLAY plays at once: the shaders are made while playing; making them first is the "Make"
+        /// button's, never asked here. Only with frame generation on, victory.exe itself makes them
+        /// before the first start of a new victory.exe (play.rs `prepare`): WatchOwnPreload shows
+        /// that, and its "Cancel" plays at once (victory.exe does it only once).
         void Play2()
         {
-            if (shader.FirstTime)
-            {
-                Ask(L.T("¿Compilar los shaders primero?", "Make the shaders first?"),
-                    L.T("Es la primera vez con este juego. Compilar los shaders antes de jugar evita tirones al ver cosas nuevas; tarda un rato (según tu procesador) y al terminar se abre el juego. Puedes hacerlo luego desde el botón \"Compilar\".",
-                        "It is the first time with this game. Making the shaders before playing avoids stutter when new things show up; it takes a while (depending on your processor) and the game starts when it ends. You can do it later with the \"Make\" button."),
-                    L.T("Compilar y jugar", "Make and play"), L.T("Jugar ya", "Play now"),
-                    () => StartCompile(), () => Launch(false));
-                return;
-            }
             Launch(false);
         }
 
@@ -589,6 +670,9 @@ namespace Pasttelito
                 startedAt = lastSeen = DateTime.Now;
                 wasRunning = true; // (so a start that ends at once is noticed too)
                 raised.Clear();
+                compileLog = Game.ConsoleLog(s, preload);
+                logPos = 0; logRest = "";
+                watchOwnPreload = !preload && !s.ShowConsole;
                 if (!preload && s.Get("MinimizeOnPlay", "1") == "1") MinimizeSoon();
             }
             catch (Exception e)
@@ -602,7 +686,7 @@ namespace Pasttelito
         void MinimizeSoon()
         {
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-            t.Tick += (o, e) => { t.Stop(); if (running || Starting) w.WindowState = WindowState.Minimized; };
+            t.Tick += (o, e) => { t.Stop(); if ((running || Starting) && !compiling) w.WindowState = WindowState.Minimized; };
             t.Start();
         }
 
@@ -624,6 +708,9 @@ namespace Pasttelito
         void Tick()
         {
             List<Process> procs = Game.Running(victory);
+            // (The fingerprint question is this same victory.exe, some seconds at the first start.)
+            int asking = ShaderState.AskingPid;
+            procs.RemoveAll(p => { if (p.Id != asking) return false; p.Dispose(); return true; });
             bool alive = procs.Count > 0 || (started != null && !HasExited(started) && !compiling);
             if (alive) { lastSeen = DateTime.Now; restartChecked = false; }
             else if (wasRunning && !restartChecked)
@@ -647,6 +734,7 @@ namespace Pasttelito
             }
             foreach (Process p in procs) p.Dispose();
 
+            if (watchOwnPreload) WatchOwnPreload();
             if (compiling) CompileTick();
             UpdatePresence();
             if (tool != null) { if (HasExited(tool)) ToolEnded(); else ToolProgress(); }
@@ -654,11 +742,32 @@ namespace Pasttelito
             if (wasRunning && !running && !compiling)
             {
                 // The game closed: what F1 changed comes back, and new places may want shaders.
-                Game.PullMenu(s);
+                Game.PullMenu(s, hw);
                 SaveQuietly();
                 BuildSettingsLater(); // (an open Settings page shows what F1 changed)
                 bool early = (lastSeen - startedAt).TotalSeconds < 40 && startedAt > DateTime.MinValue;
+                int exit = 0;
+                try { if (started != null && started.HasExited) exit = started.ExitCode; } catch (Exception) { }
                 started = null;
+                string asked = Game.TakeRestartRequest();
+                if (asked == "restart") exit = Game.RestartExit;
+                else if (asked == "preload") exit = Game.RestartPreloadExit;
+                if (exit == Game.RestartExit || exit == Game.RestartPreloadExit)
+                {
+                    // F1's SAVE AND RESTART (or PRELOAD SHADERS): started again from here, with what F1
+                    // saved (just read back), no console; the preload as the "Make" button does it.
+                    startedAt = DateTime.MinValue;
+                    wasRunning = false;
+                    Refresh();
+                    if (exit == Game.RestartPreloadExit)
+                    {
+                        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+                        BeforeStart(StartCompile);
+                    }
+                    // (Through BeforeStart: DLSS turned on in F1 without NVIDIA's files is offered here.)
+                    else BeforeStart(() => Launch(false));
+                    return;
+                }
                 if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
                 w.Activate();
                 Refresh();
@@ -707,7 +816,7 @@ namespace Pasttelito
 
         void AskCompile()
         {
-            if (running || compiling || !GameReady) return;
+            if (running || compiling || !GameReady || OtherGame()) return;
             Ask(L.T("Compilar shaders", "Make shaders"),
                 L.T("Se traducen los shaders del juego y se preparan los gráficos de las zonas que ya visitaste, para que no haya tirones. Usa todo el procesador un rato (la primera vez puede ser bastante) y al terminar se abre el juego.",
                     "The game's shaders are translated and the pipelines of the places you visited are made, so there is no stutter. It uses the whole processor for a while (the first time can be long) and the game starts when it ends."),
@@ -715,17 +824,59 @@ namespace Pasttelito
                 () => BeforeStart(StartCompile), null);
         }
 
-        void StartCompile()
+        /// The log being followed (a preload's own, or a start's that makes them first), and whether
+        /// the start that writes it may still say it makes the shaders first (WatchOwnPreload).
+        string compileLog;
+        bool watchOwnPreload, ownPreload;
+
+        static string CompileNoteText { get { return
+                L.T("Se hace con todos los núcleos del procesador: el PC puede ir lento mientras tanto. Lo hecho se guarda: si cancelas, la próxima vez sigue desde ahí. Al terminar se abre el juego.",
+                    "It uses every processor core: the PC may be slow meanwhile. What is done is kept: cancelled, the next time goes on from there. When it ends, the game starts."); } }
+
+        static string OwnPreloadNote { get { return
+                L.T("Primer inicio de esta versión con frame gen: los shaders se preparan antes de abrir el juego, una sola vez. Puede tardar un buen rato; si prefieres jugar ya, pulsa Cancelar.",
+                    "First start of this version with frame generation: the shaders are made before the game opens, once. It can take a good while; to play now instead, press Cancel."); } }
+
+        void ShowCompileOverlay(bool own)
         {
-            if (running || compiling) return;
-            compiling = true; compileSucceeded = false; compileError = "";
+            compiling = true; compileSucceeded = false; compileError = ""; warmFingerprint = "";
+            ownPreload = own;
             compileBegan = phaseBegan = DateTime.Now;
-            logPos = 0; logRest = "";
-            phase = 0; shadersDone = 0; pipeDone = 0; pipeTotal = 0; libDone = 0; libTotal = 0;
+            phase = 0; shadersDone = 0; shadersPercent = -1; pipeDone = 0; pipeTotal = 0; libDone = 0; libTotal = 0;
             int guess; shadersTotalGuess = int.TryParse(s.Get("ShaderTotal", "0"), out guess) ? guess : 0;
+            compileNote.Text = own ? OwnPreloadNote : CompileNoteText;
             overlayCompile.Visibility = Visibility.Visible;
             btnCompileCancel.IsEnabled = true;
             ShowCompile();
+        }
+
+        /// A start without a preload that victory.exe makes the shaders first in all the same: the first
+        /// of a new victory.exe with frame generation ready (play.rs `prepare`: that line, then "Log: ").
+        void WatchOwnPreload()
+        {
+            if (compiling || started == null) { watchOwnPreload = false; return; }
+            foreach (string raw in NewLogLines())
+            {
+                string line = raw.Trim();
+                if (compiling) CompileLine(line);
+                else if (line.StartsWith("First start of this version of victory.exe: every shader"))
+                {
+                    watchOwnPreload = false;
+                    ShowCompileOverlay(true);
+                    if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+                    ShowPlay();
+                }
+                else if (line.StartsWith("Log: ")) { watchOwnPreload = false; return; }
+            }
+        }
+
+        void StartCompile()
+        {
+            if (running || compiling) return;
+            watchOwnPreload = false;
+            compileLog = Game.ConsoleLog(s, true);
+            logPos = 0; logRest = "";
+            ShowCompileOverlay(false);
             try
             {
                 s.Sanitize(hw);
@@ -741,9 +892,9 @@ namespace Pasttelito
             ShowPlay();
         }
 
-        static readonly Regex ReShaders = new Regex(@"^(\d+) shaders in the cache, (\d+) s$");
+        static readonly Regex ReShaders = new Regex(@"^(\d+) shaders in the cache, (?:file \d+ of \d+ \(\d+ %, (\d+) % of bytes\), )?\d+ s$");
         static readonly Regex ReShadersEnd = new Regex(@"^(\d+) shaders in the cache, (\d+) do not translate");
-        static readonly Regex RePipeStart = new Regex(@"^(\d+) pipelines known, (\d+) made before .*; (\d+) to make");
+        static readonly Regex RePipeStart = new Regex(@"^(\d+) pipelines known, (\d+) made before (?:\(([0-9a-f]{16}),)?.*; (\d+) to make");
         static readonly Regex RePipe = new Regex(@"^(\d+) of (\d+), (\d+) s$");
         static readonly Regex RePipeEnd = new Regex(@"^(\d+) made in (\d+) s");
         static readonly Regex ReLibStart = new Regex(@"^into the pipeline library: (\d+) pipelines");
@@ -760,7 +911,7 @@ namespace Pasttelito
                 // Done: the game is starting in the same process.
                 compiling = false;
                 overlayCompile.Visibility = Visibility.Collapsed;
-                ShaderState.MarkDone(s, victory, hw);
+                ShaderState.MarkDone(s, victory, hw, warmFingerprint);
                 shader = new ShaderState();
                 shaderKnown = true;
                 startedAt = DateTime.Now;
@@ -771,8 +922,10 @@ namespace Pasttelito
             if (compileError.Length > 0 || (started != null && HasExited(started)))
             {
                 compiling = false;
+                startedAt = DateTime.MinValue; // (said here: not also as a game that closed at the start)
+                wasRunning = false;
                 overlayCompile.Visibility = Visibility.Collapsed;
-                string tail = LogTail(Game.ConsoleLog(s, true), 6);
+                string tail = LogTail(compileLog, 6);
                 Message(L.T("La compilación no terminó", "The shaders were not all made"),
                         L.T("Lo hecho se guarda; puedes volver a intentarlo. Últimas líneas:\n\n", "What was done is kept; you can try again. Last lines:\n\n") + tail);
                 RefreshShaderAsync();
@@ -784,10 +937,9 @@ namespace Pasttelito
         IEnumerable<string> NewLogLines()
         {
             var lines = new List<string>();
-            string path = Game.ConsoleLog(s, true);
             try
             {
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var fs = new FileStream(compileLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 {
                     if (fs.Length < logPos) { logPos = 0; logRest = ""; }
                     fs.Seek(logPos, SeekOrigin.Begin);
@@ -814,8 +966,8 @@ namespace Pasttelito
                 s.Set("ShaderTotal", shadersDone.ToString());
                 phase = 2; phaseBegan = DateTime.Now;
             }
-            else if ((m = ReShaders.Match(line)).Success) { if (phase < 1) phase = 1; shadersDone = int.Parse(m.Groups[1].Value); }
-            else if ((m = RePipeStart.Match(line)).Success) { phase = 2; phaseBegan = DateTime.Now; pipeTotal = int.Parse(m.Groups[3].Value); pipeDone = 0; }
+            else if ((m = ReShaders.Match(line)).Success) { if (phase < 1) phase = 1; shadersDone = int.Parse(m.Groups[1].Value); if (m.Groups[2].Success) shadersPercent = int.Parse(m.Groups[2].Value); }
+            else if ((m = RePipeStart.Match(line)).Success) { phase = 2; phaseBegan = DateTime.Now; warmFingerprint = m.Groups[3].Value; pipeTotal = int.Parse(m.Groups[4].Value); pipeDone = 0; }
             else if ((m = RePipe.Match(line)).Success) { pipeDone = int.Parse(m.Groups[1].Value); pipeTotal = Math.Max(pipeTotal, int.Parse(m.Groups[2].Value)); }
             else if ((m = RePipeEnd.Match(line)).Success) { pipeDone = pipeTotal; phase = 3; phaseBegan = DateTime.Now; }
             else if ((m = ReLibStart.Match(line)).Success) { phase = 3; phaseBegan = DateTime.Now; libTotal = int.Parse(m.Groups[1].Value); libDone = 0; }
@@ -838,7 +990,8 @@ namespace Pasttelito
                     detail = "";
                     break;
                 case 1:
-                    p = shadersTotalGuess > 0 ? 0.25 * Math.Min(0.99, shadersDone / (double)shadersTotalGuess)
+                    p = shadersPercent >= 0 ? 0.25 * Math.Min(99, shadersPercent) / 100
+                      : shadersTotalGuess > 0 ? 0.25 * Math.Min(0.99, shadersDone / (double)shadersTotalGuess)
                                               : 0.25 * (1 - Math.Exp(-shadersDone / 40000.0));
                     phaseText = L.T("Paso 1 de 3 · Traduciendo los shaders del juego", "Step 1 of 3 · Translating the game's shaders");
                     detail = string.Format(L.T("{0:N0} shaders", "{0:N0} shaders"), shadersDone);
@@ -883,14 +1036,36 @@ namespace Pasttelito
         void AskCancelCompile()
         {
             if (!compiling) return;
+            if (ownPreload)
+            {
+                // (victory.exe made its mark before it began: the next start plays at once.)
+                Ask(L.T("¿Jugar sin compilar?", "Play without making the shaders?"),
+                    L.T("Lo que ya está hecho se guarda. El juego se abre ya y los shaders que falten se compilan mientras juegas: la primera vez puede ir más lento. Puedes compilarlos cuando quieras con el botón del launcher.",
+                        "What is done is kept. The game opens now and the shaders still missing are made while you play: the first time may be slower. You can make them any time with the launcher's button."),
+                    L.T("Jugar ya", "Play now"), L.T("Seguir", "Keep going"),
+                    () =>
+                    {
+                        if (!compiling) return; // (it ended meanwhile)
+                        Game.KillTree(started);
+                        foreach (Process p in Game.Running(victory)) { Game.KillTree(p); p.Dispose(); }
+                        compiling = false;
+                        started = null;
+                        overlayCompile.Visibility = Visibility.Collapsed;
+                        Launch(false);
+                    }, null);
+                return;
+            }
             Ask(L.T("¿Cancelar la compilación?", "Cancel making shaders?"),
                 L.T("Lo que ya está hecho se guarda y la próxima vez sigue desde ahí.", "What is done is kept and the next time goes on from there."),
                 L.T("Cancelar compilación", "Cancel it"), L.T("Seguir", "Keep going"),
                 () =>
                 {
+                    if (!compiling) return; // (it ended meanwhile: the game is opening)
                     Game.KillTree(started);
                     compiling = false;
                     started = null;
+                    startedAt = DateTime.MinValue; // (cancelled: not a game that closed at the start)
+                    wasRunning = false;
                     overlayCompile.Visibility = Visibility.Collapsed;
                     RefreshShaderAsync();
                     ShowPlay();
@@ -1090,8 +1265,13 @@ namespace Pasttelito
                 ui.BeginInvoke(new Action(() =>
                 {
                     checkingUpdates = false;
-                    s.Set("UpdateChecked", DateTime.UtcNow.ToString("o"));
-                    SaveQuietly();
+                    if (r != null)
+                    {
+                        // (A look that failed, with no connection, is made again the next time.)
+                        s.Set("UpdateChecked", DateTime.UtcNow.ToString("o"));
+                        s.Set("UpdateSeen", r.Version != null ? r.Version.ToString() : "");
+                        SaveQuietly();
+                    }
                     if (r != null && r.Version > Updater.Current)
                     {
                         newer = r;
@@ -1122,8 +1302,8 @@ namespace Pasttelito
                 return;
             }
             Ask(string.Format(L.T("Actualizar a {0}", "Update to {0}"), r.Tag),
-                L.T("Se descarga la versión nueva desde GitHub, el launcher se cierra y se vuelve a abrir ya actualizado. Tus ajustes, partidas y shaders se quedan como están.",
-                    "The new version is downloaded from GitHub, the launcher closes and opens again updated. Your settings, saves and shaders stay as they are.")
+                L.T("Se descarga la versión nueva desde GitHub, el launcher se cierra y se vuelve a abrir ya actualizado. Tus ajustes y partidas se quedan como están.",
+                    "The new version is downloaded from GitHub, the launcher closes and opens again updated. Your settings and saves stay as they are.")
                 + (r.Notes.Length > 0 ? "\n\n" + (r.Notes.Length > 500 ? r.Notes.Substring(0, 500) + "…" : r.Notes) : ""),
                 L.T("Instalar (recomendado)", "Install (recommended)"), L.T("Ahora no", "Not now"), () => StartUpdate(r), null);
         }
@@ -1136,8 +1316,8 @@ namespace Pasttelito
             overlayCompile.Visibility = Visibility.Visible;
             compileTitle.Text = L.T("Actualizando", "Updating");
             compilePhase.Text = string.Format(L.T("Descargando {0}…", "Downloading {0}…"), r.Tag);
-            compileNote.Text = L.T("Tus ajustes, partidas y shaders no se tocan. Al terminar, el launcher se reinicia solo.",
-                                   "Your settings, saves and shaders are not touched. When it ends, the launcher restarts by itself.");
+            compileNote.Text = L.T("Tus ajustes y partidas no se tocan. Al terminar, el launcher se reinicia solo.",
+                                   "Your settings and saves are not touched. When it ends, the launcher restarts by itself.");
             compileBar.Value = 0; compilePercent.Text = "0 %"; compileDetail.Text = r.ZipSize > 0 ? string.Format("{0:0.0} MB", r.ZipSize / 1048576.0) : "";
             btnCompileCancel.IsEnabled = false;
             btnCompileLog.Visibility = Visibility.Collapsed;
@@ -1189,6 +1369,7 @@ namespace Pasttelito
 
         void CloseSettings()
         {
+            s.Set("EditedAt", DateTime.UtcNow.Ticks.ToString()); // (Game.PullMenu: newer than what F1 saved?)
             SaveQuietly();
             overlaySettings.Visibility = Visibility.Collapsed;
             L.Init(s.Language);
@@ -1292,8 +1473,8 @@ namespace Pasttelito
 
             // Updates first, so a new version is seen at once (the user's wish); the language next.
             Header(L.T("Actualizaciones", "Updates"));
-            Note(string.Format(L.T("Versión instalada: {0}. Al actualizar se conservan tus ajustes, partidas y shaders.",
-                                   "Installed version: {0}. Updating keeps your settings, saves and shaders."), Version), null);
+            Note(string.Format(L.T("Versión instalada: {0}. Al actualizar se conservan tus ajustes y partidas.",
+                                   "Installed version: {0}. Updating keeps your settings and saves."), Version), null);
             var upd = new WrapPanel();
             if (newer != null)
             {
@@ -1321,7 +1502,7 @@ namespace Pasttelito
             Choice(L.T("Consola", "Console"), "console", new[] {
                     new[] { "series-s", "Series S · más rápido", "Series S · faster" },
                     new[] { "series-x", "Series X · más detalle", "Series X · more detail" } },
-                s.Console, v => { s.Console = v; BuildSettingsLater(); }, null);
+                s.Console, v => { s.Console = v; s.Sanitize(hw); BuildSettingsLater(); }, null);
             if (s.Console == "series-x")
             {
                 Choice(L.T("Resolución de Series X", "Series X picture"), "xres", new[] {
@@ -1338,8 +1519,9 @@ namespace Pasttelito
                     new[] { "dlaa", "DLAA (nativo)", "DLAA (native)" },
                     new[] { "quality", "Calidad", "Quality" },
                     new[] { "balanced", "Equilibrado", "Balanced" },
-                    new[] { "performance", "Rendimiento", "Performance" } },
-                s.Dlss, v => { s.Dlss = v; s.Sanitize(hw); BuildSettingsLater(); }, v => rtx || v == "off" || v == "performance");
+                    new[] { "performance", "Rendimiento", "Performance" },
+                    new[] { "ultraperformance", "Ultra rendimiento", "Ultra performance" } },
+                s.Dlss, v => { s.Dlss = v; s.Sanitize(hw); BuildSettingsLater(); }, v => v == "dlaa" ? rtx && s.Console != "series-s" : rtx || v == "off" || v == "performance");
             if (!rtx)
                 Note(L.T("Tu gráfica no tiene DLSS: el juego usa su propio escalado (FidelityFX).", "Your card has no DLSS: the game uses its own upscaling (FidelityFX)."), null);
             // 3x to 6x only where they exist (DLSS on an RTX 50); elsewhere victory gives 2x at most.
@@ -1348,7 +1530,7 @@ namespace Pasttelito
                 foreach (string x in new[] { "3", "4", "5", "6" }) fgOptions.Add(new[] { x, x + "x", x + "x" });
             Choice(L.T("Generación de fotogramas (frame gen)", "Frame generation"), "fg", fgOptions.ToArray(),
                 s.FrameGen.ToString(), v => { s.FrameGen = int.Parse(v); s.Sanitize(hw); BuildSettingsLater(); },
-                v => v == "0" || (s.Dlss != "off" && hw.IsNvidiaRtx && (v == "2" || (hw.HasMultiFrameGen && s.FgType != "fsr"))));
+                v => v == "0" || (s.Dlss != "off" && hw.IsNvidiaRtx && (v == "2" || (hw.HasMultiFrameGen && s.FgType != "fsr" && s.FgType != "fsr4"))));
             Note(hw.HasDlssFrameGen
                     ? L.T("Muestra fotogramas extra generados por la gráfica: más fluido. Necesita DLSS encendido. Funciona con la ventana del juego activa.",
                           "Shows extra frames made by the card: smoother. Needs DLSS on. Works while the game's window is active.")
@@ -1358,8 +1540,10 @@ namespace Pasttelito
                               "Your card has no NVIDIA frame generation (RTX 40 or newer): AMD's FSR 3 is used (2x only, with DLSS on), which needs its files (below).")
                         : L.T("Sin DLSS no hay frame generation: el juego se cerraba con FSR 3 sobre su propio escalado.",
                               "Without DLSS there is no frame generation: the game closed with FSR 3 on its own upscaling."), null);
-            Choice(L.T("Tipo de frame gen", "Frame gen type"), "fgtype", new[] {
-                    new[] { "auto", "Automático", "Automatic" }, new[] { "dlss", "DLSS (NVIDIA)", "DLSS (NVIDIA)" }, new[] { "fsr", "FSR 3 (AMD)", "FSR 3 (AMD)" } },
+            var fgTypes = new List<string[]> { new[] { "auto", "Automático", "Automatic" }, new[] { "dlss", "DLSS (NVIDIA)", "DLSS (NVIDIA)" }, new[] { "fsr", "FSR 3 (AMD)", "FSR 3 (AMD)" } };
+            // (Experimental: shown only when F1 chose it, so that it is seen and can be left.)
+            if (s.FgType == "fsr4") fgTypes.Add(new[] { "fsr4", "FSR 4 (experimental)", "FSR 4 (experimental)" });
+            Choice(L.T("Tipo de frame gen", "Frame gen type"), "fgtype", fgTypes.ToArray(),
                 s.FgType, v => { s.FgType = v; s.Sanitize(hw); BuildSettingsLater(); }, v => v != "dlss" || hw.HasDlssFrameGen);
             Choice(L.T("Límite de FPS", "FPS cap"), "fps", new[] {
                     new[] { "1000", "Sin límite", "None" }, new[] { "120", "120", "120" }, new[] { "60", "60", "60" }, new[] { "30", "30 (el del juego)", "30 (the game's)" } },
@@ -1373,6 +1557,16 @@ namespace Pasttelito
                        "Textures on demand: for cards under 12 GB if the game closes. May look a little blurrier."), s.LowMemory, v => s.LowMemory = v);
             Switch(L.T("Luz del agua", "Water light"),
                    L.T("La luz y los reflejos sobre el agua (arreglada: ya sin bloques oscuros).", "Light and reflections on the water (fixed: no more dark blocks)."), s.WaterLight, v => s.WaterLight = v);
+            foreach (F1Item own in new[] { F1Item.FreeTextures, F1Item.FullLight })
+            {
+                F1Item it = own;
+                TextBlock explain = null;
+                // The explanation under it follows the pick.
+                Choice(L.T(it.Es, it.En), "f1" + it.Var, it.Values, s.F1(it.Var) ?? it.Default,
+                       v => { s.SetF1(it.Var, v); if (explain != null) explain.Text = it.ExplainFor(v) ?? ""; }, null);
+                explain = Note(it.ExplainFor(s.F1(it.Var) ?? it.Default) ?? "", null);
+                if (it.NoteEs != null) Note(L.T(it.NoteEs, it.NoteEn), null);
+            }
             Switch(L.T("Ray tracing (experimental)", "Ray tracing (experimental)"),
                    L.T("Muy lento y con fallos por ahora.", "Very slow and broken for now."), s.RayTracing, v => s.RayTracing = v);
             Note(L.T("En el juego: F1 abre el menú de ajustes y F3 las estadísticas. Lo que cambies en F1 aparece aquí al cerrar el juego.",
@@ -1384,10 +1578,6 @@ namespace Pasttelito
             Switch(L.T("Minimizar el launcher al jugar", "Minimize the launcher while playing"), null, s.Get("MinimizeOnPlay", "1") == "1", v => s.Set("MinimizeOnPlay", v ? "1" : "0"));
             Switch(L.T("Prioridad alta para el juego", "High priority for the game"), L.T("Le da preferencia al juego en el procesador.", "Gives the game the processor first."),
                    s.Priority != "normal", v => s.Priority = v ? "above" : "normal");
-            Switch(L.T("Mostrar en Discord", "Show on Discord"),
-                   L.T("Tu perfil de Discord muestra \"Jugando a ItsNotPasttelito VI\" (en el menú o en partida, con el tiempo jugado) y un botón al repo de GitHub.",
-                       "Your Discord profile shows \"Playing ItsNotPasttelito VI\" (in the menu or in game, with the time played) and a button to the GitHub repo."),
-                   s.Get("Discord", "1") == "1", v => { s.Set("Discord", v ? "1" : "0"); if (v) StartPresence(); else StopPresence(); });
             var shortcutRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
             shortcutRow.Children.Add(SmallButton(Shortcut.OnDesktop() ? L.T("Rehacer el acceso directo del escritorio", "Make the desktop shortcut again")
                                                                       : L.T("Crear acceso directo en el escritorio", "Create a desktop shortcut"),
@@ -1399,6 +1589,13 @@ namespace Pasttelito
             PathRow("victory.exe", victory ?? "", L.T("Cambiar", "Change"), () => { PickVictory(); BuildSettingsLater(); });
             PathRow(L.T("Shaders (caché)", "Shaders (cache)"), s.CacheDir, L.T("Cambiar", "Change"), () => PickFolder(v => s.CacheDir = v, s.CacheDir));
             PathRow(L.T("Partidas y datos", "Saves and data"), s.DataDir, L.T("Cambiar", "Change"), () => PickFolder(v => s.DataDir = v, s.DataDir));
+            if (OwnHome.HasOldSaves() && !Game.SamePath(s.DataDir, OwnHome.LegacyData))
+            {
+                // VIctory-NVIDIA's saves into ours, as the first start offers (never over saves played here).
+                var copyRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+                copyRow.Children.Add(SmallButton(L.T("Copiar partidas de VIctory-NVIDIA", "Copy saves from VIctory-NVIDIA"), () => AskCopySaves(() => { })));
+                settingsBody.Children.Add(copyRow);
+            }
             PathRow(L.T("Copias de tus partidas", "Backups of your saves"),
                     L.T("Antes de cada inicio se copian (las 10 últimas). Actualizar el launcher o victory.exe no toca tus partidas.",
                         "Copied before every start (the last 10). Updating the launcher or victory.exe never touches your saves."),
@@ -1423,6 +1620,7 @@ namespace Pasttelito
             foreach (F1Item item in F1Item.Every)
             {
                 if (item.Only != null && !item.Only(hw)) continue;
+                if (item.OwnRow) continue;
                 F1Item it = item;
                 string now = s.F1(it.Var) ?? it.Default;
                 Choice(L.T(it.Es, it.En), "f1" + it.Var, it.Values, now, v => s.SetF1(it.Var, v), null);
@@ -1539,6 +1737,7 @@ namespace Pasttelito
             dialogNo.Visibility = no == null ? Visibility.Collapsed : Visibility.Visible;
             dialogYesAction = onYes;
             dialogNoAction = onNo;
+            dialogEscOnlyCloses = false;
             overlayDialog.Visibility = Visibility.Visible;
             dialogYes.Focus();
         }
@@ -1561,7 +1760,12 @@ namespace Pasttelito
             if (WelcomeShown) { if (e.Key == Key.Escape || e.Key == Key.Enter && !(Keyboard.FocusedElement is Button)) e.Handled = true; return; }
             if (e.Key == Key.Escape)
             {
-                if (overlayDialog.Visibility == Visibility.Visible) { CloseDialog(false); e.Handled = true; }
+                if (overlayDialog.Visibility == Visibility.Visible)
+                {
+                    if (dialogEscOnlyCloses) dialogNoAction = null;
+                    CloseDialog(false);
+                    e.Handled = true;
+                }
                 else if (overlaySettings.Visibility == Visibility.Visible) { CloseSettings(); e.Handled = true; }
             }
             else if (e.Key == Key.Enter && overlayDialog.Visibility != Visibility.Visible && overlaySettings.Visibility != Visibility.Visible
@@ -1582,7 +1786,8 @@ namespace Pasttelito
 
         void StartPresence()
         {
-            if (presence != null || s.Get("Discord", "1") != "1") return;
+            // Always on (no switch since v1.0.3; an old "Discord=0" in the INI no longer turns it off).
+            if (presence != null) return;
             presence = new DiscordPresence();
             presence.Start();
             presenceKey = "";
@@ -1627,7 +1832,7 @@ namespace Pasttelito
                 Ask(L.T("Se está compilando", "Shaders are being made"),
                     L.T("Si cierras el launcher, la compilación se cancela (lo hecho se guarda).", "If you close the launcher, making shaders stops (what is done is kept)."),
                     L.T("Cancelar y cerrar", "Stop and close"), L.T("Volver", "Back"),
-                    () => { Game.KillTree(started); closingConfirmed = true; w.Close(); }, null);
+                    () => { if (compiling) Game.KillTree(started); closingConfirmed = true; w.Close(); }, null);
             }
             if (!e.Cancel) StopPresence();
         }
@@ -1648,6 +1853,7 @@ namespace Pasttelito
             }
             else if (view == "shortcut") ShortcutDialog();
             else if (view == "language") AskLanguage();
+            else if (view == "copy-saves") AskCopySaves(() => { });
             else if (view == "notes" || view == "notes-end")
             {
                 ShowNotes();
@@ -1673,8 +1879,8 @@ namespace Pasttelito
                     overlayCompile.Visibility = Visibility.Visible;
                     compileTitle.Text = L.T("Actualizando", "Updating");
                     compilePhase.Text = string.Format(L.T("Descargando {0}…", "Downloading {0}…"), r.Tag);
-                    compileNote.Text = L.T("Tus ajustes, partidas y shaders no se tocan. Al terminar, el launcher se reinicia solo.",
-                                           "Your settings, saves and shaders are not touched. When it ends, the launcher restarts by itself.");
+                    compileNote.Text = L.T("Tus ajustes y partidas no se tocan. Al terminar, el launcher se reinicia solo.",
+                                           "Your settings and saves are not touched. When it ends, the launcher restarts by itself.");
                     compileBar.Value = 560; compilePercent.Text = "56 %"; compileDetail.Text = "12.0 MB";
                     btnCompileCancel.IsEnabled = false; btnCompileLog.Visibility = Visibility.Collapsed;
                 }

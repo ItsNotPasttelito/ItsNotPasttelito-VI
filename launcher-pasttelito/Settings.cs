@@ -32,14 +32,26 @@ namespace Pasttelito
 
         public void Set(string key, string value) { values[key] = value ?? ""; }
 
+        /// When the file was last written before this launcher read it (DateTime.MinValue: none).
+        public DateTime LoadedFileTimeUtc = DateTime.MinValue;
+
         public bool Has(string key) { return values.ContainsKey(key); }
+
+        public void Remove(string key) { values.Remove(key); }
+
+        public void RemovePrefix(string prefix)
+        {
+            var gone = new List<string>();
+            foreach (string k in values.Keys) if (k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) gone.Add(k);
+            foreach (string k in gone) values.Remove(k);
+        }
 
         // ---- Typed views -------------------------------------------------------------------
 
         public string GameDir { get { return Get("GameDir", ""); } set { Set("GameDir", value); } }
-        // Shaders and saves where victory.exe keeps them by itself (%LOCALAPPDATA%\victory\cache
-        // and \data): shared with victory.exe started on its own, and outside the launcher's
-        // folder, so an update of the launcher or of victory.exe never touches the saves.
+        // Shaders and saves in our own victory folder (%LOCALAPPDATA%\ItsNotPasttelito\victory\cache
+        // and \data: never VIctory-NVIDIA's, whose saves are copied once by OwnHome). Both outside the
+        // launcher's install folder, so an update of the launcher or of victory.exe never touches them.
         public string CacheDir { get { return Get("CacheDir", Path.Combine(Game.VictoryHome, "cache")); } set { Set("CacheDir", value); } }
         public string DataDir { get { return Get("DataDir", Path.Combine(Game.VictoryHome, "data")); } set { Set("DataDir", value); } }
         public string LogDir { get { return Get("LogDir", Path.Combine(Home, "logs")); } set { Set("LogDir", value); } }
@@ -49,11 +61,11 @@ namespace Pasttelito
         public string Console { get { return Get("Console", "series-s"); } set { Set("Console", value); } }
         /// Series X picture: "1440", "1080to1440", "4k" (the layer's own names, play.rs RESOLUTIONS).
         public string XRes { get { return Get("XRes", "1440"); } set { Set("XRes", value); } }
-        /// "off", "dlaa", "quality", "balanced", "performance" (play.rs DLSS_MODES).
+        /// "off", "dlaa", "quality", "balanced", "performance", "ultraperformance" (play.rs DLSS_MODES).
         public string Dlss { get { return Get("Dlss", "performance"); } set { Set("Dlss", value); } }
         /// Frames shown for each one rendered: 0 (off), 2..6.
         public int FrameGen { get { return ParseInt(Get("FrameGen", "0"), 0); } set { Set("FrameGen", value.ToString()); } }
-        /// "auto", "dlss", "fsr".
+        /// "auto", "dlss", "fsr", "fsr4" (experimental: only F1 offers it).
         public string FgType { get { return Get("FgType", "auto"); } set { Set("FgType", value); } }
         /// Frames a second at most: 30, 60, 120 or 1000 (no cap).
         public int Fps { get { return ParseInt(Get("Fps", "1000"), 1000); } set { Set("Fps", value.ToString()); } }
@@ -79,8 +91,11 @@ namespace Pasttelito
         {
             if (Console != "series-s" && Console != "series-x") Console = "series-s";
             if (XRes != "1440" && XRes != "1080to1440" && XRes != "4k") XRes = "1440";
-            if (Array.IndexOf(new[] { "off", "dlaa", "quality", "balanced", "performance" }, Dlss) < 0) Dlss = "performance";
-            if (FgType != "auto" && FgType != "dlss" && FgType != "fsr") FgType = "auto";
+            if (Array.IndexOf(new[] { "off", "dlaa", "quality", "balanced", "performance", "ultraperformance" }, Dlss) < 0) Dlss = "performance";
+            if (FgType != "auto" && FgType != "dlss" && FgType != "fsr" && FgType != "fsr4") FgType = "auto";
+            // DLAA is quality on Series S (its game stops at the boot screens at that scene size;
+            // crates\victory-gpu\src\streamline\plan.rs on_console): said here as it runs.
+            if (Console == "series-s" && Dlss == "dlaa") Dlss = "quality";
             if (Array.IndexOf(new[] { 30, 60, 120, 1000 }, Fps) < 0) Fps = Fps > 0 && Fps <= 1000 ? Fps : 1000;
             int fg = FrameGen;
             if (fg == 1) fg = 2;
@@ -94,7 +109,7 @@ namespace Pasttelito
             // Both frame generations run with DLSS upscaling on: NVIDIA's needs it, and FSR 3 without it left
             // the title on its own upscaler, which closed the game (T1 df2daaf): off without DLSS.
             if (Dlss == "off" || !hw.IsNvidiaRtx) fg = 0;
-            if (fg > 2 && (!hw.HasMultiFrameGen || FgType == "fsr")) fg = 2; // more than 2x: DLSS on an RTX 50 (victory says so too)
+            if (fg > 2 && (!hw.HasMultiFrameGen || FgType == "fsr" || FgType == "fsr4")) fg = 2; // more than 2x: DLSS on an RTX 50 (victory says so too)
             FrameGen = fg;
             if (Priority != "normal" && Priority != "above" && Priority != "high") Priority = "above";
             foreach (F1Item i in F1Item.Every)
@@ -121,9 +136,12 @@ namespace Pasttelito
             var s = new Settings();
             try
             {
-                if (File.Exists(FilePath))
+                string path = FilePath;
+                // (A save cut between its two steps left only the new file.)
+                if (!File.Exists(path) && File.Exists(path + ".tmp")) path += ".tmp";
+                if (File.Exists(path))
                 {
-                    foreach (string raw in File.ReadAllLines(FilePath, Encoding.UTF8))
+                    foreach (string raw in ReadLines(path))
                     {
                         string line = raw.Trim();
                         if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";")) continue;
@@ -137,12 +155,31 @@ namespace Pasttelito
                     }
                 }
             }
-            catch (Exception) { /* unreadable: defaults */ }
+            catch (Exception)
+            {
+                // Unreadable: defaults, never written over the settings that are there.
+                s.unreadable = true;
+            }
+            try { if (File.Exists(FilePath)) s.LoadedFileTimeUtc = File.GetLastWriteTimeUtc(FilePath); } catch (Exception) { }
             return s;
+        }
+
+        bool unreadable;
+
+        /// The file's lines; tried for a moment (an antivirus or a sync tool may hold it).
+        static string[] ReadLines(string path)
+        {
+            for (int i = 0; ; i++)
+            {
+                try { return File.ReadAllLines(path, Encoding.UTF8); }
+                catch (IOException) { if (i >= 4) throw; }
+                System.Threading.Thread.Sleep(200);
+            }
         }
 
         public void Save()
         {
+            if (unreadable) return;
             Directory.CreateDirectory(Home);
             var sb = new StringBuilder();
             sb.AppendLine("# ItsNotPasttelito VI - settings (the launcher writes this file)");
@@ -157,7 +194,13 @@ namespace Pasttelito
             }
             string tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
-            if (File.Exists(FilePath)) File.Delete(FilePath);
+            if (File.Exists(FilePath))
+            {
+                // In one step, so that a power cut leaves the old file or the new one.
+                try { File.Replace(tmp, FilePath, null); return; }
+                catch (Exception) { if (!File.Exists(tmp)) throw; }
+                if (File.Exists(FilePath)) File.Delete(FilePath);
+            }
             File.Move(tmp, FilePath);
         }
 
@@ -195,14 +238,13 @@ namespace Pasttelito
 
         /// The quality presets of the main screen ("540p" ... "1440p"): console and DLSS mode.
         /// Series S's output is 1920x1080 and DLSS/FidelityFX draw the scene at the mode's scale
-        /// (performance 0.5, balanced 0.58, quality 0.67, DLAA 1.0: crates\victory-gpu\src\streamline\plan.rs).
+        /// (performance 0.5, balanced 0.58, quality 0.67; no DLAA there: crates\victory-gpu\src\streamline\plan.rs).
         public void ApplyQuality(string preset)
         {
             switch (preset)
             {
                 case "540": Console = "series-s"; Dlss = "performance"; break;
                 case "720": Console = "series-s"; Dlss = "quality"; break;
-                case "1080": Console = "series-s"; Dlss = "dlaa"; break;
                 case "1440": Console = "series-x"; XRes = "1440"; Dlss = "quality"; break;
             }
         }
@@ -214,7 +256,6 @@ namespace Pasttelito
             {
                 if (Console == "series-s" && Dlss == "performance") return "540";
                 if (Console == "series-s" && Dlss == "quality") return "720";
-                if (Console == "series-s" && Dlss == "dlaa") return "1080";
                 if (Console == "series-x" && XRes == "1440" && Dlss == "quality") return "1440";
                 return "";
             }

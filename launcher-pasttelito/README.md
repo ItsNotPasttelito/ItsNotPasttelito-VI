@@ -6,7 +6,7 @@ Launcher para [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA)
 
 - **Agregar juego:** eliges `game_scarlett_master.exe` de tu copia. El launcher solo lee esa carpeta: no copia ni cambia nada.
 - **JUGAR:** abre el juego a pantalla completa con `victory play` y tus ajustes.
-- **Calidad:** 540p, 720p, 1080p (Series S con DLSS Rendimiento, Calidad o DLAA) y 1440p (Series X).
+- **Calidad:** 540p y 720p (Series S con DLSS Rendimiento o Calidad) y 1440p (Series X).
 - **Ajustes:**
   - Series S o X, y la resolución de Series X.
   - Modo de DLSS, frame gen 2x/3x/4x (DLSS de NVIDIA o FSR 3 de AMD) y límite de FPS.
@@ -22,7 +22,7 @@ Launcher para [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA)
   - cuando el juego guardó gráficos nuevos de zonas que exploraste.
 
   Muestra una barra de progreso. Lo hecho se guarda aunque canceles.
-- **Menú F1:** lo que cambias con F1 dentro del juego aparece en el launcher al cerrarlo. Comparten el archivo `%LOCALAPPDATA%\victory\victory-settings.txt`.
+- **Menú F1:** lo que cambias con F1 dentro del juego aparece en el launcher al cerrarlo. Se guarda en `%LOCALAPPDATA%\ItsNotPasttelito\victory\victory-settings.txt`.
 - **DLSS de NVIDIA y FSR 3 de AMD:** no vienen incluidos. Si los quieres, el launcher los descarga de los GitHub oficiales de NVIDIA y AMD con `victory get-dlss` y `victory get-fsr`.
 
 ## Compilar

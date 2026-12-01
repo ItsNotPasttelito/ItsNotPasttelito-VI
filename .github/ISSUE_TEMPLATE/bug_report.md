@@ -24,8 +24,8 @@ assignees: ''
 
 Please attach:
 
-- Game log: `%LOCALAPPDATA%\victory\logs\` (the newest one). The launcher has a "View log" link.
-- Crash log: `%LOCALAPPDATA%\VIctory\data\7952987A\crashes.log` and, if there is one, the newest `.crash.log` in `%LOCALAPPDATA%\VIctory\data\7952987A\temp\`.
+- Game log: `%LOCALAPPDATA%\ItsNotPasttelito\victory\logs\` (the newest one). The launcher has a "View log" link.
+- Crash log: `%LOCALAPPDATA%\ItsNotPasttelito\victory\data\7952987A\crashes.log` and, if there is one, the newest `.crash.log` in `%LOCALAPPDATA%\ItsNotPasttelito\victory\data\7952987A\temp\`.
 - Launcher errors: `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt`.
 
 Tip: paste `%LOCALAPPDATA%` in the File Explorer address bar to jump to that folder.
