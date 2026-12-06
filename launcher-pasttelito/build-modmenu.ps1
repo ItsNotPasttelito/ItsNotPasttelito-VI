@@ -22,7 +22,7 @@ if (-not $Out) { $Out = Join-Path $root 'target\modmenu' }
 
 $pins = @(
     @{ Name = 'vicehook'; Url = 'https://github.com/ACDevkit/vicehook.git'; Commit = 'e64ffc95e5463583f800a0875e4b1e807792f47c' },  # larp-support: ViceHook 0.3.2 + larp
-    @{ Name = 'kerosene'; Url = 'https://github.com/ACDevkit/Kerosene.git'; Commit = '72086108db632ffe74c56203da14a7029fb83bdc' },  # 0.8.1-alpha
+    @{ Name = 'kerosene'; Url = 'https://github.com/ACDevkit/Kerosene.git'; Commit = '238c00f671c9e4222aaf0a7dfe09904b8032c277' },  # 0.8.1-alpha
     @{ Name = 'minhook';  Url = 'https://github.com/TsudaKageyu/minhook.git'; Commit = '9fbd087432700d73fc571118d6a9697a36443d88' }   # v1.3.3
 )
 
