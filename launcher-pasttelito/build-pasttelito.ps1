@@ -1,11 +1,12 @@
 # Builds "ItsNotPasttelito VI.exe" with the C# compiler of the .NET Framework that every Windows 10/11
 # has (no SDK, nothing downloaded). Output: target\pasttelito\ beside this folder's repository root.
-#   powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 [-Victory <victory.exe>] [-Version 1.0.0] [-Repo owner/name] [-Package]
-# -Victory: a victory.exe to put beside the launcher (the package people download has both).
+#   powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 [-Larp <Larp folder>] [-Version 1.0.0] [-Repo owner/name] [-Package]
+# -Larp: the "Larp" folder of larp's official FULL package (bin\larp.exe, bin\dlss, bin\fsr, README.txt...),
+#   copied to target\pasttelito\larp\ without data, cache, logs, game-dir.txt, options.ini nor the .cmd files.
 # -Version: the launcher's version (the GitHub release's tag must be the same, e.g. v1.0.1).
 # -Repo: the GitHub repository the launcher looks for updates in ("owner/name"; empty: no updates).
 # -Package: also the zip to attach to the GitHub release (target\pasttelito-release\ItsNotPasttelito-VI-<version>.zip).
-param([string]$Victory = '', [string]$Version = '1.0.0', [string]$Repo = '', [switch]$Package)
+param([string]$Larp = '', [string]$Version = '1.0.0', [string]$Repo = '', [switch]$Package)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $root = Split-Path $here -Parent
@@ -80,22 +81,47 @@ $cscArgs = @('/nologo', '/target:winexe', '/optimize+', '/platform:anycpu', '/ut
     "/resource:$(Join-Path $here 'Main.xaml'),Pasttelito.Main.xaml", "/resource:$png256,Pasttelito.icon.png") + $refs + $sources
 & $csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
-if ($Victory) {
-    Copy-Item -LiteralPath $Victory -Destination (Join-Path $out 'victory.exe') -Force
-    Write-Host "victory.exe copied beside it."
+$larpOut = Join-Path $out 'larp'
+if ($Larp) {
+    # larp's package as it comes, without what each user's own run makes or sets (the launcher gives
+    # larp its own data, cache and logs folders, and its choices, at every start).
+    $from = (Resolve-Path -LiteralPath $Larp).Path.TrimEnd('\')
+    if (-not (Test-Path (Join-Path $from 'bin\larp.exe'))) { throw "-Larp: no bin\larp.exe in $from" }
+    if (Test-Path $larpOut) { Remove-Item -Recurse -Force $larpOut }
+    New-Item -ItemType Directory -Force $larpOut | Out-Null
+    $skipDirs = 'data', 'cache', 'logs'
+    $skipFiles = 'game-dir.txt', 'options.ini'
+    foreach ($item in Get-ChildItem -LiteralPath $from -Force) {
+        if ($item.PSIsContainer -and $skipDirs -contains $item.Name.ToLowerInvariant()) { continue }
+        if (-not $item.PSIsContainer -and ($skipFiles -contains $item.Name.ToLowerInvariant() -or $item.Extension -ieq '.cmd')) { continue }
+        Copy-Item -LiteralPath $item.FullName -Destination $larpOut -Recurse -Force
+    }
+    Write-Host "larp copied beside it: $larpOut"
 }
 Write-Host "Built: $exe (version $Version, updates: $(if ($Repo) { $Repo } else { 'none' }))"
 
 if ($Package) {
-    # The zip for the GitHub release: the launcher, victory.exe, the readme and the licence.
-    if (-not (Test-Path (Join-Path $out 'victory.exe'))) { throw "-Package needs victory.exe beside the launcher (give -Victory)" }
+    # The zip for the GitHub release: the launcher, larp\, the readme, the licence and THIRD-PARTY.txt.
+    if (-not (Test-Path (Join-Path $larpOut 'bin\larp.exe'))) { throw "-Package needs larp\bin\larp.exe beside the launcher (give -Larp)" }
     $rel = Join-Path $root 'target\pasttelito-release'
     $stage = Join-Path $rel "ItsNotPasttelito-VI-$Version"
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     New-Item -ItemType Directory -Force $stage | Out-Null
-    Copy-Item -LiteralPath $exe, (Join-Path $out 'victory.exe'), (Join-Path $here 'README.md') -Destination $stage
+    Copy-Item -LiteralPath $exe, (Join-Path $here 'README.md') -Destination $stage
+    Copy-Item -LiteralPath $larpOut -Destination $stage -Recurse
     $license = Join-Path $root 'LICENSE'
-    if (Test-Path $license) { Copy-Item -LiteralPath $license -Destination $stage }
+    if (-not (Test-Path $license)) { throw "No LICENSE at $license" }
+    Copy-Item -LiteralPath $license -Destination $stage
+    $third = @(
+        'ItsNotPasttelito VI includes larp in its larp\ folder.',
+        '',
+        'larp v1.1.6 (commit c048b3a), GPL-3.0-or-later.',
+        'Source code: https://github.com/gamingwithhomie/larp/tree/v1.1.6',
+        '',
+        'The NVIDIA (DLSS), AMD (FSR) and Microsoft (D3D12, Visual C++ runtime) DLLs in larp\bin come',
+        "unchanged from larp's official package, each under its own licence."
+    ) -join "`r`n"
+    [IO.File]::WriteAllText((Join-Path $stage 'THIRD-PARTY.txt'), $third + "`r`n")
     $zip = Join-Path $rel "ItsNotPasttelito-VI-$Version.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -1,5 +1,9 @@
 // ItsNotPasttelito VI - settings: one key=value file under %LOCALAPPDATA%\ItsNotPasttelito.
 // C# 5 (the .NET Framework compiler every Windows 10/11 has): no newer syntax here.
+// Only what larp takes at its start (Larp\bin\launch.ps1, Larp\options.ini): the console the game
+// sees, the frame rate, the stream budget and the intro. Everything else (resolution, DLSS/FSR,
+// frame generation, the game's language...) is larp's own menu in the game (F10), kept by larp in
+// data\<title>\settings.ini: the launcher never writes it.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,14 +13,14 @@ namespace Pasttelito
 {
     public sealed class Settings
     {
-        // Where the launcher keeps its own things (settings, cache, saves, logs, NVIDIA's files).
+        // Where the launcher keeps its own things (settings, and larp's data, cache and logs).
         public static string Home
         {
             get
             {
                 string named = Environment.GetEnvironmentVariable("PASTTELITO_HOME");
                 if (!string.IsNullOrEmpty(named)) return named;
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ItsNotPasttelito");
+                return Path.Combine(Game.LocalAppData, "ItsNotPasttelito");
             }
         }
 
@@ -32,9 +36,6 @@ namespace Pasttelito
 
         public void Set(string key, string value) { values[key] = value ?? ""; }
 
-        /// When the file was last written before this launcher read it (DateTime.MinValue: none).
-        public DateTime LoadedFileTimeUtc = DateTime.MinValue;
-
         public bool Has(string key) { return values.ContainsKey(key); }
 
         public void Remove(string key) { values.Remove(key); }
@@ -49,79 +50,44 @@ namespace Pasttelito
         // ---- Typed views -------------------------------------------------------------------
 
         public string GameDir { get { return Get("GameDir", ""); } set { Set("GameDir", value); } }
-        // Shaders and saves in our own victory folder (%LOCALAPPDATA%\ItsNotPasttelito\victory\cache
-        // and \data: never VIctory-NVIDIA's, whose saves are copied once by OwnHome). Both outside the
-        // launcher's install folder, so an update of the launcher or of victory.exe never touches them.
-        public string CacheDir { get { return Get("CacheDir", Path.Combine(Game.VictoryHome, "cache")); } set { Set("CacheDir", value); } }
-        public string DataDir { get { return Get("DataDir", Path.Combine(Game.VictoryHome, "data")); } set { Set("DataDir", value); } }
-        public string LogDir { get { return Get("LogDir", Path.Combine(Home, "logs")); } set { Set("LogDir", value); } }
-        public string StreamlineDir { get { return Get("StreamlineDir", Path.Combine(Home, "streamline")); } set { Set("StreamlineDir", value); } }
 
-        /// "series-s" or "series-x".
+        // larp's folders, outside the launcher's own (an update never touches them): fixed, under
+        // %LOCALAPPDATA%\ItsNotPasttelito\larp (PASTTELITO_HOME moves them, for tests).
+        public string CacheDir { get { return Path.Combine(Game.LarpHome, "cache"); } }
+        public string DataDir { get { return Path.Combine(Game.LarpHome, "data"); } }
+        public string LogDir { get { return Path.Combine(Game.LarpHome, "logs"); } }
+
+        /// "series-s" (`--console series-s`) or "series-x" (no `--console`: larp's own default).
         public string Console { get { return Get("Console", "series-s"); } set { Set("Console", value); } }
-        /// Series X picture: "1440", "1080to1440", "4k" (the layer's own names, play.rs RESOLUTIONS).
-        public string XRes { get { return Get("XRes", "1440"); } set { Set("XRes", value); } }
-        /// "off", "dlaa", "quality", "balanced", "performance", "ultraperformance" (play.rs DLSS_MODES).
-        public string Dlss { get { return Get("Dlss", "performance"); } set { Set("Dlss", value); } }
-        /// Frames shown for each one rendered: 0 (off), 2..6.
-        public int FrameGen { get { return ParseInt(Get("FrameGen", "0"), 0); } set { Set("FrameGen", value.ToString()); } }
-        /// "auto", "dlss", "fsr", "fsr4" (experimental: only F1 offers it).
-        public string FgType { get { return Get("FgType", "auto"); } set { Set("FgType", value); } }
-        /// Frames a second at most: 30, 60, 120 or 1000 (no cap).
-        public int Fps { get { return ParseInt(Get("Fps", "1000"), 1000); } set { Set("Fps", value.ToString()); } }
-        public bool WaterLight { get { return Get("WaterLight", "1") == "1"; } set { Set("WaterLight", value ? "1" : "0"); } }
-        public bool RayTracing { get { return Get("RayTracing", "0") == "1"; } set { Set("RayTracing", value ? "1" : "0"); } }
-        /// Texture detail on demand (less video memory, may blur): only offered under 12 GB.
-        public bool LowMemory { get { return Get("LowMemory", "0") == "1"; } set { Set("LowMemory", value ? "1" : "0"); } }
+        /// LARP_FRAME_RATE: 30, 40 or 60 (options.ini `frame_rate`).
+        public int FrameRate { get { return ParseInt(Get("FrameRate", "60"), 60); } set { Set("FrameRate", value.ToString()); } }
+        /// `--stream-budget`: 0 for the game's own (options.ini `stream_budget = default`), else MB.
+        public int StreamBudget { get { return ParseInt(Get("StreamBudget", "0"), 0); } set { Set("StreamBudget", value.ToString()); } }
+        /// The game's intro video (launch.ps1 -Intro); without it `-skipToIIS`.
+        public bool Intro { get { return Get("Intro", "0") == "1"; } set { Set("Intro", value ? "1" : "0"); } }
+        /// Full screen at the start (LARP_DISPLAY_MODE=borderless, larp's own borderless full screen); off:
+        /// not set, so larp's F10 `display_mode` decides. On by default.
         public bool Fullscreen { get { return Get("Fullscreen", "1") == "1"; } set { Set("Fullscreen", value ? "1" : "0"); } }
-        public bool ShowConsole { get { return Get("ShowConsole", "0") == "1"; } set { Set("ShowConsole", value ? "1" : "0"); } }
-        public bool FpsLine { get { return Get("FpsLine", "1") == "1"; } set { Set("FpsLine", value ? "1" : "0"); } }
-        /// "normal", "above", "high".
+        /// "normal", "above", "high" (the launcher raises larp's processes).
         public string Priority { get { return Get("Priority", "above"); } set { Set("Priority", value); } }
         /// "en" (the default, as the launcher first opens) or "es".
         public string Language { get { return Get("Language", "en") == "es" ? "es" : "en"; } set { Set("Language", value); } }
 
-        /// An F1 menu setting the launcher was given (F1Items), or null: not set by the launcher.
-        public string F1(string var) { return Has("F1." + var) ? Get("F1." + var, "") : null; }
-        public void SetF1(string var, string value) { Set("F1." + var, value); }
+        /// The game's own stream budget for the console it sees (Larp\options.ini): a number at or
+        /// above it changes nothing.
+        public int GameStreamBudget { get { return Console == "series-x" ? 6236 : 3977; } }
 
-        /// Puts every choice back within what the layer and this card take, so a start never
-        /// gets a value it does not know (an older file, a hand edit, F1 on another PC).
-        public void Sanitize(Hardware hw)
+        /// Puts every choice back within what launch.ps1 accepts.
+        public void Sanitize()
         {
             if (Console != "series-s" && Console != "series-x") Console = "series-s";
-            if (XRes != "1440" && XRes != "1080to1440" && XRes != "4k") XRes = "1440";
-            if (Array.IndexOf(new[] { "off", "dlaa", "quality", "balanced", "performance", "ultraperformance" }, Dlss) < 0) Dlss = "performance";
-            if (FgType != "auto" && FgType != "dlss" && FgType != "fsr" && FgType != "fsr4") FgType = "auto";
-            // DLAA is quality on Series S (its game stops at the boot screens at that scene size;
-            // crates\victory-gpu\src\streamline\plan.rs on_console): said here as it runs.
-            if (Console == "series-s" && Dlss == "dlaa") Dlss = "quality";
-            if (Array.IndexOf(new[] { 30, 60, 120, 1000 }, Fps) < 0) Fps = Fps > 0 && Fps <= 1000 ? Fps : 1000;
-            int fg = FrameGen;
-            if (fg == 1) fg = 2;
-            if (fg < 0 || fg > 6) fg = 0;
-            if (!hw.HasDlssFrameGen)
-            {
-                // No NVIDIA frame generation here: AMD's FSR 3, 2x at most.
-                if (fg > 2) fg = 2;
-                if (FgType == "dlss") FgType = "auto";
-            }
-            // Both frame generations run with DLSS upscaling on: NVIDIA's needs it, and FSR 3 without it left
-            // the title on its own upscaler, which closed the game (T1 df2daaf): off without DLSS.
-            if (Dlss == "off" || !hw.IsNvidiaRtx) fg = 0;
-            if (fg > 2 && (!hw.HasMultiFrameGen || FgType == "fsr" || FgType == "fsr4")) fg = 2; // more than 2x: DLSS on an RTX 50 (victory says so too)
-            FrameGen = fg;
+            int fr = FrameRate;
+            if (fr != 30 && fr != 40 && fr != 60) FrameRate = 60;
+            // launch.ps1: `default` or [1-9][0-9]{0,6}.
+            int sb = StreamBudget;
+            if (sb < 0 || sb > 9999999) StreamBudget = 0;
             if (Priority != "normal" && Priority != "above" && Priority != "high") Priority = "above";
-            foreach (F1Item i in F1Item.Every)
-            {
-                string v = F1(i.Var);
-                if (v != null && !i.Allows(v)) values.Remove("F1." + i.Var);
-            }
         }
-        /// Further switches, "NAME=value" separated by spaces or new lines (advanced).
-        public string Extra { get { return Get("Extra", ""); } set { Set("Extra", value); } }
-        /// "used" (the pipelines played with: minutes) or "all" (every known one: about an hour).
-        public string WarmKind { get { return Get("WarmKind", "used"); } set { Set("WarmKind", value); } }
 
         static int ParseInt(string s, int fallback)
         {
@@ -147,11 +113,7 @@ namespace Pasttelito
                         if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";")) continue;
                         int eq = line.IndexOf('=');
                         if (eq <= 0) continue;
-                        // Extra keeps its line breaks escaped as \n (only Extra: a path such as
-                        // C:\Juegos\nuevo must stay as it is).
-                        string key = line.Substring(0, eq).Trim(), value = line.Substring(eq + 1).Trim();
-                        if (key.Equals("Extra", StringComparison.OrdinalIgnoreCase)) value = value.Replace("\\n", "\n");
-                        s.values[key] = value;
+                        s.values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
                     }
                 }
             }
@@ -160,7 +122,6 @@ namespace Pasttelito
                 // Unreadable: defaults, never written over the settings that are there.
                 s.unreadable = true;
             }
-            try { if (File.Exists(FilePath)) s.LoadedFileTimeUtc = File.GetLastWriteTimeUtc(FilePath); } catch (Exception) { }
             return s;
         }
 
@@ -186,12 +147,7 @@ namespace Pasttelito
             var keys = new List<string>(values.Keys);
             keys.Sort(StringComparer.OrdinalIgnoreCase);
             foreach (string k in keys)
-            {
-                string v = (values[k] ?? "").Replace("\r", "");
-                // Extra's line breaks as \n; any other value is one line (a break there is dropped).
-                v = k.Equals("Extra", StringComparison.OrdinalIgnoreCase) ? v.Replace("\n", "\\n") : v.Replace("\n", " ");
-                sb.Append(k).Append('=').AppendLine(v);
-            }
+                sb.Append(k).Append('=').AppendLine((values[k] ?? "").Replace("\r", "").Replace("\n", " "));
             string tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
             if (File.Exists(FilePath))
@@ -204,61 +160,24 @@ namespace Pasttelito
             File.Move(tmp, FilePath);
         }
 
-        // ---- Defaults by card (the user's rule: never lower other PCs' picture) -------------
+        // ---- Defaults by card --------------------------------------------------------------
 
-        /// First start: picks settings for the card found. Everything stays changeable.
-        public void ApplyDefaultsFor(Hardware hw)
+        /// Series S under about 11.5 GB of video memory, or when it is not known (larp's README:
+        /// Series S for 6-12 GB cards); Series X above.
+        public static string ConsoleFor(Hardware hw)
         {
-            if (hw.IsNvidiaRtx && hw.VramGb >= 11.5)
-            {
-                // 12 GB and more: the profile the layer is tuned on (play.rs defaults).
-                Console = "series-x"; XRes = "1440"; Dlss = "quality";
-                FrameGen = 0; FgType = "auto"; LowMemory = false;
-            }
-            else if (hw.IsNvidiaRtx && hw.RtxSeries >= 40)
-            {
-                // 8 GB RTX 40: the fastest measured (RTX 4060: 19.3 fps rendered, ~38 shown).
-                Console = "series-s"; Dlss = "performance"; FrameGen = 2; FgType = "dlss"; LowMemory = false;
-            }
-            else if (hw.IsNvidiaRtx)
-            {
-                // RTX 20/30: DLSS upscaling yes, NVIDIA frame generation no.
-                Console = "series-s"; Dlss = "performance"; FrameGen = 0; FgType = "auto"; LowMemory = hw.VramGb < 11.5;
-            }
-            else
-            {
-                // Other cards: the title's own FidelityFX upscaling at half size.
-                Console = "series-s"; Dlss = "performance"; FrameGen = 0; FgType = "auto"; LowMemory = hw.VramGb > 0 && hw.VramGb < 11.5;
-            }
-            Fps = 1000; WaterLight = true; RayTracing = false; Fullscreen = true; FpsLine = true;
-            // F1's other settings back to the play defaults (written out, so F1's file follows).
-            foreach (F1Item i in F1Item.Every) SetF1(i.Var, i.Default);
-            Set("DefaultsFor", hw.GpuName + " " + hw.VramGb.ToString("0") + " GB");
+            return hw.VramGb >= 11.5 ? "series-x" : "series-s";
         }
 
-        /// The quality presets of the main screen ("540p" ... "1440p"): console and DLSS mode.
-        /// Series S's output is 1920x1080 and DLSS/FidelityFX draw the scene at the mode's scale
-        /// (performance 0.5, balanced 0.58, quality 0.67; no DLAA there: crates\victory-gpu\src\streamline\plan.rs).
-        public void ApplyQuality(string preset)
+        /// The first start of this version (or "Recommended for my PC"): larp's defaults, the
+        /// console by the card. `keepConsole`: a console already chosen stays.
+        public void ApplyDefaultsFor(Hardware hw, bool keepConsole)
         {
-            switch (preset)
-            {
-                case "540": Console = "series-s"; Dlss = "performance"; break;
-                case "720": Console = "series-s"; Dlss = "quality"; break;
-                case "1440": Console = "series-x"; XRes = "1440"; Dlss = "quality"; break;
-            }
-        }
-
-        /// Which quality preset the settings are (or "" if none).
-        public string QualityPreset
-        {
-            get
-            {
-                if (Console == "series-s" && Dlss == "performance") return "540";
-                if (Console == "series-s" && Dlss == "quality") return "720";
-                if (Console == "series-x" && XRes == "1440" && Dlss == "quality") return "1440";
-                return "";
-            }
+            if (!keepConsole || (Console != "series-s" && Console != "series-x") || !Has("Console")) Console = ConsoleFor(hw);
+            FrameRate = 60;
+            StreamBudget = 0;
+            Intro = false;
+            Set("LarpDefaultsFor", hw.GpuName + " " + hw.VramGb.ToString("0") + " GB");
         }
     }
 }

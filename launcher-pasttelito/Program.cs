@@ -1,6 +1,6 @@
 // ItsNotPasttelito VI - start: one launcher at a time, settings, the window.
-// `--snapshot <file.png> [main|settings|setup|compile|dialog|shaders]`: a picture of the window
-// without showing it (for checking the look); nothing is started.
+// `--snapshot <file.png> [main|settings|settings@<px>|setup|compile|dialog|notice|copy-saves|notes|...]`:
+// a picture of the window without showing it (for checking the look); nothing is started.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -24,7 +24,7 @@ namespace Pasttelito
         {
             bool snapshot = args.Length >= 2 && args[0] == "--snapshot";
             // Checking modes run beside an open launcher (their own lock), as a snapshot does.
-            bool checking = snapshot || (args.Length >= 1 && (args[0] == "--update-test" || args[0] == "--report" || args[0] == "--status"));
+            bool checking = snapshot || (args.Length >= 1 && (args[0] == "--update-test" || args[0] == "--report" || args[0] == "--status" || args[0] == "--larp-config-test" || args[0] == "--safe-delete-test"));
             bool first;
             using (var one = new Mutex(true, checking ?"Local\\ItsNotPasttelitoVI-snapshot-" + Guid.NewGuid() : "Local\\ItsNotPasttelitoVI", out first))
             {
@@ -54,32 +54,30 @@ namespace Pasttelito
                 {
                     if (!snapshot) Updater.CleanUp();
                     Settings s = Settings.Load();
+                    L.Init(s.Language);
+                    // Before anything is written: <home>\larp may not be another program's folder.
+                    string problem = Game.LarpHomeProblem();
+                    if (problem != null)
+                    {
+                        if (snapshot || (args.Length >= 1 && args[0].StartsWith("--"))) { Console.Error.WriteLine(problem); return 1; }
+                        MessageBox.Show(problem, "ItsNotPasttelito VI", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return 1;
+                    }
+                    // An INI of our earlier launcher, before this version writes anything in it.
+                    if (!s.Has(Migration.OldLauncherFlag))
+                    {
+                        Migration.NoteOldLauncher(s);
+                        if (s.Has(Migration.OldLauncherFlag)) TrySave(s);
+                    }
                     Hardware hw = Hardware.Detect();
-                    Game.CardHasDlss = hw.IsNvidiaRtx;
-                    if (!s.Has("DefaultsFor"))
+                    if (!s.Has("LarpDefaultsFor"))
                     {
-                        s.ApplyDefaultsFor(hw);
+                        // The first start of 1.0.7 (or of the launcher): larp's defaults, the console by
+                        // the card (one chosen before stays).
+                        s.ApplyDefaultsFor(hw, true);
                         TrySave(s);
                     }
-                    if (!s.Has("WaterLightFixed"))
-                    {
-                        // The water light was off by default while it drew dark blocks; fixed since T1 64d4931:
-                        // on once for everyone (the switch stays theirs afterwards).
-                        s.WaterLight = true;
-                        s.Set("WaterLightFixed", "1");
-                        TrySave(s);
-                    }
-                    if (!s.Has("ReflectionEstimateOff"))
-                    {
-                        // The reflection estimate was on by default until v1.0.4; VIctory-NVIDIA 0338ec6c
-                        // turned it off (its stand-in reflections painted whole cars green or purple):
-                        // off once for everyone (the switch stays theirs afterwards).
-                        if (s.F1("VICTORY_AMBIENT_SPECULAR") == "1") s.SetF1("VICTORY_AMBIENT_SPECULAR", "");
-                        s.Set("ReflectionEstimateOff", "1");
-                        TrySave(s);
-                    }
-                    Game.PullMenu(s, hw);
-                    s.Sanitize(hw);
+                    s.Sanitize();
                     L.Init(s.Language);
                     if (args.Length >= 1 && args[0] == "--update-test")
                     {
@@ -122,45 +120,64 @@ namespace Pasttelito
                     if (args.Length >= 1 && args[0] == "--report")
                     {
                         // For checking: the report "Copy report" makes, written to its file and printed.
-                        Console.Write(Pasttelito.Report.Make(s, hw, BuildInfo.Version, Game.ConsoleLog(s, false)));
+                        Console.Write(Pasttelito.Report.Make(s, hw, BuildInfo.Version));
                         return 0;
                     }
                     if (args.Length >= 1 && args[0] == "--status")
                     {
-                        // For checking: what the launcher sees, printed (nothing is started).
-                        string v = Game.FindVictory(s);
-                        DateTime t0 = DateTime.Now;
-                        ShaderState st = ShaderState.Check(s, v, hw);
-                        Console.WriteLine("gpu=" + hw.GpuName + " vram=" + hw.VramGb.ToString("0.0") + " rtx=" + hw.RtxSeries + " fg=" + hw.HasDlssFrameGen + " driver=" + hw.DriverVersion);
-                        Console.WriteLine("ram=" + hw.RamGb.ToString("0.0") + " commit=" + hw.CommitLimitGb.ToString("0.0") + " build=" + hw.WindowsBuild);
-                        Console.WriteLine("victory=" + v + " streamline=" + Game.FindStreamline(s, v) + " menu=" + Game.MenuFile);
-                        Console.WriteLine("stamp=" + ShaderState.Stamp(s, v, hw));
-                        Console.WriteLine("shaders needed=" + st.Needed + " first=" + st.FirstTime + " new=" + st.NewPipelines + " (" + (DateTime.Now - t0).TotalMilliseconds.ToString("0") + " ms) " + st.Reason);
-                        if (args.Length >= 2 && args[1] == "--push")
-                        {
-                            // Writes the menu's file as a start would (VICTORY_HOME may point elsewhere for this).
-                            Game.PushMenu(s);
-                            Console.Write(File.ReadAllText(Game.MenuFile));
-                            var back = Settings.Load();
-                            Game.PullMenu(back);
-                            Console.WriteLine("pulled: " + back.Console + " " + back.Dlss + " fg=" + back.FrameGen + " fps=" + back.Fps + " water=" + back.WaterLight + " full=" + back.Fullscreen);
-                        }
+                        // For checking: what the launcher sees and the start it would make, printed (nothing is started).
+                        Console.WriteLine("gpu=" + hw.GpuName + " vram=" + hw.VramGb.ToString("0.0") + " driver=" + hw.DriverVersion + " ram=" + hw.RamGb.ToString("0.0"));
+                        Console.WriteLine("home=" + Settings.Home + " larp-home=" + Game.LarpHome);
+                        Console.WriteLine("larp=" + Game.LarpExe + " present=" + Game.HasLarp + " version=" + Game.LarpVersion);
+                        Console.WriteLine("game=" + s.GameDir + " can-preload=" + Game.CanPreload(s) + " (" + Game.PreloadList(s) + ")");
+                        Console.WriteLine("cmd: " + Game.CommandLine(s));
+                        foreach (var kv in Game.ChildEnvironment(s, args.Length >= 2 && args[1] == "--preload"))
+                            if (kv.Key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)) Console.WriteLine("env " + kv.Key + "=" + kv.Value);
+                        Console.WriteLine("other-game=" + Game.OtherGameRunning() + " ours-running=" + Game.Running().Count);
                         return 0;
                     }
-                    if (args.Length >= 1 && args[0] == "--own-home-test")
+                    if (args.Length >= 1 && args[0] == "--larp-config-test")
                     {
-                        // For checking: the first start, and "Copy my saves" answered, without the window.
-                        Console.WriteLine("legacy=" + Game.LegacyHome + " own=" + Game.VictoryHome);
-                        bool ask = OwnHome.FirstStart(s);
-                        Console.WriteLine("ask=" + ask + " cache=" + s.CacheDir + " data=" + s.DataDir);
-                        if (ask)
+                        // For checking the start without the game: `larp.exe config` (it only prints the
+                        // folders the environment gives) started as a game is, with its output in the logs.
+                        Directory.CreateDirectory(s.LogDir);
+                        var env = Game.ChildEnvironment(s, false);
+                        using (LarpProcess p = LarpProcess.Start(Game.LarpExe, "\"" + Game.LarpExe + "\" config", Game.LarpDir, env, Game.PlayLog(s), Game.PlayLogErr(s)))
                         {
-                            int[] n = OwnHome.CopySaves(OwnHome.LegacyData, s.DataDir);
-                            Console.WriteLine("copied=" + n[0] + " kept=" + n[1]);
-                            OwnHome.Done(s);
+                            for (int i = 0; i < 300 && !p.HasExited; i++) Thread.Sleep(100);
+                            if (!p.HasExited) { p.Kill(); Console.WriteLine("killed after 30 s"); }
+                            Console.WriteLine("exit=" + p.ExitCode);
                         }
-                        Console.WriteLine("after: cache=" + s.CacheDir + " data=" + s.DataDir + " dlss=" + s.Dlss + " console=" + s.Console);
+                        Console.WriteLine("--- play.log"); Console.Write(File.ReadAllText(Game.PlayLog(s)));
+                        Console.WriteLine("--- play.log.err"); Console.Write(File.ReadAllText(Game.PlayLogErr(s)));
                         return 0;
+                    }
+                    if (args.Length >= 1 && args[0] == "--migrate-test")
+                    {
+                        // For checking the first start of 1.0.7 without the window (PASTTELITO_HOME pointing
+                        // at a test folder): steps 2 and 3, then what step 4 finds.
+                        // LOCALAPPDATA, USERPROFILE and PASTTELITO_HOME are read as they are set.
+                        string oldData = Migration.OldData(s);
+                        bool oldLauncher = s.Has(Migration.OldLauncherFlag);
+                        Console.WriteLine("home=" + Settings.Home + " localappdata=" + Game.LocalAppData + " launcher=" + Game.LauncherDir + " earlier-version=" + oldLauncher);
+                        Console.WriteLine("old=" + oldData + " parts=" + Migration.Parts(oldData).Count + " new=" + s.DataDir + " parts=" + Migration.Parts(s.DataDir).Count);
+                        if (s.Has(Migration.Flag)) { Console.WriteLine("already done (" + Migration.Flag + ")"); return 0; }
+                        if (Game.AnyGameRunning()) { Console.WriteLine("a game is running: waits"); return 1; }
+                        Migration.Result r = Migration.Move(oldData, s.DataDir, s.GameDir, oldLauncher);
+                        Console.WriteLine("ok=" + r.Ok + " game-open=" + r.GameOpen + " copied=" + r.Copied + " different=" + r.Different + " error=" + r.Error);
+                        if (r.Ok) { Migration.CleanSettings(s); s.Set(Migration.Flag, "1"); TrySave(s); }
+                        Migration.Source v = Migration.FindVictoryNvidia(), l = Migration.FindLarp(6);
+                        Console.WriteLine("victory-nvidia=" + (v == null ? "-" : v.Data) + " larp=" + (l == null ? "-" : l.Data));
+                        return 0;
+                    }
+                    if (args.Length >= 2 && args[0] == "--safe-delete-test")
+                    {
+                        // For checking: whether the launcher would delete a path (nothing is deleted).
+                        // --safe-delete-test <path> [folder]
+                        bool folder = args.Length >= 3 && args[2] == "folder";
+                        string why = Migration.WhyNotSafe(args[1], folder, s.GameDir);
+                        Console.WriteLine((why == null ? "would delete " : "refused (" + why + ") ") + args[1]);
+                        return why == null ? 0 : 2;
                     }
                     var ui = new Ui();
                     ui.NoPresence = snapshot;

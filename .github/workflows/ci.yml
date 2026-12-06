@@ -12,39 +12,34 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      # The version and components pinned in rust-toolchain.toml.
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Clippy, diagnostics build
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      # Includes xtask's repository_passes_policy, the asset-policy check.
-      - name: Tests
-        # The five skipped tests require a hardware graphics card (they say so and fail without
-        # one), which the hosted machines do not have; a PC with one runs them all.
-        # A second run when one failed: a few tests of the software device are not steady.
+      # Nothing from the game is ever committed (docs/asset-policy.md): only small text files we
+      # wrote, plus the launcher's own pictures listed here.
+      - name: Asset policy
         shell: pwsh
         run: |
-          $skip = @(
-            '--skip', 'emit::intersect_tests::flat_global_stores_and_atomics_fence_uavs_at_group_barriers_across_waves',
-            '--skip', 'emit::wave64_tests::cs_sort_ray_tiles_divergent_loop_atomics_stay_wave32_with_fence_only',
-            '--skip', 'emit::wave64_tests::nv05d1_native_readlane_gpu_reference',
-            '--skip', 'emit::wave64_tests::one_console_wave_divergent_loop_lds_widens_for_one_and_two_block_loops',
-            '--skip', 'emit::wave64_tests::one_console_wave_divergent_loop_wave_ops_widen_for_one_and_two_block_loops'
-          )
-          cargo test --workspace --locked -- @skip
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host '::warning::The tests failed once; running them again.'
-            cargo test --workspace --locked -- @skip
+          $text = '.cs', '.xaml', '.md', '.txt', '.yml', '.yaml', '.json', '.ps1', '.cmd'
+          $names = '.gitignore', '.gitattributes', 'LICENSE'
+          $pictures = 'assets/banner.jpg', 'assets/icon-256.png', 'launcher-pasttelito/assets/ItsNotPasttelito.png',
+                      'launcher-pasttelito/assets/ItsNotPasttelito.ico', 'launcher-pasttelito/assets/icon-256.png'
+          $bad = @()
+          foreach ($f in (git ls-files)) {
+            if ($pictures -contains $f) { continue }
+            $leaf = Split-Path $f -Leaf
+            if (-not ($names -contains $leaf) -and -not ($text -contains [IO.Path]::GetExtension($f).ToLowerInvariant())) { $bad += "not allowed: $f"; continue }
+            if ((Get-Item -LiteralPath $f).Length -gt 1MB) { $bad += "too big: $f" }
           }
-          exit $LASTEXITCODE
+          if ($bad) { $bad; throw 'the repository holds files the asset policy does not allow' }
+      # The launcher, with the C# compiler of the .NET Framework every Windows has. The engine
+      # (larp) is its project's own official build: Release fetches and checks it.
+      - name: Build the launcher
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Version 0.0.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path 'target\pasttelito\ItsNotPasttelito VI.exe')) { throw 'no launcher built' }

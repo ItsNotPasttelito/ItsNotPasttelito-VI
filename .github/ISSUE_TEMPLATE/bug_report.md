@@ -22,25 +22,27 @@ assignees: ''
 
 ## Logs
 
-Please attach:
+Before starting again, attach the files available for the failed run:
 
-- Game log: `%LOCALAPPDATA%\ItsNotPasttelito\victory\logs\` (the newest one). The launcher has a "View log" link.
-- Crash log: `%LOCALAPPDATA%\ItsNotPasttelito\victory\data\7952987A\crashes.log` and, if there is one, the newest `.crash.log` in `%LOCALAPPDATA%\ItsNotPasttelito\victory\data\7952987A\temp\`.
-- Launcher errors: `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt`.
+- `%LOCALAPPDATA%\ItsNotPasttelito\larp\logs\play.log` and the adjacent `play.log.err` (both are rewritten on launch).
+- For a game crash, `%LOCALAPPDATA%\ItsNotPasttelito\larp\data\7952987A\crashes.log` if present.
+- For launcher errors, `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt` if present.
 
 Tip: paste `%LOCALAPPDATA%` in the File Explorer address bar to jump to that folder.
 
 ## Your PC
 
 - GPU:
+- GPU driver:
 - VRAM:
-- RAM:
+- CPU and RAM:
+- Console profile (Series S/X):
 - Windows: 10 / 11
 - Launcher version (Settings → Updates):
 
 ## Checklist
 
 - [ ] I am using my own legally obtained copy of the game.
-- [ ] I attached the logs above.
+- [ ] I attached the available logs or explained when the failure happened before a log was created.
 
 > No support for piracy. Issues asking for it will be closed.

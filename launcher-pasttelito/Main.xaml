@@ -381,7 +381,7 @@
             <WrapPanel x:Name="QualityPills"/>
             <TextBlock x:Name="QualitySummary" Style="{StaticResource Note}" Margin="2,2,0,0"/>
 
-            <!-- Shaders: shown when they should be made -->
+            <!-- Shaders: larp's preload (LARP_PRELOAD=1), once there is a list of earlier runs -->
             <Border x:Name="ShaderCard" Margin="0,18,0,0" CornerRadius="14" Padding="16,14" Background="#2A1A2E" BorderBrush="#7A4A3A" BorderThickness="1">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -395,23 +395,22 @@
                 <Button x:Name="BtnCompile" Grid.Column="1" Style="{StaticResource Warm}" VerticalAlignment="Center"/>
               </Grid>
             </Border>
-            <StackPanel x:Name="ShaderOk" Orientation="Horizontal" Margin="2,16,0,0">
-              <TextBlock Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#3DDC97" VerticalAlignment="Center" FontSize="12"/>
-              <TextBlock x:Name="ShaderOkText" Foreground="#9FE8C4" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
-              <TextBlock x:Name="LinkCompileAgain" FontSize="12.5" Foreground="#A898CC" Margin="14,0,0,0" Cursor="Hand" TextDecorations="Underline" VerticalAlignment="Center"/>
-            </StackPanel>
 
             <Button x:Name="BtnPlay" Style="{StaticResource Primary}" Height="70" Margin="0,18,0,0"/>
-            <StackPanel Orientation="Horizontal" Margin="2,12,0,0">
+            <WrapPanel Orientation="Horizontal" Margin="2,12,0,0">
               <Border CornerRadius="5" Background="#2A1D47" BorderBrush="#4B3A78" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
-                <TextBlock Text="F1" FontSize="11" FontWeight="Bold" Foreground="#FF8AC0"/>
+                <TextBlock Text="F10" FontSize="11" FontWeight="Bold" Foreground="#FF8AC0"/>
               </Border>
-              <TextBlock x:Name="F1Hint" FontSize="12" Foreground="{StaticResource Sub}" Margin="8,0,14,0" VerticalAlignment="Center"/>
+              <TextBlock x:Name="F10Hint" FontSize="12" Foreground="{StaticResource Sub}" Margin="8,0,14,0" VerticalAlignment="Center"/>
               <Border CornerRadius="5" Background="#2A1D47" BorderBrush="#4B3A78" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
-                <TextBlock Text="F3" FontSize="11" FontWeight="Bold" Foreground="#FF8AC0"/>
+                <TextBlock Text="F9" FontSize="11" FontWeight="Bold" Foreground="#FF8AC0"/>
               </Border>
-              <TextBlock x:Name="F3Hint" FontSize="12" Foreground="{StaticResource Sub}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
+              <TextBlock x:Name="F9Hint" FontSize="12" Foreground="{StaticResource Sub}" Margin="8,0,14,0" VerticalAlignment="Center"/>
+              <Border CornerRadius="5" Background="#2A1D47" BorderBrush="#4B3A78" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
+                <TextBlock Text="F7" FontSize="11" FontWeight="Bold" Foreground="#FF8AC0"/>
+              </Border>
+              <TextBlock x:Name="F7Hint" FontSize="12" Foreground="{StaticResource Sub}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            </WrapPanel>
             <DockPanel Margin="2,12,0,0">
               <TextBlock x:Name="LinkLog" DockPanel.Dock="Right" FontSize="12" Foreground="#A898CC" Cursor="Hand" TextDecorations="Underline"/>
               <TextBlock x:Name="LinkStop" DockPanel.Dock="Right" FontSize="12" Foreground="#FF8A8A" Cursor="Hand" TextDecorations="Underline" Margin="0,0,16,0"/>
@@ -431,7 +430,6 @@
             <TextBlock x:Name="SetupError" Style="{StaticResource Note}" Foreground="#FF8A8A" Margin="0,12,0,0" Visibility="Collapsed"/>
             <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
               <Button x:Name="BtnPickGame" Style="{StaticResource Primary}" FontSize="16" Padding="26,12"/>
-              <Button x:Name="BtnPickVictory" Style="{StaticResource Ghost}" Margin="12,0,0,0" Visibility="Collapsed"/>
             </StackPanel>
           </StackPanel>
         </Border>

@@ -1,59 +1,47 @@
 # ItsNotPasttelito VI
 
-Launcher para [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) (basado en foxhound/VIctory). Es una app de Windows: se abre con doble clic. *(English below.)*
+Launcher para [larp](https://github.com/gamingwithhomie/larp) (v1.1.6, incluido en la carpeta `larp`). Es una app de Windows: se abre con doble clic. *(English below.)*
 
 ## Qué hace
 
 - **Agregar juego:** eliges `game_scarlett_master.exe` de tu copia. El launcher solo lee esa carpeta: no copia ni cambia nada.
-- **JUGAR:** abre el juego a pantalla completa con `victory play` y tus ajustes.
-- **Calidad:** 540p y 720p (Series S con DLSS Rendimiento o Calidad) y 1440p (Series X).
-- **Ajustes:**
-  - Series S o X, y la resolución de Series X.
-  - Modo de DLSS, frame gen 2x/3x/4x (DLSS de NVIDIA o FSR 3 de AMD) y límite de FPS.
-  - Pantalla completa, FPS arriba, ahorro de memoria de vídeo, luz del agua y ray tracing.
-  - Consola, prioridad, idioma y carpetas.
-- **Ajustes por gráfica:** la primera vez elige ajustes según la gráfica que detecta.
-  - RTX con 12 GB o más: Series X 1440p y DLSS Calidad.
-  - RTX 40 con 8 GB: Series S, DLSS Rendimiento y frame gen 2x.
-  - Todo se puede cambiar.
-- **Compilar shaders:** el botón aparece cuando hace falta:
-  - la primera vez;
-  - si cambian el juego, `victory.exe` o el driver;
-  - cuando el juego guardó gráficos nuevos de zonas que exploraste.
+- **JUGAR:** abre el juego con larp igual que su `series-s.cmd` / `series-x.cmd`: `larp\bin\larp.exe run "<juego>\game_scarlett_master.exe" --execute [--console series-s] [--stream-budget N] -- [-skipToIIS]`.
+- **Ajustes del launcher** (los de `options.ini` de larp): consola Series S o X (Series S recomendada para 6-12 GB de memoria de vídeo), FPS 30/40/60, presupuesto de texturas (`stream_budget`) e intro sí/no. La primera vez elige la consola según tu gráfica.
+- **En el juego:** F10 abre los ajustes de larp (resolución, DLSS o FSR, frame gen, idioma del juego…), F9 el panel de rendimiento y F7 la primera persona. larp los guarda en `data\7952987A\settings.ini`; el launcher no los toca.
+- **Teclas:** copia `larp\controls.example.ini` como `larp\controls.ini` y edítalo.
+- **Compilar shaders:** el mismo arranque con `LARP_PRELOAD=1`: larp prepara los gráficos de partidas anteriores y se cierra solo. Se activa después de jugar una vez. Muestra cuántos quedan y se puede cancelar.
+- **Partidas:** la primera vez de la 1.0.7 copia tus partidas de las versiones anteriores, y puede copiar las de VIctory-NVIDIA o de otro larp (solo copia; el origen no se toca).
 
-  Muestra una barra de progreso. Lo hecho se guarda aunque canceles.
-- **Menú F1:** lo que cambias con F1 dentro del juego aparece en el launcher al cerrarlo. Se guarda en `%LOCALAPPDATA%\ItsNotPasttelito\victory\victory-settings.txt`.
-- **DLSS de NVIDIA y FSR 3 de AMD:** no vienen incluidos. Si los quieres, el launcher los descarga de los GitHub oficiales de NVIDIA y AMD con `victory get-dlss` y `victory get-fsr`.
+## Carpetas
+
+- Programa: `ItsNotPasttelito VI.exe` y `larp\` (el paquete oficial de larp, sin `data`, `cache`, `logs`, `options.ini` ni los `.cmd`).
+- Datos: `%LOCALAPPDATA%\ItsNotPasttelito\larp\data`, `\cache` y `\logs` (`play.log`, `play.log.err`). Los ajustes del launcher: `%LOCALAPPDATA%\ItsNotPasttelito\settings.ini`.
+- Nunca escribe en `%LOCALAPPDATA%\victory` (VIctory-NVIDIA), en `%LOCALAPPDATA%\larp` ni en otra instalación de larp.
 
 ## Compilar
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Victory target\release\victory.exe
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp <carpeta Larp del paquete FULL> -Version 1.0.7 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
 - Usa el compilador de C# de .NET Framework 4 que trae Windows 10/11. No hace falta SDK ni descargas.
-- Sale en `target\pasttelito\ItsNotPasttelito VI.exe`, con `victory.exe` al lado.
-- Para revisar el aspecto sin abrir la ventana: `"ItsNotPasttelito VI.exe" --snapshot captura.png [main|settings|compile|setup|dialog|shaders]`.
-
-## Archivos del launcher
-
-- Ajustes: `%LOCALAPPDATA%\ItsNotPasttelito\settings.ini`.
-- Por defecto, también ahí: la caché de shaders, las partidas (`data`) y los registros.
+- Sale en `target\pasttelito\ItsNotPasttelito VI.exe`, con `larp\` al lado; `-Package` hace el zip con `README.md`, `LICENSE` y `THIRD-PARTY.txt`.
+- Para revisar el aspecto sin abrir la ventana: `"ItsNotPasttelito VI.exe" --snapshot captura.png [main|settings|compile|setup|dialog|copy-saves]`. Para pruebas, `PASTTELITO_HOME` cambia la carpeta de datos.
 
 ## Licencia
 
-GPL-3.0, como VIctory. No incluye el juego ni nada suyo. DLSS es de NVIDIA y FSR de AMD, cada uno con su licencia.
+GPL-3.0, como larp (GPL-3.0-or-later). No incluye el juego ni nada suyo. Las DLL de NVIDIA, AMD y Microsoft de `larp\bin` vienen tal cual del paquete oficial de larp, cada una con su licencia.
 
 ---
 
 ## English
 
-A double-click Windows app for VIctory-NVIDIA:
+A double-click Windows app for larp (included in its `larp` folder):
 
 - add your game;
-- PLAY in fullscreen;
-- quality presets and settings, with defaults picked for your graphics card;
-- a "make shaders" button that shows up whenever it is needed, with a progress bar;
-- F1 menu changes synced back.
+- PLAY, started as larp's own `series-s.cmd` / `series-x.cmd` do;
+- the console, frame rate, stream budget and intro of larp's `options.ini`; everything else is larp's in-game menu (F10);
+- a "make shaders" button (larp's `LARP_PRELOAD=1`) with its progress, once you have played;
+- your saves copied over from earlier versions, VIctory-NVIDIA or another larp (only copied).
 
-Build it with `build-pasttelito.ps1`. It needs only Windows' own .NET Framework compiler.
+Build it with `build-pasttelito.ps1 -Larp <Larp folder>`. It needs only Windows' own .NET Framework compiler.

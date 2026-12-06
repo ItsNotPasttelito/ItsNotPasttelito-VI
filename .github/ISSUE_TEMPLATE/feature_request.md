@@ -8,7 +8,7 @@ assignees: ''
 
 ## What do you want?
 
-<!-- A clear, short description of the idea. -->
+<!-- Describe what you would like to do in the launcher. For changes to larp itself, see https://github.com/gamingwithhomie/larp. -->
 
 ## Why?
 
@@ -16,4 +16,4 @@ assignees: ''
 
 ## Anything else?
 
-<!-- Extra context, mockups, links... -->
+<!-- Launcher version, related issues or links. Please omit game art and screenshots of the game. -->

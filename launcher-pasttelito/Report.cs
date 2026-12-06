@@ -13,11 +13,12 @@ namespace Pasttelito
     public static class Report
     {
         const int MaxLine = 400;
+        static readonly System.Text.RegularExpressions.Regex Ansi = new System.Text.RegularExpressions.Regex(@"\x1b\[[0-9;]*[A-Za-z]");
 
-        /// The report's file (beside the logs).
-        public static string FileFor(Settings s) { return Path.Combine(s.LogDir, "informe-para-compartir.txt"); }
+        /// The report's file (the launcher's own folder: larp's logs folder holds only larp's logs).
+        public static string FileFor(Settings s) { return Path.Combine(Settings.Home, "informe-para-compartir.txt"); }
 
-        /// victory's crash log of the newest title folder (data\<title>\crashes.log), or null.
+        /// larp's crash log of the newest title folder (data\<title>\crashes.log), or null.
         public static string CrashLog(Settings s)
         {
             string best = null;
@@ -35,7 +36,7 @@ namespace Pasttelito
             return best;
         }
 
-        /// Whether victory wrote a crash since `since`.
+        /// Whether larp wrote a crash since `since`.
         public static bool CrashedSince(Settings s, DateTime since)
         {
             string f = CrashLog(s);
@@ -53,7 +54,7 @@ namespace Pasttelito
                     string l;
                     while ((l = r.ReadLine()) != null)
                     {
-                        l = l.TrimEnd('\r');
+                        l = Ansi.Replace(l.TrimEnd('\r'), "");
                         if (l.Trim().Length == 0) continue;
                         lines.Add(l.Length > MaxLine ? l.Substring(0, MaxLine) + "…" : l);
                     }
@@ -75,24 +76,27 @@ namespace Pasttelito
         }
 
         /// Writes the report of the last start and returns its text.
-        public static string Make(Settings s, Hardware hw, string version, string consoleLog)
+        public static string Make(Settings s, Hardware hw, string version)
         {
             var o = new StringBuilder();
             o.AppendLine("ItsNotPasttelito VI " + version + " - informe del último inicio / last start report");
             if (hw != null)
                 o.AppendLine(string.Format("GPU: {0} | {1:0.#} GB | driver {2} | RAM {3:0} GB | Windows build {4}",
                                            hw.GpuName, hw.VramGb, hw.DriverVersion, hw.RamGb, hw.WindowsBuild));
-            o.AppendLine("Ajustes / settings: " + s.Console + " | DLSS " + s.Dlss + " | frame gen " + s.FrameGen + " (" + s.FgType + ") | FPS " + s.Fps);
+            string larp = Game.LarpVersion;
+            o.AppendLine("larp " + (larp.Length > 0 ? larp : "?") + " | " + s.Console + " | LARP_FRAME_RATE " + s.FrameRate
+                         + " | stream budget " + (s.StreamBudget > 0 ? s.StreamBudget + " MB" : "default") + (s.Intro ? " | intro" : ""));
             o.AppendLine(new string('=', 70));
 
             string crash = CrashLog(s);
             if (crash != null)
             {
                 var c = ReadLines(crash);
-                // The newest entry: from the last line that begins one ("VIctory:"), at most 80 lines.
+                // The newest entry: from the last line that begins one ("unix time ..., process ...":
+                // crates\larp-loader\src\crash.rs), at most 80 lines.
                 int from = c.Count;
                 for (int i = c.Count - 1; i >= 0 && c.Count - i <= 80; i--)
-                    if (c[i].StartsWith("VIctory") || c[i].Contains("exception") || c[i].Contains("panic")) { from = i; if (c[i].StartsWith("VIctory")) break; }
+                    if (c[i].StartsWith("unix time") || c[i].Contains("exception") || c[i].Contains("panic")) { from = i; if (c[i].StartsWith("unix time")) break; }
                 if (from < c.Count)
                 {
                     o.AppendLine("== CRASH (" + File.GetLastWriteTime(crash).ToString("yyyy-MM-dd HH:mm:ss") + ", crashes.log) ==");
@@ -101,7 +105,8 @@ namespace Pasttelito
                 }
             }
 
-            // One pass over the console log (it can run to tens of MB): its first lines, its last ones,
+            // One pass over larp's log (play.log, with play.log.err added at its end once larp closes, or still
+            // beside it while it runs; it can run to tens of MB): its first lines, its last ones,
             // and its warnings and errors, each kind once (the newest of it) with how many times it came.
             var first = new List<string>();
             var last = new Queue<string>();
@@ -109,14 +114,17 @@ namespace Pasttelito
             var count = new Dictionary<string, int>();
             var newest = new Dictionary<string, string>();
             var order = new List<string>();
+            foreach (string logPath in new[] { Game.PlayLog(s), Game.PlayLogErr(s) })
             try
             {
-                using (var fs = new FileStream(consoleLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                if (!File.Exists(logPath)) continue;
+                using (var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var r = new StreamReader(fs, Encoding.UTF8))
                 {
                     string l;
                     while ((l = r.ReadLine()) != null)
                     {
+                        l = Ansi.Replace(l, "");
                         if (l.Trim().Length == 0) continue;
                         if (l.Length > MaxLine) l = l.Substring(0, MaxLine) + "…";
                         total++;
@@ -132,7 +140,7 @@ namespace Pasttelito
                 }
             }
             catch (Exception) { }
-            o.AppendLine("== ÚLTIMAS LÍNEAS / LAST LINES (" + Path.GetFileName(consoleLog) + ", " + total + " en total) ==");
+            o.AppendLine("== ÚLTIMAS LÍNEAS / LAST LINES (play.log + play.log.err, " + total + " en total) ==");
             foreach (string l in last) o.AppendLine(l);
             o.AppendLine();
             if (order.Count > 0)
@@ -151,7 +159,7 @@ namespace Pasttelito
             if (text.Length > 60000) text = text.Substring(0, 60000) + "\n…";
             try
             {
-                Directory.CreateDirectory(s.LogDir);
+                Directory.CreateDirectory(Settings.Home);
                 File.WriteAllText(FileFor(s), text, new UTF8Encoding(false));
             }
             catch (Exception) { }

@@ -1,34 +1,30 @@
 # vX.Y.Z
 
-<!-- Replace X.Y.Z with the release version. The tag must be v + the same version passed to -Version when building (for example, v1.0.1). -->
-
 ## What's new
 
-- [[RELLENAR: cambio 1]]
-- [[RELLENAR: cambio 2]]
+<!-- List the launcher changes players will notice. Include save migration details when relevant. -->
 
 ## Fixed
 
-- [[RELLENAR: arreglo 1]]
+<!-- Describe the symptoms addressed in this release. -->
 
 ## Known issues
 
-- Ray tracing: experimental, very slow and buggy for now.
-- Water lighting: experimental; it can look green with dark blocks.
-- First shader compilation takes a while.
-- If the game closes on 8 GB GPUs: turn on "On-demand textures" in Settings.
+<!-- List issues verified for this launcher and larp version. -->
+See [larp troubleshooting](https://github.com/gamingwithhomie/larp/blob/v1.1.6/docs/troubleshooting-and-crashes.md).
 
 ## Download
 
-- **ItsNotPasttelito-VI-X.Y.Z.zip** — unzip it in a folder (not `C:\Program Files`) and open `ItsNotPasttelito VI.exe`.
+Extract **ItsNotPasttelito-VI-X.Y.Z.zip** into a writable folder and open `ItsNotPasttelito VI.exe`. Keep the adjacent `larp\` folder intact.
 
-**SHA-256:** `[[RELLENAR: SHA-256 del .zip]]`
+**SHA-256 of the launcher ZIP:** `<insert published ZIP hash>`
+
+This release bundles the runtime from `larp-v1.1.6-windows-nvidia-FULL.zip` (commit `c048b3a`, GPL-3.0-or-later). The release workflow verifies the upstream archive’s SHA-256 before packaging. [larp source](https://github.com/gamingwithhomie/larp/tree/v1.1.6)
 
 > [!NOTE]
-> Windows SmartScreen may show a blue warning the first time you run the .exe. The exe is not signed, and this is expected for unsigned software. You can verify the SHA-256 above before running it, or build it yourself from the source code in this repo.
+> Windows SmartScreen may warn on first launch because the executable is unsigned. Check the SHA-256 of the launcher ZIP above before running it, or build the launcher from source.
 
 ## Requirements
 
-- Windows 10 or 11, 64-bit · CPU with AVX2 · 16 GB RAM or more · SSD
-- NVIDIA GeForce RTX with a recent driver
-- Your own legal copy of the game: Xbox Series version v1.0.2.1 (`game_scarlett_master.exe`)
+- Windows 10 or 11 x64 and a dedicated DirectX 12 Ultimate GPU with hardware ray tracing and Shader Model 6.6. This release uses larp’s Windows NVIDIA package.
+- Your legally obtained, unpacked Xbox Series v1.0.2.1 game, including `game_scarlett_master.exe`, its `.rpf` archives and texture database.

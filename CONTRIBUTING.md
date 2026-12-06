@@ -6,7 +6,7 @@ Thanks for helping! Forks are welcome, and pull requests will be reviewed and ac
 
 1. **Fork** this repo and clone your fork.
 2. Create a branch for your change.
-3. Make your change. If you know Rust, C#, Direct3D 12 or shaders, this is where you shine — but docs, translations and tests help too.
+3. Make your change in the C# / WPF launcher, documentation, translations or packaging. The engine is maintained in the [larp repository](https://github.com/gamingwithhomie/larp).
 4. Test it on your PC.
 5. Open a **pull request** to this repo.
 
@@ -20,7 +20,7 @@ Every PR should say:
 
 Please also:
 
-- Don't include game files, game art, logos or screenshots of the game.
+- Keep game material and third-party runtime binaries out of commits. [Asset policy](docs/asset-policy.md)
 - Don't break saved games or settings.
 - Keep changes focused: one PR, one thing.
 
@@ -28,10 +28,10 @@ Please also:
 
 Open an [issue](https://github.com/ItsNotPasttelito/ItsNotPasttelito-VI/issues/new/choose) and attach:
 
-- The game log: `%LOCALAPPDATA%\victory\logs\` (the newest one). The launcher has a "View log" link.
-- The crash log: `%LOCALAPPDATA%\VIctory\data\7952987A\crashes.log` and, if there is one, the newest `.crash.log` in `%LOCALAPPDATA%\VIctory\data\7952987A\temp\`.
-- Launcher errors: `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt`.
-- Your GPU, Windows version (10 or 11) and launcher version (Settings → Updates).
+- From the failed run, attach `%LOCALAPPDATA%\ItsNotPasttelito\larp\logs\play.log` and the adjacent `play.log.err` before starting again.
+- For a game crash, include `%LOCALAPPDATA%\ItsNotPasttelito\larp\data\7952987A\crashes.log` if present.
+- For a launcher error, include `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt` if present.
+- Include the GPU model, VRAM, driver, Windows and launcher versions, and Series S/X profile.
 
 Tip: paste `%LOCALAPPDATA%` in the File Explorer address bar to jump to that folder.
 
@@ -40,7 +40,7 @@ Tip: paste `%LOCALAPPDATA%` in the File Explorer address bar to jump to that fol
 
 ## Building from source
 
-See [README.md](README.md#build-it-yourself).
+Build the launcher on Windows using the extracted `Larp` folder from the official v1.1.6 Windows NVIDIA FULL package. [Launcher build instructions](README.md#build-it-yourself)
 
 ## How can I help?
 

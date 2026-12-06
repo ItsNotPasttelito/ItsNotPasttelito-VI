@@ -3,9 +3,10 @@ name: Release
 # Every push to main whose CI passes is released on its own: the version is the newest
 # release's plus one (v1.0.0, v1.0.1, v1.0.2...), or the one written in a commit message
 # as [release v1.2.0]. Pushes that change only docs (*.md, docs/, assets/) are not released.
-# GitHub's own Windows machine builds victory.exe and the launcher, packs the zip the
-# launchers update from (they read releases/latest), gives every file a GitHub build
-# attestation and publishes the release with its notes. Pushing a tag v* by hand still works.
+# GitHub's own Windows machine builds the launcher, puts beside it the official larp package
+# (the game's engine: downloaded from larp's own release and checked against its SHA-256),
+# packs the zip the launchers update from (they read releases/latest), gives every file a
+# GitHub build attestation and publishes the release with its notes. Pushing a tag v* by hand still works.
 
 on:
   workflow_run:
@@ -26,7 +27,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CARGO_TERM_COLOR: always
+  # The engine: larp's official Windows NVIDIA package (GPL-3.0-or-later; source at the tag).
+  LARP_TAG: v1.1.6
+  LARP_ZIP: larp-v1.1.6-windows-nvidia-FULL.zip
+  LARP_SHA256: 05085673fa30bb66be41a47a4c8bc010a8966e5ff83d64bdae4064233a4ffb20
 
 jobs:
   release:
@@ -70,15 +74,17 @@ jobs:
           "sha=$sha" >> $env:GITHUB_OUTPUT
           "skip=false" >> $env:GITHUB_OUTPUT
 
-      # The version and components pinned in rust-toolchain.toml.
-      - if: steps.v.outputs.skip != 'true'
-        run: rustup toolchain install
-      - if: steps.v.outputs.skip != 'true'
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build victory.exe
+      - name: Get larp
         if: steps.v.outputs.skip != 'true'
-        run: cargo build --release --locked -p victory
+        shell: pwsh
+        run: |
+          $url = "https://github.com/gamingwithhomie/larp/releases/download/$env:LARP_TAG/$env:LARP_ZIP"
+          New-Item -ItemType Directory -Force target\larp-full | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile "target\$env:LARP_ZIP" -TimeoutSec 900
+          $got = (Get-FileHash -Algorithm SHA256 "target\$env:LARP_ZIP").Hash.ToLowerInvariant()
+          if ($got -ne $env:LARP_SHA256) { throw "larp package SHA-256 $got, expected $env:LARP_SHA256" }
+          Expand-Archive -Path "target\$env:LARP_ZIP" -DestinationPath target\larp-full -Force
+          if (-not (Test-Path target\larp-full\Larp\bin\larp.exe)) { throw 'no Larp\bin\larp.exe in the package' }
 
       - name: Build the launcher and the zip
         if: steps.v.outputs.skip != 'true'
@@ -86,7 +92,7 @@ jobs:
         run: |
           $version = '${{ steps.v.outputs.tag }}'.TrimStart('v')
           powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 `
-            -Victory target\release\victory.exe -Version $version -Repo '${{ github.repository }}' -Package
+            -Larp target\larp-full\Larp -Version $version -Repo '${{ github.repository }}' -Package
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $zip = "target\pasttelito-release\ItsNotPasttelito-VI-$version.zip"
           if (-not (Test-Path $zip)) { throw "no zip at $zip" }
@@ -100,7 +106,7 @@ jobs:
           subject-path: |
             ${{ env.ZIP }}
             target/pasttelito/ItsNotPasttelito VI.exe
-            target/release/victory.exe
+            target/pasttelito/larp/bin/larp.exe
 
       - name: Publish the release
         if: steps.v.outputs.skip != 'true'

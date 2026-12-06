@@ -7,10 +7,11 @@
 - GPU:
 - VRAM:
 - Windows: 10 / 11
-- Launcher version:
+- Launcher version and bundled larp version:
+- Steps tested (include Series S/X if relevant):
 
 ## Checklist
 
 - [ ] I tested this change and it works.
-- [ ] It does not break saved games or settings.
-- [ ] It does not include game files, game art, logos or screenshots of the game.
+- [ ] I described any effect on existing saves, migration and settings.
+- [ ] It does not include game files, game art, screenshots of the game or third-party runtime binaries.
