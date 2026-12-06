@@ -17,9 +17,19 @@ namespace Pasttelito
         void FirstRun()
         {
             if (WelcomeShown) return;
+            if (!s.Has(Migration.OldBlobsFlag) && !Migration.Busy && System.Threading.Interlocked.Exchange(ref Migration.OldBlobsTried, 1) == 0)
+            {
+                // In the background (tens of thousands of files); the flag once it is done.
+                System.Windows.Threading.Dispatcher ui = w.Dispatcher;
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    if (Migration.DeleteOldBlobs())
+                        ui.BeginInvoke(new Action(() => { s.Set(Migration.OldBlobsFlag, "1"); SaveQuietly(); }));
+                });
+            }
             if (!s.Has("LanguageChosen")) AskLanguage();
             else if (s.Get("NotesSeen", "") != BuildInfo.Version) ShowNotes();
-            else OfferShortcut();
+            else if (!OfferShaderImport(OfferShortcut)) OfferShortcut();
         }
 
         void CloseWelcome()

@@ -589,6 +589,38 @@ namespace Pasttelito
             catch (Exception) { }
         }
 
+        /// Done once: the made-pipelines folder of larp before 1.1.7 (cache\pipelines\blobs) deleted.
+        public const string OldBlobsFlag = "OldBlobsDeleted";
+        /// Tried at most once a session.
+        public static int OldBlobsTried;
+
+        /// From larp 1.1.7 on, made pipelines live in cache\pipelines\blobs-windows-v1-<card>-<driver>-...
+        /// and the old unscoped cache\pipelines\blobs is never read again (larp's release notes, #376):
+        /// gigabytes for nothing. Only that one folder of our own cache, only with larp >= 1.1.7 here and
+        /// no game of ours running. Returns true when there is nothing more to do (deleted or absent).
+        public static bool DeleteOldBlobs()
+        {
+            try
+            {
+                Version v;
+                string larp = Game.LarpVersion;
+                int dash = larp.IndexOf('-');
+                if (dash > 0) larp = larp.Substring(0, dash);
+                if (!Version.TryParse(larp, out v) || v < new Version(1, 1, 7)) return false;
+                if (Game.AnyGameRunning()) return false;
+                string cache = Path.GetFullPath(Path.Combine(Settings.Home, "larp", "cache"));
+                string old = Path.Combine(cache, "pipelines", "blobs");
+                if (!Directory.Exists(old)) return true;
+                // A link would lead out of our folder: leave it.
+                string link = LinkOnTheWay(old);
+                if (link != null) { Log("kept " + old + " (a link on the way: " + link + ")"); return true; }
+                Directory.Delete(old, true);
+                Log("deleted " + old + " (larp " + Game.LarpVersion + " no longer reads it)");
+                return true;
+            }
+            catch (Exception e) { Log("old pipelines folder not deleted (tried again next start): " + e.Message); return false; }
+        }
+
         public static void Log(string line)
         {
             try

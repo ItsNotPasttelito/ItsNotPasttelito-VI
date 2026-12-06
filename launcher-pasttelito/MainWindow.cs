@@ -377,13 +377,19 @@ namespace Pasttelito
         {
             shaderCard.Visibility = GameReady ? Visibility.Visible : Visibility.Collapsed;
             bool can = Game.CanPreload(s);
-            shaderTitle.Text = L.T("Compilar shaders (opcional)", "Make shaders (optional)");
-            shaderText.Text = can
+            string mark = can ? Game.ShadersMark(s, hw != null ? hw.DriverVersion : "") : "";
+            bool made = mark.Length > 0 && s.Get("ShadersMade", "") == mark;
+            shaderTitle.Text = made ? L.T("Compilar shaders (opcional) · Compilados ✓", "Make shaders (optional) · Made ✓")
+                                    : L.T("Compilar shaders (opcional)", "Make shaders (optional)");
+            shaderText.Text = made
+                ? L.T("Ya están compilados. Vuelve a compilar después de jugar zonas nuevas o de actualizar el driver de la gráfica.",
+                      "They are made. Make them again after playing new areas or updating the graphics driver.")
+                : can
                 ? L.T("Prepara antes los gráficos de tus partidas anteriores: el juego carga antes y con menos tirones. Se cierra solo al terminar.",
                       "Makes the pipelines of your earlier sessions first: the game loads faster, with less stutter. It closes by itself when done.")
                 : L.T("Primero juega una vez: larp guarda la lista de gráficos que usa el juego, y luego se pueden compilar antes.",
                       "Play once first: larp keeps the list of pipelines the game uses, and they can be made first after that.");
-            btnCompile.Content = L.T("Compilar", "Make");
+            btnCompile.Content = made ? L.T("Recompilar", "Make again") : L.T("Compilar", "Make");
             btnCompile.IsEnabled = can && !running && !compiling;
         }
 
@@ -665,7 +671,7 @@ namespace Pasttelito
 
         void StartCompile()
         {
-            if (running || compiling) return;
+            if (running || compiling || Migration.Busy) return;
             queued = -1; making = -1; inputGiven = preloadDone = false; errSeen = outSeen = -1;
             compileBegan = lastLogChange = DateTime.Now;
             try
@@ -694,22 +700,17 @@ namespace Pasttelito
 
         void CompileTick()
         {
-            foreach (LogFollower f in new[] { followErr, followOut })
-                foreach (string raw in f.NewLines())
-                {
-                    string line = ReAnsi.Replace(raw, "");
-                    Match m;
-                    if ((m = ReQueued.Match(line)).Success) queued = long.Parse(m.Groups[1].Value);
-                    else if ((m = ReMaking.Match(line)).Success) making = long.Parse(m.Groups[1].Value);
-                    else if (line.Contains(GivenLine)) inputGiven = true;
-                    else if (line.Contains(DoneLine)) preloadDone = true;
-                }
+            ReadCompileLogs();
             if (followErr.Length != errSeen || followOut.Length != outSeen) { errSeen = followErr.Length; outSeen = followOut.Length; lastLogChange = DateTime.Now; }
 
             // Followed by our larp.exe's path, as PLAY is: larp may start itself again (lifecycle.rs),
             // and that new process goes on with the preload after the first one leaves.
             if (!CompileAlive())
             {
+                // What it wrote between the read above and leaving ("preload done, leaving").
+                ReadCompileLogs();
+                // Finished: remember what it made (the list as larp left it), for the "Made ✓" state.
+                if (preloadDone) { s.Set("ShadersMade", Game.ShadersMark(s, hw != null ? hw.DriverVersion : "")); SaveQuietly(); }
                 EndCompile();
                 if (preloadDone)
                 {
@@ -739,6 +740,20 @@ namespace Pasttelito
                 return;
             }
             ShowCompile();
+        }
+
+        void ReadCompileLogs()
+        {
+            foreach (LogFollower f in new[] { followErr, followOut })
+                foreach (string raw in f.NewLines())
+                {
+                    string line = ReAnsi.Replace(raw, "");
+                    Match m;
+                    if ((m = ReQueued.Match(line)).Success) queued = long.Parse(m.Groups[1].Value);
+                    else if ((m = ReMaking.Match(line)).Success) making = long.Parse(m.Groups[1].Value);
+                    else if (line.Contains(GivenLine)) inputGiven = true;
+                    else if (line.Contains(DoneLine)) preloadDone = true;
+                }
         }
 
         /// Whether the preload is still on: its first process, or any larp.exe of ours after it.
@@ -1242,8 +1257,7 @@ namespace Pasttelito
             PathRow(L.T("larp (el programa)", "larp (the program)"), Game.HasLarp ? Game.LarpDir : L.T("Falta: ", "Missing: ") + Game.LarpExe, L.T("Abrir", "Open"), () => OpenFolder(Game.LarpDir, false));
             PathRow(L.T("Partidas y ajustes del juego", "Saves and game settings"), s.DataDir, L.T("Abrir", "Open"), () => OpenFolder(s.DataDir, true));
             var copyRow = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
-            copyRow.Children.Add(SmallButton(L.T("Copiar partidas de VIctory-NVIDIA o larp…", "Copy saves from VIctory-NVIDIA or larp…"), CopySavesFromSettings));
-            settingsBody.Children.Add(copyRow);
+            copyRow.Children.Add(SmallButton(L.T("Copiar partidas de VIctory-NVIDIA o larp…", "Copy saves from VIctory-NVIDIA or larp…"), CopySavesFromSettings));            settingsBody.Children.Add(copyRow);
             PathRow(L.T("Shaders (caché)", "Shaders (cache)"), s.CacheDir, L.T("Abrir", "Open"), () => OpenFolder(s.CacheDir, true));
             PathRow(L.T("Registros", "Logs"), s.LogDir, L.T("Abrir", "Open"), () => OpenFolder(s.LogDir, true));
             PathRow(L.T("Copias de tus partidas", "Backups of your saves"),

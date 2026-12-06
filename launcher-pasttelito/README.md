@@ -1,6 +1,6 @@
 # ItsNotPasttelito VI
 
-Launcher para [larp](https://github.com/gamingwithhomie/larp) (v1.1.6, incluido en la carpeta `larp`). Es una app de Windows: se abre con doble clic. *(English below.)*
+Launcher para [larp](https://github.com/gamingwithhomie/larp) (v1.1.12, incluido en la carpeta `larp`). Es una app de Windows: se abre con doble clic. *(English below.)*
 
 ## Qué hace
 
@@ -21,7 +21,7 @@ Launcher para [larp](https://github.com/gamingwithhomie/larp) (v1.1.6, incluido 
 ## Compilar
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp <carpeta Larp del paquete FULL> -Version 1.0.7 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp <carpeta Larp del paquete FULL> -Version 1.0.9 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
 - Usa el compilador de C# de .NET Framework 4 que trae Windows 10/11. No hace falta SDK ni descargas.

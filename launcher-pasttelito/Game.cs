@@ -114,20 +114,20 @@ namespace Pasttelito
             catch (Exception) { return false; }
         }
 
-        /// larp's version, from the package's BUILD.txt ("larp v1.1.6 [...]"), or "".
-        public static string LarpVersion
+        /// larp's version, from the package's BUILD.txt ("larp v1.1.8 [...]" up to 1.1.8, "Larp Community Enhanced Fork v1.1.12 [...]" since), or "".
+        public static string LarpVersion { get { return LarpVersionIn(LarpDir); } }
+
+        /// The same, of the larp package in `dir` (its BUILD.txt), or "".
+        public static string LarpVersionIn(string dir)
         {
-            get
+            try
             {
-                try
-                {
-                    string f = Path.Combine(LarpDir, "BUILD.txt");
-                    if (!File.Exists(f)) return "";
-                    Match m = Regex.Match(File.ReadAllText(f), @"larp v([0-9][0-9A-Za-z.\-]*)");
-                    return m.Success ? m.Groups[1].Value : "";
-                }
-                catch (Exception) { return ""; }
+                string f = Path.Combine(dir, "BUILD.txt");
+                if (!File.Exists(f) || new FileInfo(f).Length > 65536) return "";
+                Match m = Regex.Match(File.ReadAllText(f), @"\blarp\b[^\r\n]*?\bv([0-9]+\.[0-9][0-9A-Za-z.\-]*)", RegexOptions.IgnoreCase);
+                return m.Success ? m.Groups[1].Value : "";
             }
+            catch (Exception) { return ""; }
         }
 
         public static string TitlePath(Settings s)
@@ -182,6 +182,25 @@ namespace Pasttelito
         /// apps\larp\src\run.rs `cache_subdir("shaders")`, d3d12x.rs `with_file_name("pipelines")`).
         /// Without it (or only its 8-byte tag) a preload has nothing to make.
         public static string PreloadList(Settings s) { return Path.Combine(s.CacheDir, @"pipelines\created-pipelines.bin"); }
+
+        /// What the last finished "Make shaders" made: the list's size and time, the driver and larp's
+        /// version. Playing again (the list grows), a new driver (larp >= 1.1.7 keeps the made pipelines
+        /// per card and driver) or another larp makes it differ: then making them again is worth it.
+        public static string ShadersMark(Settings s, string driver)
+        {
+            try
+            {
+                var f = new FileInfo(PreloadList(s));
+                if (!f.Exists) return "";
+                // And the made pipelines themselves (deleted by hand, or another card): none, no mark.
+                bool blobs = false;
+                foreach (string d in Directory.EnumerateDirectories(f.DirectoryName, "blobs-windows-*"))
+                    using (var e = Directory.EnumerateFileSystemEntries(d).GetEnumerator()) if (e.MoveNext()) { blobs = true; break; }
+                if (!blobs) return "";
+                return f.Length + "|" + f.LastWriteTimeUtc.Ticks + "|" + (driver ?? "") + "|" + LarpVersion;
+            }
+            catch (Exception) { return ""; }
+        }
 
         public static bool CanPreload(Settings s)
         {
@@ -287,7 +306,7 @@ namespace Pasttelito
             Directory.CreateDirectory(s.LogDir);
             if (!preload) BackupSaves(s);
             var p = LarpProcess.Start(LarpExe, CommandLine(s), LarpDir, ChildEnvironment(s, preload), PlayLog(s), PlayLogErr(s));
-            if (!preload) p.WatchTitle();
+            p.WatchTitle(Art(s, "xbs_logo_44.png"), Art(s, "xbs_logo_150.png"));
             return p;
         }
 
@@ -488,6 +507,28 @@ namespace Pasttelito
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
 
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+        static extern IntPtr SendMessageTimeoutPtr(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+        [DllImport("user32.dll")] static extern IntPtr CreateIconFromResourceEx(byte[] bits, uint size, bool icon, uint version, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+
+        /// An icon from a PNG of the player's copy of the game (Windows reads PNG icon data as is),
+        /// or zero: no file, not a PNG, too big, or Windows refuses it (then the window keeps its own).
+        public static IntPtr IconFrom(string png, int size)
+        {
+            try
+            {
+                if (png == null) return IntPtr.Zero;
+                var f = new FileInfo(png);
+                if (!f.Exists || f.Length < 8 || f.Length > 4 * 1024 * 1024) return IntPtr.Zero;
+                byte[] b = File.ReadAllBytes(png);
+                if (b[0] != 0x89 || b[1] != 0x50 || b[2] != 0x4E || b[3] != 0x47) return IntPtr.Zero;
+                return CreateIconFromResourceEx(b, (uint)b.Length, true, 0x00030000, size, size, 0);
+            }
+            catch (Exception) { return IntPtr.Zero; }
+        }
+
         /// The new text for a window's text, or null when it is already ours (or empty).
         public static string RetitleFor(string text)
         {
@@ -496,32 +537,56 @@ namespace Pasttelito
             return i >= 0 ? WindowTitle + text.Substring(i) : WindowTitle;
         }
 
-        /// Keeps the title of this process's windows as WindowTitle while it runs (every 0.5 s).
-        public void WatchTitle()
+        /// Keeps the title of this process's windows as WindowTitle while it runs (every 0.5 s), and
+        /// of the larp.exe of ours that larp starts again by itself (lifecycle.rs relaunch: Game.Running),
+        /// until none of them is left.
+        public void WatchTitle(string smallLogo, string bigLogo)
         {
             uint id = (uint)Id;
             var t = new System.Threading.Thread(() =>
             {
+                IntPtr small = IconFrom(smallLogo ?? bigLogo, GetSystemMetrics(49 /* SM_CXSMICON */));
+                IntPtr big = IconFrom(bigLogo ?? smallLogo, GetSystemMetrics(11 /* SM_CXICON */));
+                var iconed = new HashSet<IntPtr>();
                 try
                 {
-                    while (!HasExited)
+                    var pids = new HashSet<uint>();
+                    pids.Add(id);
+                    for (int tick = 0; ; tick++)
                     {
+                        // Every 2 s: this process while it runs, and every larp.exe of ours.
+                        if (tick % 4 == 0)
+                        {
+                            pids.Clear();
+                            if (!HasExited) pids.Add(id);
+                            foreach (Process r in Game.Running()) { pids.Add((uint)r.Id); r.Dispose(); }
+                            if (pids.Count == 0) break;
+                        }
                         EnumWindows((hwnd, l) =>
                         {
                             uint pid;
                             GetWindowThreadProcessId(hwnd, out pid);
-                            if (pid != id || !IsWindowVisible(hwnd) || GetWindow(hwnd, 4 /* GW_OWNER */) != IntPtr.Zero) return true;
+                            if (!pids.Contains(pid) || !IsWindowVisible(hwnd) || GetWindow(hwnd, 4 /* GW_OWNER */) != IntPtr.Zero) return true;
                             var b = new StringBuilder(512);
                             InternalGetWindowText(hwnd, b, b.Capacity);
                             string next = RetitleFor(b.ToString());
                             IntPtr r;
                             if (next != null) SendMessageTimeoutW(hwnd, 0x000C /* WM_SETTEXT */, IntPtr.Zero, next, 0x0002 /* SMTO_ABORTIFHUNG */, 1000, out r);
+                            // The game's own logo (from the player's copy) as the window's icon, once per window.
+                            if (iconed.Add(hwnd))
+                            {
+                                if (small != IntPtr.Zero) SendMessageTimeoutPtr(hwnd, 0x0080 /* WM_SETICON */, (IntPtr)0 /* ICON_SMALL */, small, 0x0002, 1000, out r);
+                                if (big != IntPtr.Zero) SendMessageTimeoutPtr(hwnd, 0x0080 /* WM_SETICON */, (IntPtr)1 /* ICON_BIG */, big, 0x0002, 1000, out r);
+                            }
                             return true;
                         }, IntPtr.Zero);
                         System.Threading.Thread.Sleep(500);
                     }
                 }
                 catch (Exception) { }
+                // No window of ours is left: the icons can go.
+                if (small != IntPtr.Zero) DestroyIcon(small);
+                if (big != IntPtr.Zero) DestroyIcon(big);
             });
             t.IsBackground = true;
             t.Name = "larp-title";

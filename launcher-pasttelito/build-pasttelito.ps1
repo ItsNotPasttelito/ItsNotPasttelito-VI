@@ -126,8 +126,8 @@ if ($Package) {
     $third = @(
         'ItsNotPasttelito VI includes larp in its larp\ folder.',
         '',
-        'larp v1.1.6 (commit c048b3a), GPL-3.0-or-later.',
-        'Source code: https://github.com/gamingwithhomie/larp/tree/v1.1.6',
+        'larp v1.1.12 (commit 0890fd3), GPL-3.0-or-later.',
+        'Source code: https://github.com/gamingwithhomie/larp/tree/v1.1.12',
         '',
         'The NVIDIA (DLSS), AMD (FSR) and Microsoft (D3D12, Visual C++ runtime) DLLs in larp\bin come',
         "unchanged from larp's official package, each under its own licence."

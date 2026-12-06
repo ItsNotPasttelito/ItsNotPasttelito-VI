@@ -28,9 +28,9 @@ concurrency:
 
 env:
   # The engine: larp's official Windows NVIDIA package (GPL-3.0-or-later; source at the tag).
-  LARP_TAG: v1.1.6
-  LARP_ZIP: larp-v1.1.6-windows-nvidia-FULL.zip
-  LARP_SHA256: 05085673fa30bb66be41a47a4c8bc010a8966e5ff83d64bdae4064233a4ffb20
+  LARP_TAG: v1.1.12
+  LARP_ZIP: larp-v1.1.12-windows-nvidia-FULL.zip
+  LARP_SHA256: 26eab6af6213767b671ca43051541e0bad38ee9a826b1352a8aa4a9d1e2b02bd
 
 jobs:
   release:
