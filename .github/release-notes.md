@@ -1,6 +1,8 @@
 ## ItsNotPasttelito VI {TAG}
 
-### What's new in v1.0.7
+> **Open the launcher's Settings (the gear) before you start: there are new options you can set before opening the game (console, frame rate, full screen, mod menu...).**
+
+### What's new
 
 #### New engine: larp
 
@@ -8,6 +10,15 @@
 - **Picture settings (resolution, DLSS/FSR, frame generation, the game's language...) are now in the game: press F10.** F9 shows the performance, F7 switches to first person.
 - The launcher keeps the console (Series S or X), the frame rate (30, 40 or 60), the texture budget, the intro and **full screen** (on by default; off, the game opens in a window). The game window is now called **ItsNotPasttelito VI**.
 - To change the keys: copy `controls.example.ini` as `controls.ini` inside the launcher's `larp` folder.
+
+#### Mod menu (experimental)
+
+- **New: an optional mod menu ([Kerosene](https://github.com/ACDevkit/Kerosene), on [ViceHook](https://github.com/0x000NULL/vicehook)), with story-mode cheats:** weapons, vehicles, character and outfits, NPCs, teleport (over 1,400 places), noclip, free camera, weather and more.
+- **It comes off. Turn it on in Settings → Mod menu; off, nothing is loaded and the game runs as always.**
+- In the game **F4** opens it (on a pad: RB + d-pad left); noclip with **F11**. Its keys do not clash with larp's (F5 to F10). The menu is in English.
+- It is experimental: it may cause errors and affect your saves if you save with something changed. The launcher warns you when you turn it on and when you play (with "do not show again"), and keeps a copy of your saves at every start.
+- If you send a report with the mod menu on, it carries the end of its log (`ViceHook.log`) too.
+- Kerosene and ViceHook are MIT and built from their source by GitHub Actions (pinned commits). Thanks to their authors.
 
 #### Shaders
 
@@ -40,7 +51,9 @@
 Found a bug? Report it in the **#bugs-report** channel of [our Discord](https://discord.gg/CtDcumvRTD). If you like the project, **a star on GitHub helps us a lot** ⭐
 
 <details>
-<summary><b>Novedades de la v1.0.7 (español)</b></summary>
+<summary><b>Novedades (español)</b></summary>
+
+> **Abre los Ajustes del launcher (el engranaje) antes de empezar: hay opciones nuevas que puedes configurar antes de abrir el juego (consola, FPS, pantalla completa, mod menu...).**
 
 #### Nuevo motor: larp
 
@@ -48,6 +61,15 @@ Found a bug? Report it in the **#bugs-report** channel of [our Discord](https://
 - **Los ajustes de imagen (resolución, DLSS/FSR, frame gen, idioma del juego...) están ahora dentro del juego: pulsa F10.** F9 muestra el rendimiento, F7 cambia a primera persona.
 - En el launcher quedan la consola (Series S o X), los FPS (30, 40 o 60), el presupuesto de texturas, la intro y la **pantalla completa** (activada por defecto; apagada, el juego se abre en ventana). La ventana del juego ahora se llama **ItsNotPasttelito VI**.
 - Para cambiar las teclas: copia `controls.example.ini` como `controls.ini` dentro de la carpeta `larp` del launcher.
+
+#### Mod menu (experimental)
+
+- **Nuevo: mod menu opcional ([Kerosene](https://github.com/ACDevkit/Kerosene), sobre [ViceHook](https://github.com/0x000NULL/vicehook)), con trucos para el modo historia:** armas, vehículos, personaje y ropa, NPCs, teletransporte (más de 1.400 lugares), noclip, cámara libre, clima y más.
+- **Viene apagado. Se activa en Ajustes → Mod menu; apagado no se carga nada y el juego va igual que siempre.**
+- En el juego se abre con **F4** (en el mando: RB + cruceta izquierda); noclip con **F11**. Sus teclas no chocan con las de larp (F5 a F10). El menú está en inglés.
+- Es experimental: puede dar errores y afectar a tus partidas si guardas con algo cambiado. El launcher te avisa al activarlo y al jugar (con "no volver a mostrar"), y guarda una copia de tus partidas en cada inicio.
+- Si envías un informe con el mod menu activado, lleva también el final de su registro (`ViceHook.log`).
+- Kerosene y ViceHook son MIT y los compila GitHub Actions desde su código (commits fijados). Gracias a sus autores.
 
 #### Shaders
 
@@ -89,7 +111,7 @@ of the game's Xbox Series files on a PC. **No game files are included.**
 
 `ItsNotPasttelito-VI-{TAG}.zip` (below, under *Assets*) holds:
 
-- `ItsNotPasttelito VI.exe` — the launcher (console, frame rate, shaders, updates, save copies);
+- `ItsNotPasttelito VI.exe` — the launcher (console, frame rate, full screen, shaders, the optional mod menu, updates, save copies);
 - `larp\` — larp v1.1.6, the official package (it is what runs the game);
 - `README.md`, `LICENSE` (GPL-3.0-or-later) and `THIRD-PARTY.txt`.
 
@@ -120,5 +142,6 @@ dark parts in some scenes, and crashes.
 ### Credits
 
 [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp) (the engine, GPL-3.0-or-later; source of v1.1.6 at its tag),
-Marvisak/VIctory (the original project), trustno1-coder/VIctory-NVIDIA (the base of earlier versions)
+Marvisak/VIctory (the original project), trustno1-coder/VIctory-NVIDIA (the base of earlier versions),
+[ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) and [0x000NULL/vicehook](https://github.com/0x000NULL/vicehook) (the optional mod menu, MIT)
 and every contributor named in the README. The NVIDIA DLSS and AMD FSR files come inside larp's official package, under their own licences.

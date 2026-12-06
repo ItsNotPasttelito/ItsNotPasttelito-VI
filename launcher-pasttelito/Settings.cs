@@ -68,6 +68,10 @@ namespace Pasttelito
         /// Full screen at the start (LARP_DISPLAY_MODE=borderless, larp's own borderless full screen); off:
         /// not set, so larp's F10 `display_mode` decides. On by default.
         public bool Fullscreen { get { return Get("Fullscreen", "1") == "1"; } set { Set("Fullscreen", value ? "1" : "0"); } }
+        /// The mod menu (Kerosene on ViceHook, larp's mods loader). Off by default; off: LARP_NO_MODS=1.
+        public bool ModMenu { get { return Get("ModMenu", "0") == "1"; } set { Set("ModMenu", value ? "1" : "0"); } }
+        /// The notice at JUGAR while the mod menu is on ("do not show it again" clears it).
+        public bool ModMenuPlayNotice { get { return Get("ModMenuPlayNotice", "1") == "1"; } set { Set("ModMenuPlayNotice", value ? "1" : "0"); } }
         /// "normal", "above", "high" (the launcher raises larp's processes).
         public string Priority { get { return Get("Priority", "above"); } set { Set("Priority", value); } }
         /// "en" (the default, as the launcher first opens) or "es".

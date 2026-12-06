@@ -5,8 +5,9 @@
 #   copied to target\pasttelito\larp\ without data, cache, logs, game-dir.txt, options.ini nor the .cmd files.
 # -Version: the launcher's version (the GitHub release's tag must be the same, e.g. v1.0.1).
 # -Repo: the GitHub repository the launcher looks for updates in ("owner/name"; empty: no updates).
+# -ModMenu: the folder build-modmenu.ps1 made (ViceHook.dll, plugins\, licenses\), copied to larp\mods\.
 # -Package: also the zip to attach to the GitHub release (target\pasttelito-release\ItsNotPasttelito-VI-<version>.zip).
-param([string]$Larp = '', [string]$Version = '1.0.0', [string]$Repo = '', [switch]$Package)
+param([string]$Larp = '', [string]$ModMenu = '', [string]$Version = '1.0.0', [string]$Repo = '', [switch]$Package)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $root = Split-Path $here -Parent
@@ -98,6 +99,16 @@ if ($Larp) {
     }
     Write-Host "larp copied beside it: $larpOut"
 }
+if ($ModMenu) {
+    # The optional mod menu: larp loads mods\ViceHook.dll itself, ViceHook loads mods\plugins\*.asi.
+    $mfrom = (Resolve-Path -LiteralPath $ModMenu).Path.TrimEnd('\')
+    if (-not (Test-Path (Join-Path $mfrom 'ViceHook.dll')) -or -not (Test-Path (Join-Path $mfrom 'plugins\Kerosene.asi'))) { throw "-ModMenu: no ViceHook.dll or plugins\Kerosene.asi in $mfrom" }
+    $modsOut = Join-Path $larpOut 'mods'
+    if (Test-Path $modsOut) { Remove-Item -Recurse -Force $modsOut }
+    New-Item -ItemType Directory -Force $modsOut | Out-Null
+    Copy-Item -Path (Join-Path $mfrom '*') -Destination $modsOut -Recurse -Force
+    Write-Host "mod menu copied: $modsOut"
+}
 Write-Host "Built: $exe (version $Version, updates: $(if ($Repo) { $Repo } else { 'none' }))"
 
 if ($Package) {
@@ -120,7 +131,14 @@ if ($Package) {
         '',
         'The NVIDIA (DLSS), AMD (FSR) and Microsoft (D3D12, Visual C++ runtime) DLLs in larp\bin come',
         "unchanged from larp's official package, each under its own licence."
-    ) -join "`r`n"
+    )
+    if (Test-Path (Join-Path $larpOut 'mods\ViceHook.dll')) {
+        $third += @('', 'The optional mod menu in larp\mods (off by default) is built from source by build-modmenu.ps1:',
+            '  ViceHook (MIT) - https://github.com/0x000NULL/vicehook (larp-support branch of https://github.com/ACDevkit/vicehook),',
+            '  Kerosene (MIT) - https://github.com/ACDevkit/Kerosene, MinHook (BSD-2-Clause) - https://github.com/TsudaKageyu/minhook.',
+            '  Their licences and third-party notes: larp\mods\licenses\.')
+    }
+    $third = $third -join "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage 'THIRD-PARTY.txt'), $third + "`r`n")
     $zip = Join-Path $rel "ItsNotPasttelito-VI-$Version.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }

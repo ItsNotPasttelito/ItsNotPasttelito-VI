@@ -46,6 +46,8 @@ namespace Pasttelito
         readonly HashSet<int> raised = new HashSet<int>();
 
         Action dialogYesAction, dialogNoAction;
+        CheckBox dialogCheck;
+        bool dialogEscNothing;  // Esc closes this dialog without either answer
 
         // The background's slow drift (as a console's home screen does)
         System.Windows.Media.Animation.AnimationClock driftX, driftY;
@@ -148,6 +150,7 @@ namespace Pasttelito
             compilePercent = Part<TextBlock>("CompilePercent"); compileDetail = Part<TextBlock>("CompileDetail");
             compileNote = Part<TextBlock>("CompileNote"); settingsTitle = Part<TextBlock>("SettingsTitle");
             dialogTitle = Part<TextBlock>("DialogTitle"); dialogText = Part<TextBlock>("DialogText");
+            dialogCheck = Part<CheckBox>("DialogCheck");
             f10Hint = Part<TextBlock>("F10Hint"); f9Hint = Part<TextBlock>("F9Hint"); f7Hint = Part<TextBlock>("F7Hint");
             qualityPills = Part<WrapPanel>("QualityPills");
             settingsBody = Part<StackPanel>("SettingsBody");
@@ -366,6 +369,7 @@ namespace Pasttelito
             parts.Add(BudgetText);
             parts.Add(s.Intro ? L.T("con intro", "with intro") : L.T("sin intro", "no intro"));
             parts.Add(s.Fullscreen ? L.T("pantalla completa", "full screen") : L.T("ventana", "window"));
+            if (s.ModMenu && Game.HasModMenu) parts.Add(L.T("mod menu (F4)", "mod menu (F4)"));
             qualitySummary.Text = string.Join("  ·  ", parts.ToArray()) + L.T("  ·  imagen, DLSS/FSR y más: F10 en el juego", "  ·  picture, DLSS/FSR and more: F10 in the game");
         }
 
@@ -463,9 +467,16 @@ namespace Pasttelito
             {
                 // Once: what to expect, and where the settings are now.
                 s.Set("FirstPlayNotice", "1"); SaveQuietly();
-                Ask(NoticeTitle, NoticeText, L.T("Entendido, ¡a jugar!", "Got it, let's play!"), null, Launch, null);
+                Ask(NoticeTitle, NoticeText, L.T("Entendido, ¡a jugar!", "Got it, let's play!"), null, LaunchChecked, null);
                 return;
             }
+            LaunchChecked();
+        }
+
+        /// Launch, after the mod menu's notice when it is on (and not turned off with "do not show again").
+        void LaunchChecked()
+        {
+            if (s.ModMenu && Game.HasModMenu && s.ModMenuPlayNotice) { AskModMenuPlay(Launch); return; }
             Launch();
         }
 
@@ -1187,6 +1198,24 @@ namespace Pasttelito
                    L.T("El juego se abre a pantalla completa (sin bordes, la de larp). Apagado, se abre en ventana; en el juego también se cambia con F10 (modo de pantalla).",
                        "The game opens in full screen (borderless, larp's own). Off, it opens in a window; in the game F10 (display mode) changes it too."), s.Fullscreen, v => s.Fullscreen = v);
 
+            Header(L.T("Mod menu (experimental)", "Mod menu (experimental)"));
+            CheckBox modSwitch = null;
+            modSwitch = Switch(L.T("Activar el mod menu (Kerosene)", "Turn on the mod menu (Kerosene)"),
+                   Game.HasModMenu
+                       ? L.T("Trucos en el modo historia: F4 abre el menú en el juego (o RB + cruceta izquierda en el mando); F11 noclip. El menú está en inglés. Apagado, no se carga nada y el juego va igual que siempre.",
+                             "Cheats in story mode: F4 opens the menu in the game (or RB + d-pad left on a pad); F11 noclip. Off, nothing is loaded and the game runs as always.")
+                       : L.T("Esta instalación no trae el mod menu (falta larp\\mods\\ViceHook.dll o plugins\\Kerosene.asi). Activado o no, no se carga nada.",
+                             "This install has no mod menu (larp\\mods\\ViceHook.dll or plugins\\Kerosene.asi is missing). On or off, nothing is loaded."),
+                   s.ModMenu, v =>
+                   {
+                       if (!v) { s.ModMenu = false; SaveQuietly(); ShowSummary(); return; }
+                       if (s.ModMenu) return;
+                       AskModMenuOn(() => { s.ModMenu = true; s.ModMenuPlayNotice = true; SaveQuietly(); ShowSummary(); },
+                                    () => { modSwitch.IsChecked = false; });
+                   });
+            Note(L.T("Kerosene (ACDevkit/Kerosene) y ViceHook (0x000NULL/vicehook), MIT, compilados desde su código. Sus ajustes y su registro (ViceHook.log) quedan en larp\\mods del launcher.",
+                     "Kerosene (ACDevkit/Kerosene) and ViceHook (0x000NULL/vicehook), MIT, built from their source. Their settings and log (ViceHook.log) stay in the launcher's larp\\mods."), null);
+
             Header(L.T("En el juego", "In the game"));
             Note(L.T("F10 abre los ajustes de larp: resolución, DLSS o FSR y su modo, frame gen, Reflex, idioma del juego y más. Se aplican al momento y larp los guarda en su carpeta de datos (data\\7952987A\\settings.ini); el launcher no los toca.",
                      "F10 opens larp's settings: resolution, DLSS or FSR and its mode, frame gen, Reflex, the game's language and more. They apply at once and larp keeps them in its data folder (data\\7952987A\\settings.ini); the launcher does not touch them."), null);
@@ -1316,8 +1345,57 @@ namespace Pasttelito
             dialogNo.Visibility = no == null ? Visibility.Collapsed : Visibility.Visible;
             dialogYesAction = onYes;
             dialogNoAction = onNo;
+            dialogCheck.Visibility = Visibility.Collapsed;
+            dialogCheck.IsChecked = false;
+            dialogEscNothing = false;
             overlayDialog.Visibility = Visibility.Visible;
             dialogYes.Focus();
+        }
+
+        // ---- The mod menu's notices -----------------------------------------------------------------
+
+        string ModMenuRisks()
+        {
+            return L.T("• Son trucos: pueden estropear la experiencia de la historia, y es tentador activar cosas mientras juegas.\n" +
+                       "• Es experimental: pueden surgir errores, fallos o cierres del juego.\n" +
+                       "• Puede afectar a tus partidas guardadas si guardas con algo cambiado. El launcher guarda una copia de tus partidas cada vez que juegas (Ajustes > Carpetas y archivos).\n" +
+                       "• Solo modo historia, sin conexión.",
+                       "• They are cheats: they can spoil the story, and it is tempting to turn things on while you play.\n" +
+                       "• It is experimental: errors, glitches or game crashes may happen.\n" +
+                       "• It can affect your saves if you save with something changed. The launcher keeps a copy of your saves every time you play (Settings > Folders and files).\n" +
+                       "• Story mode only, offline.");
+        }
+
+        void AskModMenuOn(Action yes, Action no)
+        {
+            string text = L.T("El mod menu (Kerosene) permite trucos: armas, vehículos, personaje, teletransporte, noclip, clima y más. F4 lo abre en el juego.\n\n",
+                              "The mod menu (Kerosene) gives cheats: weapons, vehicles, character, teleport, noclip, weather and more. F4 opens it in the game.\n\n")
+                          + ModMenuRisks();
+            List<string> other = Game.OtherMods();
+            if (other.Count > 0)
+            {
+                var names = new List<string>();
+                foreach (string f in other) names.Add(f);
+                text += L.T("\n\nAtención: con el mod menu activado, larp también carga estos mods de fuera del launcher:\n",
+                            "\n\nNote: with the mod menu on, larp also loads these mods from outside the launcher:\n")
+                        + string.Join("\n", names.ToArray());
+            }
+            Ask(L.T("¿Activar el mod menu?", "Turn on the mod menu?"), text,
+                L.T("Activar", "Turn on"), L.T("Cancelar", "Cancel"), yes, no);
+        }
+
+        /// At JUGAR with the mod menu on: Continue, or turn it off and play; "do not show again".
+        void AskModMenuPlay(Action play)
+        {
+            Ask(L.T("El mod menu está activado", "The mod menu is on"),
+                L.T("El juego se abrirá con el mod menu (F4 en el juego).\n\n", "The game will open with the mod menu (F4 in the game).\n\n") + ModMenuRisks()
+                    + L.T("\n\nPuedes desactivarlo ahora o cuando quieras en Ajustes.", "\n\nYou can turn it off now, or any time in Settings."),
+                L.T("Continuar", "Continue"), L.T("Desactivar y jugar", "Turn off and play"),
+                () => { if (dialogCheck.IsChecked == true) { s.ModMenuPlayNotice = false; SaveQuietly(); } play(); },
+                () => { s.ModMenu = false; if (dialogCheck.IsChecked == true) s.ModMenuPlayNotice = false; SaveQuietly(); ShowSummary(); play(); });
+            dialogCheck.Content = L.T("No volver a mostrar este aviso", "Do not show this again");
+            dialogCheck.Visibility = Visibility.Visible;
+            dialogEscNothing = true;
         }
 
         void Message(string title, string text)
@@ -1346,7 +1424,13 @@ namespace Pasttelito
             {
                 if (overlayDialog.Visibility == Visibility.Visible)
                 {
-                    if (dialogYes.IsEnabled) CloseDialog(false);
+                    if (dialogEscNothing)
+                    {
+                        overlayDialog.Visibility = Visibility.Collapsed;
+                        dialogYesAction = dialogNoAction = null;
+                        dialogEscNothing = false;
+                    }
+                    else if (dialogYes.IsEnabled) CloseDialog(false);
                     e.Handled = true;
                 }
                 else if (overlaySettings.Visibility == Visibility.Visible) { CloseSettings(); e.Handled = true; }

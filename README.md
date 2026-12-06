@@ -85,6 +85,7 @@ The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.7.zip` contains
 - **ItsNotPasttelito** develops the launcher. Contributions, translations and hardware reports are welcome. [Contributing](CONTRIBUTING.md)
 - **gamingwithhomie and contributors** maintain larp, based on **Marvisak’s VIctory** and incorporating work from **Darner**. [larp credits and source](https://github.com/gamingwithhomie/larp/tree/v1.1.6) · [VIctory](https://github.com/Marvisak/VIctory)
 - Earlier launcher releases used **trustno1-coder’s VIctory-NVIDIA**, based on **readmet3xt-lab’s foxhound**. [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) · [foxhound](https://github.com/readmet3xt-lab/foxhound)
+- The optional mod menu is **ACDevkit’s Kerosene** on **0x000NULL’s ViceHook** (with **TsudaKageyu’s MinHook**), all MIT, built from their source. [Kerosene](https://github.com/ACDevkit/Kerosene) · [ViceHook](https://github.com/0x000NULL/vicehook)
 - This project and larp use **GPL-3.0-or-later**. The NVIDIA, AMD and Microsoft components supplied in larp’s official package retain their own licenses. The ZIP includes `LICENSE` and `THIRD-PARTY.txt`. [License](LICENSE)
 - VIctory-NVIDIA also credits [fxceless](https://github.com/fxceless/victory-fork), [avatarmanz](https://github.com/avatarmanz/VIctory-7900XTX), [Belobug](https://github.com/Belobug/VIctory-Belobug-AMD), [DexNom](https://github.com/DexNom/VIctory) and [CGBJ (cool_fox)](https://github.com/codec-d/cool_fox).
 
@@ -98,4 +99,4 @@ The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.7.zip` contains
 
 ## Community
 
-💬 [Official Discord](https://discord.gg/JNZsKbdXVs)
+💬 [Official Discord](https://discord.gg/CtDcumvRTD)

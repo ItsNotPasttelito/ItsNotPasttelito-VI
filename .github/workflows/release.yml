@@ -86,13 +86,22 @@ jobs:
           Expand-Archive -Path "target\$env:LARP_ZIP" -DestinationPath target\larp-full -Force
           if (-not (Test-Path target\larp-full\Larp\bin\larp.exe)) { throw 'no Larp\bin\larp.exe in the package' }
 
+      # The optional mod menu (off by default in the launcher): ViceHook + Kerosene + MinHook, each
+      # cloned at a pinned commit and built from source with MSVC (launcher-pasttelito\build-modmenu.ps1).
+      - name: Build the mod menu
+        if: steps.v.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-modmenu.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build the launcher and the zip
         if: steps.v.outputs.skip != 'true'
         shell: pwsh
         run: |
           $version = '${{ steps.v.outputs.tag }}'.TrimStart('v')
           powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 `
-            -Larp target\larp-full\Larp -Version $version -Repo '${{ github.repository }}' -Package
+            -Larp target\larp-full\Larp -ModMenu target\modmenu -Version $version -Repo '${{ github.repository }}' -Package
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $zip = "target\pasttelito-release\ItsNotPasttelito-VI-$version.zip"
           if (-not (Test-Path $zip)) { throw "no zip at $zip" }
@@ -107,6 +116,8 @@ jobs:
             ${{ env.ZIP }}
             target/pasttelito/ItsNotPasttelito VI.exe
             target/pasttelito/larp/bin/larp.exe
+            target/pasttelito/larp/mods/ViceHook.dll
+            target/pasttelito/larp/mods/plugins/Kerosene.asi
 
       - name: Publish the release
         if: steps.v.outputs.skip != 'true'

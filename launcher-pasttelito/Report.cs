@@ -85,7 +85,8 @@ namespace Pasttelito
                                            hw.GpuName, hw.VramGb, hw.DriverVersion, hw.RamGb, hw.WindowsBuild));
             string larp = Game.LarpVersion;
             o.AppendLine("larp " + (larp.Length > 0 ? larp : "?") + " | " + s.Console + " | LARP_FRAME_RATE " + s.FrameRate
-                         + " | stream budget " + (s.StreamBudget > 0 ? s.StreamBudget + " MB" : "default") + (s.Intro ? " | intro" : ""));
+                         + " | stream budget " + (s.StreamBudget > 0 ? s.StreamBudget + " MB" : "default") + (s.Intro ? " | intro" : "")
+                         + (s.Fullscreen ? " | full screen" : " | window") + (s.ModMenu && Game.HasModMenu ? " | MOD MENU ON" : ""));
             o.AppendLine(new string('=', 70));
 
             string crash = CrashLog(s);
@@ -154,6 +155,16 @@ namespace Pasttelito
 
             o.AppendLine("== INICIO / START ==");
             foreach (string l in first) o.AppendLine(l);
+
+            // With the mod menu on: the end of its log (ViceHook.log, beside ViceHook.dll).
+            string vh = Path.Combine(Game.ModsDir, "ViceHook.log");
+            if (s.ModMenu && File.Exists(vh))
+            {
+                var v = ReadLines(vh);
+                o.AppendLine();
+                o.AppendLine("== MOD MENU (ViceHook.log, " + v.Count + " líneas / lines) ==");
+                for (int i = Math.Max(0, v.Count - 40); i < v.Count; i++) o.AppendLine(v[i]);
+            }
 
             string text = o.ToString();
             if (text.Length > 60000) text = text.Substring(0, 60000) + "\n…";

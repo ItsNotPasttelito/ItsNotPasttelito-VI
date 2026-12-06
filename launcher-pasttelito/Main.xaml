@@ -478,6 +478,7 @@
           <StackPanel>
             <TextBlock x:Name="DialogTitle" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"/>
             <TextBlock x:Name="DialogText" Style="{StaticResource Note}" FontSize="13.5" Foreground="{StaticResource Sub}" Margin="0,10,0,0"/>
+            <CheckBox x:Name="DialogCheck" Visibility="Collapsed" Margin="0,16,0,0" FontSize="13" Foreground="{StaticResource Sub}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
               <Button x:Name="DialogNo" Style="{StaticResource Ghost}" Margin="0,0,10,0"/>
               <Button x:Name="DialogYes" Style="{StaticResource Primary}" FontSize="14.5" Padding="22,9"/>

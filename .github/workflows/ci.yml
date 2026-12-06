@@ -43,3 +43,10 @@ jobs:
           powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Version 0.0.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path 'target\pasttelito\ItsNotPasttelito VI.exe')) { throw 'no launcher built' }
+      # The optional mod menu builds from its pinned sources (MSVC).
+      - name: Build the mod menu
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-modmenu.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path 'target\modmenu\plugins\Kerosene.asi')) { throw 'no mod menu built' }

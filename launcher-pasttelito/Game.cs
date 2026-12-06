@@ -29,6 +29,35 @@ namespace Pasttelito
         public static string LarpExe { get { return Path.Combine(LarpDir, @"bin\larp.exe"); } }
         public static bool HasLarp { get { return File.Exists(LarpExe); } }
 
+        /// The optional mod menu, beside larp: larp loads mods\ViceHook.dll itself (its built-in mods\
+        /// loader, mods.rs); ViceHook then loads mods\plugins\Kerosene.asi (a subfolder larp does not read).
+        public static string ModsDir { get { return Path.Combine(LarpDir, "mods"); } }
+        public static bool HasModMenu
+        {
+            get { return File.Exists(Path.Combine(ModsDir, "ViceHook.dll")) && File.Exists(Path.Combine(ModsDir, @"plugins\Kerosene.asi")); }
+        }
+
+        /// What larp would also load with mods on: the .dll/.asi in %LOCALAPPDATA%\larp\mods (another
+        /// larp's) and in larp\bin\mods (only read; mods.rs loads all three folders).
+        public static List<string> OtherMods()
+        {
+            var list = new List<string>();
+            foreach (string dir in new[] { Path.Combine(LarpDefaultHome, "mods"), Path.Combine(LarpDir, @"bin\mods") })
+            {
+                try
+                {
+                    if (!Directory.Exists(dir)) continue;
+                    foreach (string f in Directory.GetFiles(dir))
+                    {
+                        string ext = Path.GetExtension(f).ToLowerInvariant();
+                        if (ext == ".dll" || ext == ".asi") list.Add(f);
+                    }
+                }
+                catch (Exception) { }
+            }
+            return list;
+        }
+
         /// %LOCALAPPDATA%, read each time (tests point it elsewhere); the shell's folder only when unset.
         public static string LocalAppData
         {
@@ -235,6 +264,8 @@ namespace Pasttelito
             env["LARP_PROMPTS"] = "auto";
             env["LARP_TRAINER"] = "1";
             if (s.Fullscreen && !preload) env["LARP_DISPLAY_MODE"] = "borderless";
+            // Mod menu off (and always while making shaders): larp loads no mods at all, from any folder.
+            if (!s.ModMenu || preload || !HasModMenu) env["LARP_NO_MODS"] = "1";
             if (preload) env["LARP_PRELOAD"] = "1";
             return env;
         }
