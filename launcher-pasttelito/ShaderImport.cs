@@ -27,8 +27,9 @@ namespace Pasttelito
         public const string AskedFlag = "ShaderImportAsked";
         /// The launcher version that last looked and found nothing: looked again with the next one.
         public const string LookedFlag = "ShaderImportLooked";
-        /// larp's cache scoped by card and driver, as ours, since 1.1.7.
-        public static readonly Version Since = new Version(1, 1, 7);
+        /// larp's cache scoped by card and driver since 1.1.7; 1.3.0 changed its shader keys (every shader is
+        /// translated again), so only a cache of 1.3.0 or newer is offered.
+        public static readonly Version Since = new Version(1, 3, 0);
         static readonly string[] Lists = { "created-pipelines.bin", "created-shaders.bin", "drawn-pipelines.txt", "quad-pipelines.txt" };
         public const string TmpSuffix = ".pasttelito-copy";
 
@@ -91,7 +92,7 @@ namespace Pasttelito
             return x.StartsWith(y, StringComparison.OrdinalIgnoreCase) || y.StartsWith(x, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// A larp package folder (not ours) of 1.1.7 or newer with made pipelines in its cache.
+        /// A larp package folder (not ours) of 1.3.0 or newer with made pipelines in its cache.
         public static bool IsCandidate(string dir, string ours)
         {
             try
@@ -384,8 +385,8 @@ namespace Pasttelito
                     info.Text = string.Format(L.T("larp v{0} en {1}: ya tienes todos sus shaders. No hace falta copiar nada.",
                                                   "larp v{0} in {1}: you already have all its shaders. Nothing to copy."), f.Version, f.Larp);
                 else
-                    info.Text = L.T("No se encontró otro larp (v1.1.7 o más nuevo) con shaders compilados. Si lo tienes en otra carpeta, búscala.",
-                                    "No other larp (v1.1.7 or newer) with made shaders was found. If you have it in another folder, look for it.");
+                    info.Text = L.T("No se encontró otro larp (v1.3.0 o más nuevo) con shaders compilados. Si lo tienes en otra carpeta, búscala.",
+                                    "No other larp (v1.3.0 or newer) with made shaders was found. If you have it in another folder, look for it.");
             };
 
             buttons = () =>
@@ -411,8 +412,8 @@ namespace Pasttelito
                         {
                             state.Text = Game.SamePath(dir, Game.LarpDir)
                                 ? L.T("Esa es la carpeta de larp de este launcher.", "That is this launcher's own larp folder.")
-                                : L.T("Esa carpeta no es un larp v1.1.7 o más nuevo con shaders compilados en cache\\pipelines.",
-                                      "That folder is not a larp v1.1.7 or newer with made shaders in cache\\pipelines.");
+                                : L.T("Esa carpeta no es un larp v1.3.0 o más nuevo con shaders compilados en cache\\pipelines.",
+                                      "That folder is not a larp v1.3.0 or newer with made shaders in cache\\pipelines.");
                             return;
                         }
                         state.Text = L.T("Mirando qué falta…", "Looking at what is missing…");

@@ -4,7 +4,8 @@
 #  - ViceHook loads its .asi plugins from mods\plugins\ (larp itself loads every .dll/.asi directly
 #    in mods\ but not in subfolders), so the menu is never loaded twice.
 #  - Kerosene's automatic keys under larp move off larp's own (F5 on foot, F6 mouse, F7 first
-#    person, F8 vehicle camera, F9 panel, F10 settings): menu F4, clean mode F3, ghost F2, noclip F11.
+#    person, F8 vehicle camera, F9 panel, F10 settings; larp 1.3.0 still has them): menu F4, clean mode F3,
+#    ghost F2, noclip F11, first person F12. F2 is only taken in GIMZZY's larp build, not in larp's own.
 #
 #   powershell -File launcher-pasttelito\build-modmenu.ps1 [-Out target\modmenu] [-Sources <folder>]
 #
@@ -21,8 +22,8 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $Out) { $Out = Join-Path $root 'target\modmenu' }
 
 $pins = @(
-    @{ Name = 'vicehook'; Url = 'https://github.com/ACDevkit/vicehook.git'; Commit = 'e64ffc95e5463583f800a0875e4b1e807792f47c' },  # larp-support: ViceHook 0.3.2 + larp
-    @{ Name = 'kerosene'; Url = 'https://github.com/ACDevkit/Kerosene.git'; Commit = '238c00f671c9e4222aaf0a7dfe09904b8032c277' },  # 0.8.1-alpha
+    @{ Name = 'vicehook'; Url = 'https://github.com/ACDevkit/vicehook.git'; Commit = '1f455cf52d5d4e4d722792cc6cebd95b3d009377' },  # larp-support: ViceHook 0.3.2 + larp, overlay over the window in front (Kerosene 0.10.0's)
+    @{ Name = 'kerosene'; Url = 'https://github.com/ACDevkit/Kerosene.git'; Commit = 'ceb9154eab26385e9837bc8ff809ce5fcecc3049' },  # 0.10.0-alpha
     @{ Name = 'minhook';  Url = 'https://github.com/TsudaKageyu/minhook.git'; Commit = '9fbd087432700d73fc571118d6a9697a36443d88' }   # v1.3.3
 )
 
@@ -54,14 +55,15 @@ Edit-Once $core 'FindFirstFileW((g_dir + L"\\*.asi").c_str(), &fd);' 'FindFirstF
 Edit-Once $core 'std::wstring path = g_dir + L"\\" + fd.cFileName;' 'std::wstring path = g_dir + L"\\plugins\\" + fd.cFileName;'
 Edit-Once $core 'return g_dir + wcsrchr(path, L''\\'');' 'return g_dir + L"\\plugins" + wcsrchr(path, L''\\'');'
 $ui = Join-Path $work 'kerosene\src\ui.cpp'
-Edit-Once $ui 'const int kAutoLarp[] = {VK_F7, VK_F8, VK_F6, VK_F11};' 'const int kAutoLarp[] = {VK_F4, VK_F3, VK_F2, VK_F11};  // ItsNotPasttelito VI: off larp''s F5-F10'
+Edit-Once $ui 'const int kAutoLarp[] = {VK_F5, VK_F8, VK_F4, VK_F11, VK_F12};' 'const int kAutoLarp[] = {VK_F4, VK_F3, VK_F2, VK_F11, VK_F12};  // ItsNotPasttelito VI: off larp''s F5-F10'
 Edit-Once $ui @'
-    if (layer() == Layer::Larp && (vk == VK_F9 || vk == VK_F10)) {
-        if (who) *who = vk == VK_F9 ? "larp's performance panel" : "larp's settings menu";
+    if (layer() == Layer::Larp && (vk == VK_F2 || vk == VK_F6 || vk == VK_F7 || vk == VK_F9 || vk == VK_F10)) {
+        if (who) *who = vk == VK_F2 ? "the mouse release in GIMZZY's larp" : vk == VK_F6 ? "larp's mouse release"
+                      : vk == VK_F7 ? "larp's first-person view" : vk == VK_F9 ? "larp's performance panel" : "larp's settings menu";
 '@ @'
     if (layer() == Layer::Larp && vk >= VK_F5 && vk <= VK_F10) {
         if (who) *who = vk == VK_F9 ? "larp's performance panel" : vk == VK_F10 ? "larp's settings menu"
-                      : vk == VK_F5 ? "larp's on-foot mode" : vk == VK_F6 ? "larp's mouse capture"
+                      : vk == VK_F5 ? "larp's on-foot mode" : vk == VK_F6 ? "larp's mouse release"
                       : vk == VK_F7 ? "larp's first-person view" : "larp's vehicle camera";
 '@
 

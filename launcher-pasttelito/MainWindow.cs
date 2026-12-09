@@ -206,7 +206,9 @@ namespace Pasttelito
             StartDrift();
             updateBadge = Part<Border>("UpdateBadge");
             updateBadgeText = Part<TextBlock>("UpdateBadgeText");
-            updateBadge.MouseLeftButtonUp += (o, e) => { if (newer != null) AskUpdate(newer); };
+            // On press, handled: the badge sits in the title bar, whose press drags the window (DragMove
+            // keeps the mouse), so a release never came to the badge and clicking it did nothing.
+            updateBadge.PreviewMouseLeftButtonDown += (o, e) => { e.Handled = true; if (newer != null) AskUpdate(newer); };
             // A quiet look for a new version, once a day at most (and at every start while the last look
             // found one not installed yet, so that its notice is not lost).
             System.Version seen;
@@ -1280,8 +1282,8 @@ namespace Pasttelito
 
             Header(L.T("Acerca de", "About"));
             string larp = Game.LarpVersion;
-            Note("ItsNotPasttelito VI " + Version + L.T(" — un launcher para larp" + (larp.Length > 0 ? " v" + larp : "") + " (gamingwithhomie/larp). Código libre bajo GPL-3.0.",
-                                                       " — a launcher for larp" + (larp.Length > 0 ? " v" + larp : "") + " (gamingwithhomie/larp). Free software under GPL-3.0."), null);
+            Note("ItsNotPasttelito VI " + Version + L.T(" — un launcher para larp" + (larp.Length > 0 ? " v" + larp : "") + " (larpcity/larp). Código libre bajo GPL-3.0.",
+                                                       " — a launcher for larp" + (larp.Length > 0 ? " v" + larp : "") + " (larpcity/larp). Free software under GPL-3.0."), null);
             Note(L.T("No incluye el juego ni nada suyo: usa tu propia copia. Los archivos de NVIDIA (DLSS), AMD (FSR) y Microsoft que hay en la carpeta larp vienen tal cual del paquete oficial de larp, cada uno con su licencia.",
                      "It includes no game and nothing of it: it uses your own copy. The NVIDIA (DLSS), AMD (FSR) and Microsoft files in the larp folder come as they are from larp's official package, each under its licence."), null);
         }

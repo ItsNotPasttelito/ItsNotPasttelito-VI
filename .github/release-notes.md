@@ -1,36 +1,35 @@
 ## ItsNotPasttelito VI {TAG}
 
-> **The first time with this version the shaders are made again (about 30 minutes): larp v1.1.7+ keeps its shader cache per graphics card and driver. Better press Make shaders before you play. It happens again when you update the graphics driver.**
+> **The first time with this version the shaders are made again (10 to 30 minutes): larp v1.3.0 changed its shader cache format. It starts slow and then speeds up; it is not stuck. Better press Make shaders before you play. It happens again when you update the graphics driver.**
 
 ### What's new
 
-#### New engine version: larp v1.1.12
+#### New engine version: larp v1.3.0
 
-- **The engine moves from [larp](https://github.com/gamingwithhomie/larp) v1.1.6 to v1.1.12**, the official package as larp's author publishes it (checked against its SHA-256): everything from v1.1.7 to v1.1.12.
-- Fixes blocky shadows and corrupted characters on NVIDIA drivers 616–620 (RTX 20, 30, 40 and 50).
-- Less stutter: the waits of about 5 seconds are gone and, from the second session on, what was already drawn stays in memory (less stutter while driving).
-- More FPS and fewer spikes (larp measured 12% more on an 8 GB RTX 3070 Ti), and more memory protection on 8–10 GB cards and 16–32 GB PCs.
-- Fixes the RAM leak, audio cuts, RTX 50 cards closing when entering the world, and NVIDIA drivers 616–620 using tens of GB of RAM to compile.
-- Series S: the default picture is capped at 1920x1080 (the interface no longer looks badly scaled) and, with DLSS or FSR, the game's TAA is skipped (less blur).
-- Direct mouse camera by default. In F10: control profiles (horn G, radio Q, lights H), keyboard or pad mode, a performance preset, multi-frame generation (RTX 40/50) and 32:9 output.
+- **The engine moves from larp v1.1.12 to [LarpCity v1.3.0](https://github.com/larpcity/larp/releases/tag/v1.3.0)**, the official package (checked against its SHA-256): everything from v1.2 and v1.3.0.
+- Fixes a crash after about 30 minutes of play ("index out of bounds").
+- Faster loading (the game's archives are read about 4x faster) and less processor use.
+- Graphics: stair-stepped shadows on NVIDIA and reflections in 4x4 squares fixed; no flicker on the car with DLSS frame generation.
+- Aircraft: throttle on W/S with the Classic keyboard layout.
+- `play.log` starts with larp's version, Windows, processor, RAM, card and driver, so bug reports tell more.
 
 #### Launcher
 
-- **If you already use original larp (v1.1.7 or newer) and made shaders there, the launcher finds them and offers to copy them**, so you do not make them again. Only once, and only if you lack more than half. Its folder is only read (nothing in it is changed or linked): each larp keeps its own.
-- Deletes only the old shader cache folder larp no longer uses (`larp\cache\pipelines\blobs`, a few GB). Once, in the background, without touching your saves.
-- The game window is called **ItsNotPasttelito VI** also while making shaders and when larp restarts itself, and carries the game's logo (taken from your own copy) in the taskbar.
-- The **Make shaders** button shows **Made ✓** when they are ready. Make them again after playing new areas or updating the driver.
+- If you already use another larp **v1.3.0 or newer** and made shaders there, the launcher offers to copy them. Older versions' ones are no longer offered: with 1.3.0 every shader is translated again.
+- When updating it deletes the replacement shaders larp 1.1.12 had and 1.3.0 no longer carries (larp would still use them).
 
-#### Mod menu (experimental)
+#### Mod menu (experimental): Kerosene 0.10.0
 
-- An optional mod menu ([Kerosene](https://github.com/ACDevkit/Kerosene), on [ViceHook](https://github.com/0x000NULL/vicehook)) with story-mode cheats. **It comes off; turn it on in Settings → Mod menu.** Off, nothing is loaded.
-- In the game **F4** opens it (on a pad: RB + d-pad left); noclip with **F11**. The menu is in English.
-- It is experimental: it may cause errors and affect your saves if you save with something changed. Spawn things one at a time.
+- **The mod menu moves from [Kerosene](https://github.com/ACDevkit/Kerosene) 0.8.1 to 0.10.0**, built by us from its source. **F4** still opens it (pad: RB + d-pad left) and **F11** is noclip; F5 to F10 are larp's.
+- Fixed the menu not showing in full screen.
+- A wardrobe for any ped (NPCs, spawned peds and models) and Jason's and Lucia's Body Shape (experimental, for game 1.0.2.1), Character Looks, and outfits are saved properly.
+- 310 animals (and controls as one), Run Speed up to 5x, No Ragdoll holds against explosions, No Trackers when spawning cars, police and service cars, every weather and snow.
+- Still experimental: it may affect your saves if you save with something changed. **It comes off; turn it on in Settings → Mod menu.**
 
 #### If the game closes
 
-- **On some PCs the game may close by itself (a graphics card error, `0x887A0005`). larp does not promise a fix yet.**
-- On NVIDIA, once, from an administrator PowerShell: `& "<launcher folder>\larp\bin\larp.exe" nv-profile --mb 2048` (`--mb 1024` on 8 GB cards). To put it back as it was: `nv-profile --remove`.
+- **On some PCs the game may close by itself (a graphics card error, `0x887A0005`).**
+- On NVIDIA, once, from an administrator PowerShell: `& "<launcher folder>\larp\bin\larp.exe" nv-profile --mb 2048` (`--mb 1024` on 8 GB cards). To put it back as it was: `nv-profile --remove`. If you made an NVIDIA Profile Inspector profile for `larp.exe` by hand, delete it: it can override this setting.
 - If it keeps happening, send us the report (**Settings → Copy report**) in **#bugs-report** on our Discord.
 
 Found a bug? Report it in the **#bugs-report** channel of [our Discord](https://discord.gg/CtDcumvRTD). If you like the project, **a star on GitHub helps us a lot** ⭐
@@ -38,42 +37,41 @@ Found a bug? Report it in the **#bugs-report** channel of [our Discord](https://
 <details>
 <summary><b>Novedades (español)</b></summary>
 
-> **La primera vez con esta versión se vuelven a compilar los shaders (unos 30 minutos): larp v1.1.7+ guarda la caché de shaders por gráfica y driver. Mejor pulsa Compilar shaders antes de jugar. Pasará de nuevo si actualizas el driver de la gráfica.**
+> **La primera vez con esta versión se vuelven a compilar los shaders (de 10 a 30 minutos): larp v1.3.0 cambió el formato de la caché de shaders. Al principio va lento y luego acelera; no está colgado. Mejor pulsa Compilar shaders antes de jugar. Pasará de nuevo si actualizas el driver de la gráfica.**
 
-#### Nueva versión del motor: larp v1.1.12
+#### Nueva versión del motor: larp v1.3.0
 
-- **El motor pasa de [larp](https://github.com/gamingwithhomie/larp) v1.1.6 a v1.1.12**, el paquete oficial tal cual lo publica su autor (comprobado con su SHA-256): trae todo lo de v1.1.7 a v1.1.12.
-- Arregla las sombras pixeladas y los personajes corruptos con los drivers NVIDIA 616–620 (RTX 20, 30, 40 y 50).
-- Menos tirones: quita las esperas de unos 5 segundos y, desde la segunda partida, guarda en memoria los gráficos que ya se dibujaron (menos tirones al conducir).
-- Más FPS y menos picos (larp midió un 12% más en una RTX 3070 Ti de 8 GB) y más protección de memoria en gráficas de 8–10 GB y PCs de 16–32 GB.
-- Arregla la fuga de RAM, los cortes del audio, el cierre de las RTX 50 al entrar al mundo y que el driver NVIDIA 616–620 gastara decenas de GB de RAM al compilar.
-- Series S: la imagen por defecto se limita a 1920x1080 (la interfaz ya no se ve mal escalada) y, con DLSS o FSR, se quita el TAA del juego (menos borroso).
-- Cámara con ratón directa por defecto. En F10: perfiles de controles (claxon G, radio Q, luces H), modo teclado o mando, preset de rendimiento, generación de varios fotogramas (RTX 40/50) y salida 32:9.
+- **El motor pasa de larp v1.1.12 a [LarpCity v1.3.0](https://github.com/larpcity/larp/releases/tag/v1.3.0)**, el paquete oficial (comprobado con su SHA-256): trae todo lo de v1.2 y v1.3.0.
+- Arregla un cierre tras unos 30 minutos de juego ("index out of bounds").
+- Carga más rápida (los archivos del juego se leen unas 4 veces más rápido) y menos uso de procesador.
+- Gráficos: sombras en escalera en NVIDIA y reflejos en cuadros de 4x4 arreglados; sin parpadeo en el coche con la generación de fotogramas de DLSS.
+- Aviones: acelerador con W/S en la distribución de teclado clásica.
+- El `play.log` empieza con la versión de larp, Windows, procesador, RAM, gráfica y driver, así los informes de errores dicen más.
 
 #### Launcher
 
-- **Si ya usas larp original (v1.1.7 o más nuevo) y compilaste shaders allí, el launcher lo detecta y te ofrece copiarlos**, para no compilarlos otra vez. Una sola vez, y solo si a ti te falta más de la mitad. Su carpeta solo se lee (no se cambia ni se enlaza nada): cada larp sigue con lo suyo.
-- Borra solo la carpeta vieja de la caché de shaders que larp ya no usa (`larp\cache\pipelines\blobs`, unos GB). Una vez, en segundo plano, sin tocar tus partidas.
-- La ventana del juego se llama **ItsNotPasttelito VI** también al compilar shaders y si larp se reinicia solo, y lleva el logo del juego (sacado de tu propia copia) en la barra de tareas.
-- El botón **Compilar shaders** muestra **Compilados ✓** cuando ya están listos. Vuelve a compilar después de jugar zonas nuevas o de actualizar el driver.
+- Si ya usas otro larp **v1.3.0 o más nuevo** y compilaste shaders allí, el launcher te ofrece copiarlos. Los de versiones anteriores ya no: con la 1.3.0 todos los shaders se vuelven a traducir.
+- Al actualizar borra los shaders de reemplazo que traía larp 1.1.12 y la 1.3.0 ya no lleva (larp los seguiría usando).
 
-#### Mod menu (experimental)
+#### Mod menu (experimental): Kerosene 0.10.0
 
-- Mod menu opcional ([Kerosene](https://github.com/ACDevkit/Kerosene), sobre [ViceHook](https://github.com/0x000NULL/vicehook)) con trucos para el modo historia. **Viene apagado; se activa en Ajustes → Mod menu.** Apagado no se carga nada.
-- En el juego se abre con **F4** (en el mando: RB + cruceta izquierda); noclip con **F11**. El menú está en inglés.
-- Es experimental: puede dar errores y afectar a tus partidas si guardas con algo cambiado. Spawnea las cosas de una en una.
+- **El mod menu pasa de [Kerosene](https://github.com/ACDevkit/Kerosene) 0.8.1 a 0.10.0**, compilado por nosotros desde su código. Sigue abriéndose con **F4** (mando: RB + cruceta izquierda) y noclip con **F11**; las teclas F5 a F10 son de larp.
+- Arreglado el menú invisible en pantalla completa.
+- Guardarropa para cualquier personaje (NPCs, peds spawneados y modelos) y Body Shape de Jason y Lucia (experimentales, para el juego 1.0.2.1), Character Looks, y los trajes se guardan bien.
+- 310 animales (y controles al ser uno), Run Speed hasta 5x, No Ragdoll aguanta explosiones, No Trackers al spawnear coches, policía y servicios, todos los climas y nieve.
+- Sigue siendo experimental: puede afectar a tus partidas si guardas con algo cambiado. **Viene apagado; actívalo en Ajustes → Mod menu.**
 
 #### Si el juego se cierra
 
-- **En algunos PCs el juego puede cerrarse solo (error de la gráfica `0x887A0005`). larp no promete arreglarlo todavía.**
-- En NVIDIA, una vez, en un PowerShell de administrador: `& "<carpeta del launcher>\larp\bin\larp.exe" nv-profile --mb 2048` (`--mb 1024` en gráficas de 8 GB). Para dejarlo como estaba: `nv-profile --remove`.
+- **En algunos PCs el juego puede cerrarse solo (error de la gráfica `0x887A0005`).**
+- En NVIDIA, una vez, en un PowerShell de administrador: `& "<carpeta del launcher>\larp\bin\larp.exe" nv-profile --mb 2048` (`--mb 1024` en gráficas de 8 GB). Para dejarlo como estaba: `nv-profile --remove`. Si hiciste a mano un perfil de NVIDIA Profile Inspector para `larp.exe`, bórralo: puede pisar este ajuste.
 - Si sigue pasando, envíanos el informe (**Ajustes → Copiar informe**) en **#bugs-report** de nuestro Discord.
 
 ¿Encontraste un bug? Repórtalo en el canal **#bugs-report** de [nuestro Discord](https://discord.gg/CtDcumvRTD). Si te gusta el proyecto, **una estrella en GitHub nos ayuda muchísimo** ⭐
 
 </details>
 
-**ItsNotPasttelito VI** is a Windows launcher for [larp](https://github.com/gamingwithhomie/larp), an experimental
+**ItsNotPasttelito VI** is a Windows launcher for [larp](https://github.com/larpcity/larp), an experimental
 compatibility layer (a fork of [Marvisak/VIctory](https://github.com/Marvisak/VIctory)). It runs **your own copy**
 of the game's Xbox Series files on a PC. **No game files are included.**
 
@@ -82,7 +80,7 @@ of the game's Xbox Series files on a PC. **No game files are included.**
 `ItsNotPasttelito-VI-{TAG}.zip` (below, under *Assets*) holds:
 
 - `ItsNotPasttelito VI.exe` — the launcher (console, frame rate, full screen, shaders, the optional mod menu, updates, save copies);
-- `larp\` — larp v1.1.12, the official package (it is what runs the game);
+- `larp\` — larp (LarpCity) v1.3.0, the official package (it is what runs the game);
 - `README.md`, `LICENSE` (GPL-3.0-or-later) and `THIRD-PARTY.txt`.
 
 Unzip it into a folder of its own (for example Documents — **not** `C:\Program Files`), keep the
@@ -111,7 +109,7 @@ dark parts in some scenes, and crashes.
 
 ### Credits
 
-[gamingwithhomie/larp](https://github.com/gamingwithhomie/larp) (the engine, GPL-3.0-or-later; source of v1.1.12 at its tag),
+[larpcity/larp](https://github.com/larpcity/larp) (the engine, GPL-3.0-or-later; source of v1.3.0 at its tag),
 Marvisak/VIctory (the original project), trustno1-coder/VIctory-NVIDIA (the base of earlier versions),
 [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) and [0x000NULL/vicehook](https://github.com/0x000NULL/vicehook) (the optional mod menu, MIT)
 and every contributor named in the README. The NVIDIA DLSS and AMD FSR files come inside larp's official package, under their own licences.

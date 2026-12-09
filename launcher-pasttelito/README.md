@@ -1,6 +1,6 @@
 # ItsNotPasttelito VI
 
-Launcher para [larp](https://github.com/gamingwithhomie/larp) (v1.1.12, incluido en la carpeta `larp`). Es una app de Windows: se abre con doble clic. *(English below.)*
+Launcher para [larp](https://github.com/larpcity/larp) (v1.3.0, incluido en la carpeta `larp`). Es una app de Windows: se abre con doble clic. *(English below.)*
 
 ## Qué hace
 

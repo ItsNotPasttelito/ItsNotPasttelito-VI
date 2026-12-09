@@ -6,7 +6,7 @@ Thanks for helping! Forks are welcome, and pull requests will be reviewed and ac
 
 1. **Fork** this repo and clone your fork.
 2. Create a branch for your change.
-3. Make your change in the C# / WPF launcher, documentation, translations or packaging. The engine is maintained in the [larp repository](https://github.com/gamingwithhomie/larp).
+3. Make your change in the C# / WPF launcher, documentation, translations or packaging. The engine is maintained in the [larp repository](https://github.com/larpcity/larp).
 4. Test it on your PC.
 5. Open a **pull request** to this repo.
 

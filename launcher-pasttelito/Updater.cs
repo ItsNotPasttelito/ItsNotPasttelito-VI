@@ -230,6 +230,7 @@ namespace Pasttelito
             {
                 if (File.Exists(AsideList))
                 {
+                    KeepMenuLocations();
                     var left = new List<string>();
                     foreach (string f in File.ReadAllLines(AsideList))
                     {
@@ -240,6 +241,55 @@ namespace Pasttelito
                     if (left.Count == 0) File.Delete(AsideList); else File.WriteAllLines(AsideList, left.ToArray());
                 }
                 if (Directory.Exists(UpdateDir)) Directory.Delete(UpdateDir, true);
+            }
+            catch (Exception) { }
+            PruneShaderReplace();
+        }
+
+        /// An update puts the new files over the old ones and deletes none, but larp uses every file in
+        /// bin\shader-replace (shader_replace.rs): a replacement larp 1.1.12 had and 1.3.0 dropped would
+        /// still be used. Only those four, by name and by their SHA-256 in larp 1.1.12's official package.
+        static readonly string[][] DroppedReplacements =
+        {
+            new[] { "0aa7934094794dbf.compute.dxil", "2b648af97334ef7a3784544820bb995d4343f3eaa5eb07496dffe0271a6f025c" },
+            new[] { "6871d6e4b3ac9a10.compute.interface", "1236a3850212853a9c51654088a3550a3f39490739e5000df7650e454bab15d0" },
+            new[] { "926c46bab3b86bd6.compute.interface", "1236a3850212853a9c51654088a3550a3f39490739e5000df7650e454bab15d0" },
+            new[] { @"heap-2097152\0aa7934094794dbf.compute.dxil", "ca5af60a68dada2c7949c11635910922b377fcad90008aa6f581e6dd9e0a1418" },
+        };
+        static void PruneShaderReplace()
+        {
+            try
+            {
+                string dir = Path.Combine(Game.LarpDir, @"bin\shader-replace");
+                if (!ShaderImport.AtLeastSince(Game.LarpVersion) || !Directory.Exists(dir)) return;
+                foreach (string[] d in DroppedReplacements)
+                {
+                    try
+                    {
+                        string f = Path.Combine(dir, d[0]);
+                        if (!File.Exists(f) || (File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0
+                            || (File.GetAttributes(Path.GetDirectoryName(f)) & FileAttributes.ReparsePoint) != 0) continue;
+                        string h;
+                        using (var sha = SHA256.Create()) using (var s = File.OpenRead(f))
+                            h = BitConverter.ToString(sha.ComputeHash(s)).Replace("-", "").ToLowerInvariant();
+                        if (h == d[1]) File.Delete(f);
+                    }
+                    catch (Exception) { } // in use (larp running): next start
+                }
+            }
+            catch (Exception) { }
+        }
+
+        /// Kerosene asks players to add their own places to its locations.txt, and an update sets the
+        /// player's copy aside (.old, deleted below) for the package's: the player's copy goes back.
+        static void KeepMenuLocations()
+        {
+            try
+            {
+                string f = Path.Combine(Game.ModsDir, @"plugins\Kerosene\locations.txt"), old = f + ".old";
+                if (!File.Exists(old)) return;
+                if (File.Exists(f) && File.ReadAllText(f) == File.ReadAllText(old)) return;
+                File.Copy(old, f, true);
             }
             catch (Exception) { }
         }

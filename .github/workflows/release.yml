@@ -28,9 +28,9 @@ concurrency:
 
 env:
   # The engine: larp's official Windows NVIDIA package (GPL-3.0-or-later; source at the tag).
-  LARP_TAG: v1.1.12
-  LARP_ZIP: larp-v1.1.12-windows-nvidia-FULL.zip
-  LARP_SHA256: 26eab6af6213767b671ca43051541e0bad38ee9a826b1352a8aa4a9d1e2b02bd
+  LARP_TAG: v1.3.0
+  LARP_ZIP: larp-v1.3.0-windows-FULL.zip
+  LARP_SHA256: 4b8e5aa91feb90ff199679624efef402dc9864d11773533fc7d075d734873be7
 
 jobs:
   release:
@@ -78,7 +78,7 @@ jobs:
         if: steps.v.outputs.skip != 'true'
         shell: pwsh
         run: |
-          $url = "https://github.com/gamingwithhomie/larp/releases/download/$env:LARP_TAG/$env:LARP_ZIP"
+          $url = "https://github.com/larpcity/larp/releases/download/$env:LARP_TAG/$env:LARP_ZIP"
           New-Item -ItemType Directory -Force target\larp-full | Out-Null
           Invoke-WebRequest -Uri $url -OutFile "target\$env:LARP_ZIP" -TimeoutSec 900
           $got = (Get-FileHash -Algorithm SHA256 "target\$env:LARP_ZIP").Hash.ToLowerInvariant()

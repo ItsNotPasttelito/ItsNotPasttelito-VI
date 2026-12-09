@@ -29,7 +29,7 @@ English | [Español](README.es.md)
 
 ## What is this?
 
-ItsNotPasttelito VI is a portable Windows launcher. Starting with **1.0.7**, it runs your own Xbox Series copy of Grand Theft Auto VI with **larp v1.1.12** (commit `0890fd3`), the community fork of Marvisak's VIctory maintained by gamingwithhomie and contributors. The launcher source lives in `launcher-pasttelito/`. [larp source for this release](https://github.com/gamingwithhomie/larp/tree/v1.1.12)
+ItsNotPasttelito VI is a portable Windows launcher. Since **1.0.10**, it runs your own Xbox Series copy of Grand Theft Auto VI with **larp (LarpCity) v1.3.0** (commit `f2d29fe`), the community fork of Marvisak's VIctory maintained by gamingwithhomie and contributors. The launcher source lives in `launcher-pasttelito/`. [larp source for this release](https://github.com/larpcity/larp/tree/v1.3.0)
 
 **Version 1.0.8** adds an optional, experimental mod menu (off by default). See [Mod menu](#mod-menu).
 
@@ -101,11 +101,11 @@ On NVIDIA it is usually the driver's shader memory (512 MB by default). Fix it o
 
 Use `--mb 1024` on 8–10 GB graphics cards.
 
-To report a bug, use **Settings → Copy report** in the launcher and paste it in #bugs-report on [Discord](https://discord.gg/CtDcumvRTD) or in a [GitHub issue](https://github.com/ItsNotPasttelito/ItsNotPasttelito-VI/issues/new/choose). If needed, also attach `play.log`, `play.log.err`, `crashes.log` and `launcher-errores.txt` (paths in the table above). Say which graphics card, VRAM, driver, Windows version, launcher version, console profile (S/X) and whether the mod menu was on. [larp troubleshooting](https://github.com/gamingwithhomie/larp/blob/v1.1.12/docs/troubleshooting-and-crashes.md)
+To report a bug, use **Settings → Copy report** in the launcher and paste it in #bugs-report on [Discord](https://discord.gg/CtDcumvRTD) or in a [GitHub issue](https://github.com/ItsNotPasttelito/ItsNotPasttelito-VI/issues/new/choose). If needed, also attach `play.log`, `play.log.err`, `crashes.log` and `launcher-errores.txt` (paths in the table above). Say which graphics card, VRAM, driver, Windows version, launcher version, console profile (S/X) and whether the mod menu was on. [larp troubleshooting](https://github.com/larpcity/larp/blob/v1.3.0/docs/troubleshooting-and-crashes.md)
 
 ## Build it yourself
 
-Download `larp-v1.1.12-windows-nvidia-FULL.zip` and extract it. From the root of this repository on Windows, pass the extracted `Larp` folder containing `bin\larp.exe` to the launcher build script. It uses the C# compiler included with .NET Framework on Windows. [Official larp v1.1.12 release](https://github.com/gamingwithhomie/larp/releases/tag/v1.1.12)
+Download `larp-v1.3.0-windows-FULL.zip` and extract it. From the root of this repository on Windows, pass the extracted `Larp` folder containing `bin\larp.exe` to the launcher build script. It uses the C# compiler included with .NET Framework on Windows. [Official larp v1.3.0 release](https://github.com/larpcity/larp/releases/tag/v1.3.0)
 
 Mod menu (optional; needs Visual Studio 2022 or Build Tools with C++):
 
@@ -126,7 +126,7 @@ The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.9.zip` contains
 ## Credits and license
 
 - **ItsNotPasttelito** develops the launcher. Contributions, translations and hardware reports are welcome. [Contributing](CONTRIBUTING.md)
-- **gamingwithhomie and contributors** maintain larp, based on **Marvisak's VIctory** and incorporating work from **Darner**. [larp credits and source](https://github.com/gamingwithhomie/larp/tree/v1.1.12) · [VIctory](https://github.com/Marvisak/VIctory)
+- **gamingwithhomie and contributors** maintain larp, based on **Marvisak's VIctory** and incorporating work from **Darner**. [larp credits and source](https://github.com/larpcity/larp/tree/v1.3.0) · [VIctory](https://github.com/Marvisak/VIctory)
 - Earlier launcher releases used **trustno1-coder's VIctory-NVIDIA**, based on **readmet3xt-lab's foxhound**. [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) · [foxhound](https://github.com/readmet3xt-lab/foxhound)
 - The optional mod menu is **ACDevkit's Kerosene** on **0x000NULL's ViceHook** (with **TsudaKageyu's MinHook**), all MIT, built from their source. [Kerosene](https://github.com/ACDevkit/Kerosene) · [ViceHook](https://github.com/0x000NULL/vicehook)
 - This project and larp use **GPL-3.0-or-later**. The NVIDIA, AMD and Microsoft components supplied in larp's official package retain their own licenses. The ZIP includes `LICENSE` and `THIRD-PARTY.txt`. [License](LICENSE)

@@ -114,7 +114,7 @@ namespace Pasttelito
             catch (Exception) { return false; }
         }
 
-        /// larp's version, from the package's BUILD.txt ("larp v1.1.8 [...]" up to 1.1.8, "Larp Community Enhanced Fork v1.1.12 [...]" since), or "".
+        /// larp's version, from the package's BUILD.txt ("larp v1.1.8 [...]" up to 1.1.8, "Larp Community Enhanced Fork v1.1.12 [...]", "LarpCity v1.3.0 [...]" since 1.3.0), or "".
         public static string LarpVersion { get { return LarpVersionIn(LarpDir); } }
 
         /// The same, of the larp package in `dir` (its BUILD.txt), or "".
@@ -124,7 +124,8 @@ namespace Pasttelito
             {
                 string f = Path.Combine(dir, "BUILD.txt");
                 if (!File.Exists(f) || new FileInfo(f).Length > 65536) return "";
-                Match m = Regex.Match(File.ReadAllText(f), @"\blarp\b[^\r\n]*?\bv([0-9]+\.[0-9][0-9A-Za-z.\-]*)", RegexOptions.IgnoreCase);
+                // "LarpCity v1.3.0 - Windows NVIDIA (FULL)" since 1.3.0 (larpcity/larp).
+                Match m = Regex.Match(File.ReadAllText(f), @"\blarp(?:city)?\b[^\r\n]*?\bv([0-9]+\.[0-9][0-9A-Za-z.\-]*)", RegexOptions.IgnoreCase);
                 return m.Success ? m.Groups[1].Value : "";
             }
             catch (Exception) { return ""; }
