@@ -25,7 +25,7 @@ namespace Pasttelito
 
         /// larp's package: <launcher>\larp (bin\larp.exe, bin\dlss, bin\fsr, README.txt...). larp
         /// looks for controls.ini and mods\ in the folder above bin\ (mouse.rs, mods.rs): this one.
-        public static string LarpDir { get { return Path.Combine(LauncherDir, "larp"); } }
+        public static string LarpDir { get { return LarpVersions.PathFor(LarpVersions.Active); } }
         public static string LarpExe { get { return Path.Combine(LarpDir, @"bin\larp.exe"); } }
         public static bool HasLarp { get { return File.Exists(LarpExe); } }
 
@@ -34,7 +34,8 @@ namespace Pasttelito
         public static string ModsDir { get { return Path.Combine(LarpDir, "mods"); } }
         public static bool HasModMenu
         {
-            get { return File.Exists(Path.Combine(ModsDir, "ViceHook.dll")) && File.Exists(Path.Combine(ModsDir, @"plugins\Kerosene.asi")); }
+            // (ViceHook.dll.off: set aside while only ViceX is on; it goes back before a start with Kerosene on)
+            get { return (File.Exists(Path.Combine(ModsDir, "ViceHook.dll")) || File.Exists(Path.Combine(ModsDir, "ViceHook.dll.off"))) &&File.Exists(Path.Combine(ModsDir, @"plugins\Kerosene.asi")); }
         }
 
         /// What larp would also load with mods on: the .dll/.asi in %LOCALAPPDATA%\larp\mods (another
@@ -198,7 +199,8 @@ namespace Pasttelito
                 foreach (string d in Directory.EnumerateDirectories(f.DirectoryName, "blobs-windows-*"))
                     using (var e = Directory.EnumerateFileSystemEntries(d).GetEnumerator()) if (e.MoveNext()) { blobs = true; break; }
                 if (!blobs) return "";
-                return f.Length + "|" + f.LastWriteTimeUtc.Ticks + "|" + (driver ?? "") + "|" + LarpVersion;
+                return f.Length + "|" + f.LastWriteTimeUtc.Ticks + "|" + (driver ?? "") + "|" + LarpVersion
+                    + (LarpVersions.Active == "bundled" ? "" : "|" + LarpDir);
             }
             catch (Exception) { return ""; }
         }
@@ -218,21 +220,29 @@ namespace Pasttelito
         {
             try
             {
+                SaveTools.Recover(s);
                 if (!Directory.Exists(s.DataDir)) return;
-                string root = Path.Combine(Settings.Home, "copias-partidas");
-                string to = Path.Combine(root, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
-                bool any = false;
-                foreach (string title in Directory.GetDirectories(s.DataDir))
-                    foreach (string part in new[] { "saves", "storage" })
-                    {
-                        string from = Path.Combine(title, part);
-                        if (!Directory.Exists(from) || Directory.GetFileSystemEntries(from).Length == 0) continue;
-                        CopyTree(from, Path.Combine(to, Path.GetFileName(title), part));
-                        any = true;
-                    }
-                if (!any) return;
+                string root = Profiles.Backups;   // the active profile's
+                // Copied into a temporary folder that takes its name once whole (two in the same second: "-2"),
+                // so a copy cut short is never a backup (SaveTools.MakeBackup).
+                string made = SaveTools.MakeBackup(s, root, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture), to =>
+                {
+                    bool any = false;
+                    foreach (string title in Directory.GetDirectories(s.DataDir))
+                        foreach (string part in new[] { "saves", "storage" })
+                        {
+                            string from = Path.Combine(title, part);
+                            if (!Directory.Exists(from) || Directory.GetFileSystemEntries(from).Length == 0) continue;
+                            CopyTree(from, Path.Combine(to, Path.GetFileName(title), part));
+                            any = true;
+                        }
+                    return any;
+                });
+                if (made == null) return;
+                // Only the ones made before a start: the ones kept before a restore or an import stay.
                 var old = new List<string>(Directory.GetDirectories(root));
-                old.Sort(StringComparer.Ordinal);
+                old.RemoveAll(d => !SaveTools.StartBackupName.IsMatch(Path.GetFileName(d)));
+                old.Sort((a, b) => string.CompareOrdinal(SaveTools.OrderKey(a), SaveTools.OrderKey(b)));
                 for (int i = 0; i < old.Count - 10; i++)
                     Migration.SafeDelete(old[i], true, s.GameDir);
             }
@@ -255,8 +265,11 @@ namespace Pasttelito
         public static string CommandLine(Settings s)
         {
             var c = new StringBuilder(Quote(LarpExe)).Append(" run ").Append(Quote(TitlePath(s))).Append(" --execute");
-            if (s.Console == "series-s") c.Append(" --console series-s");
-            if (s.StreamBudget > 0) c.Append(" --stream-budget ").Append(s.StreamBudget);
+            // Only what this larp takes (an option it does not know would stop it): LarpOptions reads its help.
+            LarpOptions.Caps caps = LarpOptions.Active;
+            if (s.Console == "series-s" && caps.Has("console")) c.Append(" --console series-s");
+            if (s.StreamBudget > 0 && caps.Has("stream-budget")) c.Append(" --stream-budget ").Append(s.StreamBudget);
+            c.Append(LarpOptions.Extra(s, caps));
             c.Append(" --");
             if (!s.Intro) c.Append(" -skipToIIS");
             return c.ToString();
@@ -285,7 +298,8 @@ namespace Pasttelito
             env["LARP_TRAINER"] = "1";
             if (s.Fullscreen && !preload) env["LARP_DISPLAY_MODE"] = "borderless";
             // Mod menu off (and always while making shaders): larp loads no mods at all, from any folder.
-            if (!s.ModMenu || preload || !HasModMenu) env["LARP_NO_MODS"] = "1";
+            // ViceX on (its loader at the top of larp\mods) counts too; Kerosene off then means ViceHook set aside (ViceX.Sync).
+            if (preload || !((s.ModMenu && HasModMenu) || ViceX.On(s))) env["LARP_NO_MODS"] = "1";
             if (preload) env["LARP_PRELOAD"] = "1";
             return env;
         }
@@ -305,7 +319,15 @@ namespace Pasttelito
             Directory.CreateDirectory(s.CacheDir);
             Directory.CreateDirectory(s.DataDir);
             Directory.CreateDirectory(s.LogDir);
-            if (!preload) BackupSaves(s);
+            if (!preload) { ViceX.Sync(s); BackupSaves(s); }
+            if (!preload && s.ModMenu && HasModMenu && ViceX.Writable)
+            {
+                // Kerosene's keys written out (never its own automatic ones under larp: F5 menu, F8), and a new
+                // Kerosene watched on its first start (Kerosene.cs).
+                string vicex = ViceX.On(s) ? ViceX.OpenKeys[ViceX.GetIndex(ModsDir, "menu.open_key", ViceX.DefaultKey, ViceX.OpenKeys.Length)] : null;
+                try { Kerosene.EnsureKeys(ModsDir, vicex); } catch (Exception) { }
+                try { Kerosene.Arm(ModsDir); } catch (Exception) { }
+            }
             var p = LarpProcess.Start(LarpExe, CommandLine(s), LarpDir, ChildEnvironment(s, preload), PlayLog(s), PlayLogErr(s));
             p.WatchTitle(Art(s, "xbs_logo_44.png"), Art(s, "xbs_logo_150.png"));
             return p;

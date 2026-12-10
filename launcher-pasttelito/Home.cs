@@ -287,7 +287,9 @@ namespace Pasttelito
         ///    get-dlss.txt, get-fsr.txt, informe-para-compartir.txt} and <home>\logs when empty;
         ///  - <home>\larp\data\<title>\{saves,storage,save-backups}.copying (a copy of ours cut short)
         ///    and <home>\larp\data\<title>\{saves,storage,save-backups} when empty;
-        ///  - <home>\copias-partidas\<date> (the backups before each start beyond the newest ten);
+        ///    (the same in the active profile's data, <home>\profiles\<n>\data\<title>\...);
+        ///  - <home>\copias-partidas\<date> and the active profile's <home>\profiles\<n>\copias-partidas\<date>
+        ///    (the backups before each start beyond the newest ten);
         ///  - exactly <home>\larp\logs\play.log.err (once added to play.log).
         /// Never through a link: when the path, a folder on the way to it or anything inside it is a
         /// link (junction, symbolic link), it is not deleted.
@@ -298,13 +300,16 @@ namespace Pasttelito
             string home = Plain(Settings.Home), launcher = Plain(Game.LauncherDir), larp = Plain(Game.LarpHome);
             if (home == null) return "<home> is not a plain full path";
             string ownHome = Plain(OldOwnHome);
+            // The active profile's data and backups (<home>\profiles\<n>\...; without profiles the ones above).
+            string data = Plain(Profiles.Data), backups = Plain(Profiles.Backups);
             bool allowed = false;
             if (Under(full, ownHome, true)) allowed = WhyNotDelete(OldOwnHome, gameDir) == null;
             else if (!folder && launcher != null && (Equal(full, launcher + @"\victory.exe") || Equal(full, launcher + @"\victory.exe.old"))) allowed = true;
             else if (!folder && Equal(Path.GetDirectoryName(full), home) && Array.IndexOf(OldHomeFiles, Path.GetFileName(full)) >= 0) allowed = true;
             else if (!folder && Equal(Path.GetDirectoryName(full), home + @"\logs") && Array.IndexOf(OldLogFiles, Path.GetFileName(full)) >= 0) allowed = true;
             else if (folder && Equal(full, home + @"\logs")) allowed = Directory.Exists(full) && Directory.GetFileSystemEntries(full).Length == 0;
-            else if (folder && larp != null && Equal(Path.GetDirectoryName(Path.GetDirectoryName(full)), larp + @"\data"))
+            else if (folder && ((larp != null && Equal(Path.GetDirectoryName(Path.GetDirectoryName(full)), larp + @"\data"))
+                                || (data != null && Equal(Path.GetDirectoryName(Path.GetDirectoryName(full)), data))))
             {
                 string name = Path.GetFileName(full);
                 foreach (string p in SaveParts)
@@ -313,7 +318,7 @@ namespace Pasttelito
                     if (Equal(name, p)) allowed = Directory.Exists(full) && Directory.GetFileSystemEntries(full).Length == 0;
                 }
             }
-            else if (folder && Equal(Path.GetDirectoryName(full), home + @"\copias-partidas")) allowed = true;
+            else if (folder && (Equal(Path.GetDirectoryName(full), home + @"\copias-partidas") || (backups != null && Equal(Path.GetDirectoryName(full), backups)))) allowed = true;
             else if (!folder && larp != null && Equal(full, larp + @"\logs\play.log.err")) allowed = true;
             if (!allowed) return "not one of the paths the launcher deletes";
             foreach (string g in new[] { Game.VictoryNvidiaHome, Game.LarpDefaultHome, gameDir })

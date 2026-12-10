@@ -24,9 +24,10 @@ namespace Pasttelito
     public static class ShaderImport
     {
         /// Answered (copied, or "not now"): not asked again by itself (Settings still offers it).
-        public const string AskedFlag = "ShaderImportAsked";
+        public static string AskedFlag { get { return Flag("ShaderImportAsked"); } }
         /// The launcher version that last looked and found nothing: looked again with the next one.
-        public const string LookedFlag = "ShaderImportLooked";
+        public static string LookedFlag { get { return Flag("ShaderImportLooked"); } }
+        static string Flag(string key) { return LarpVersions.Active == "bundled" ? key : key + "." + LarpVersions.Active; }
         /// larp's cache scoped by card and driver since 1.1.7; 1.3.0 changed its shader keys (every shader is
         /// translated again), so only a cache of 1.3.0 or newer is offered.
         public static readonly Version Since = new Version(1, 3, 0);
@@ -316,6 +317,8 @@ namespace Pasttelito
         /// larp with made shaders and offers them. True when it took over (it calls `then` after).
         bool OfferShaderImport(Action then)
         {
+            string selected = LarpVersions.Active;
+            if (!ShaderImport.AtLeastSince(Game.LarpVersion)) return false;
             if (s.Has(ShaderImport.AskedFlag) || s.Get(ShaderImport.LookedFlag, "") == BuildInfo.Version) return false;
             if (System.Threading.Interlocked.Exchange(ref shaderImportTried, 1) != 0) return false;
             string ours = s.CacheDir;
@@ -327,6 +330,7 @@ namespace Pasttelito
             }).ContinueWith(t => ui.BeginInvoke(new Action(() =>
             {
                 ShaderImport.Found f = t.Exception == null ? t.Result : null;
+                if (selected != LarpVersions.Active) { then(); return; }
                 if (t.Exception != null)
                 {
                     // A passing failure (a file gone mid-look): looked again at the next start.

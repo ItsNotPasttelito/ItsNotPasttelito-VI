@@ -55,11 +55,20 @@ namespace Pasttelito
             return v;
         }
 
-        static WebClient Client()
+        sealed class TimedClient : WebClient
+        {
+            protected override WebRequest GetWebRequest(Uri uri)
+            {
+                WebRequest request = base.GetWebRequest(uri);
+                request.Timeout = 5000;
+                return request;
+            }
+        }
+        internal static WebClient Client()
         {
             // GitHub wants TLS 1.2 and a user agent.
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            var c = new WebClient();
+            var c = new TimedClient { Encoding = System.Text.Encoding.UTF8 };
             c.Headers[HttpRequestHeader.UserAgent] = "ItsNotPasttelito-VI-launcher";
             c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
             return c;
@@ -87,19 +96,28 @@ namespace Pasttelito
                     var a = o as Dictionary<string, object>;
                     if (a == null) continue;
                     string name = Str(a, "name");
-                    if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || name.IndexOf("ItsNotPasttelito", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    r.ZipName = name;
-                    r.ZipUrl = Str(a, "browser_download_url");
-                    long size; long.TryParse(Str(a, "size"), out size); r.ZipSize = size;
-                    string digest = Str(a, "digest"); // "sha256:<hex>" (GitHub fills it for new uploads)
-                    if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) r.Sha256 = digest.Substring(7).ToLowerInvariant();
+                    if (name != "ItsNotPasttelito-VI-" + r.Tag.TrimStart('v', 'V') + ".zip") continue;
+                    Release asset = ReadAsset(a);
+                    r.ZipName = asset.ZipName;
+                    r.ZipUrl = asset.ZipUrl;
+                    r.ZipSize = asset.ZipSize;
+                    r.Sha256 = asset.Sha256;
                     break;
                 }
             if (r.Version == null) throw new InvalidOperationException(L.T("La última versión publicada no tiene un número de versión válido: ", "The newest release has no valid version number: ") + r.Tag);
             return r;
         }
 
-        static string Str(Dictionary<string, object> d, string k)
+        internal static Release ReadAsset(Dictionary<string, object> a)
+        {
+            string digest = Str(a, "digest");
+            long size;
+            long.TryParse(Str(a, "size"), out size);
+            return new Release { ZipName = Str(a, "name"), ZipUrl = Str(a, "browser_download_url"), ZipSize = size,
+                Sha256 = digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest.Substring(7).ToLowerInvariant() : "" };
+        }
+
+        internal static string Str(Dictionary<string, object> d, string k)
         {
             object v;
             return d.TryGetValue(k, out v) && v != null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : "";
@@ -132,7 +150,7 @@ namespace Pasttelito
             return c;
         }
 
-        static string Sha256Of(string path)
+        internal static string Sha256Of(string path)
         {
             using (var sha = SHA256.Create())
             using (var f = File.OpenRead(path))
@@ -235,6 +253,8 @@ namespace Pasttelito
                     foreach (string f in File.ReadAllLines(AsideList))
                     {
                         if (!f.EndsWith(".old", StringComparison.OrdinalIgnoreCase)) continue;
+                        // Only what an update of ours set aside: in the launcher's folder, nowhere else.
+                        if (!Game.IsInside(f, Game.LauncherDir)) continue;
                         try { if (File.Exists(f)) File.Delete(f); }
                         catch (Exception) { left.Add(f); } // still in use: next time
                     }
@@ -260,8 +280,8 @@ namespace Pasttelito
         {
             try
             {
-                string dir = Path.Combine(Game.LarpDir, @"bin\shader-replace");
-                if (!ShaderImport.AtLeastSince(Game.LarpVersion) || !Directory.Exists(dir)) return;
+                string dir = Path.Combine(LarpVersions.Bundled, @"bin\shader-replace");
+                if (!ShaderImport.AtLeastSince(Game.LarpVersionIn(LarpVersions.Bundled)) || !Directory.Exists(dir)) return;
                 foreach (string[] d in DroppedReplacements)
                 {
                     try
@@ -286,7 +306,7 @@ namespace Pasttelito
         {
             try
             {
-                string f = Path.Combine(Game.ModsDir, @"plugins\Kerosene\locations.txt"), old = f + ".old";
+                string f = Path.Combine(LarpVersions.Bundled, @"mods\plugins\Kerosene\locations.txt"), old = f + ".old";
                 if (!File.Exists(old)) return;
                 if (File.Exists(f) && File.ReadAllText(f) == File.ReadAllText(old)) return;
                 File.Copy(old, f, true);

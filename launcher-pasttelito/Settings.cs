@@ -28,17 +28,25 @@ namespace Pasttelito
 
         readonly Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        public string Get(string key, string fallback)
+        // Each profile's own keys (ModMenu, ViceX, PlayedSeconds...: Profiles.Keys) are kept as P<n>.<key>:
+        // Get/Set/Has/Remove go to the active profile's (Profiles.Key). The Raw ones take the key as written.
+        public string Get(string key, string fallback) { return RawGet(Profiles.Key(key), fallback); }
+
+        public void Set(string key, string value) { RawSet(Profiles.Key(key), value); }
+
+        internal IEnumerable<string> Keys { get { return values.Keys; } }
+        public bool Has(string key) { return RawHas(Profiles.Key(key)); }
+
+        public void Remove(string key) { RawRemove(Profiles.Key(key)); }
+
+        internal string RawGet(string key, string fallback)
         {
             string v;
             return values.TryGetValue(key, out v) && v != null ? v : fallback;
         }
-
-        public void Set(string key, string value) { values[key] = value ?? ""; }
-
-        public bool Has(string key) { return values.ContainsKey(key); }
-
-        public void Remove(string key) { values.Remove(key); }
+        internal void RawSet(string key, string value) { values[key] = value ?? ""; }
+        internal bool RawHas(string key) { return values.ContainsKey(key); }
+        internal void RawRemove(string key) { values.Remove(key); }
 
         public void RemovePrefix(string prefix)
         {
@@ -54,7 +62,8 @@ namespace Pasttelito
         // larp's folders, outside the launcher's own (an update never touches them): fixed, under
         // %LOCALAPPDATA%\ItsNotPasttelito\larp (PASTTELITO_HOME moves them, for tests).
         public string CacheDir { get { return Path.Combine(Game.LarpHome, "cache"); } }
-        public string DataDir { get { return Path.Combine(Game.LarpHome, "data"); } }
+        /// The active profile's (<home>\profiles\<n>\data); without profiles, <home>\larp\data.
+        public string DataDir { get { return Profiles.Data; } }
         public string LogDir { get { return Path.Combine(Game.LarpHome, "logs"); } }
 
         /// "series-s" (`--console series-s`) or "series-x" (no `--console`: larp's own default).

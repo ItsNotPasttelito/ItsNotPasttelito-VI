@@ -24,11 +24,11 @@ namespace Pasttelito
         {
             bool snapshot = args.Length >= 2 && args[0] == "--snapshot";
             // Checking modes run beside an open launcher (their own lock), as a snapshot does.
-            bool checking = snapshot || (args.Length >= 1 && (args[0] == "--update-test" || args[0] == "--report" || args[0] == "--status" || args[0] == "--larp-config-test" || args[0] == "--safe-delete-test"));
+            bool checking = snapshot || (args.Length >= 1 && (args[0] == "--larp-versions-test" || args[0] == "--lv" || args[0] == "--update-test" || args[0] == "--report" || args[0] == "--status" || args[0] == "--larp-config-test" || args[0] == "--safe-delete-test"));
             bool first;
             using (var one = new Mutex(true, checking ?"Local\\ItsNotPasttelitoVI-snapshot-" + Guid.NewGuid() : "Local\\ItsNotPasttelitoVI", out first))
             {
-                if (!first && Array.IndexOf(args, "--updated") >= 0)
+                if (!first && (Array.IndexOf(args, "--updated") >= 0 || Array.IndexOf(args, "--reset") >= 0))
                 {
                     // Started by an update: the old launcher is closing; wait for it.
                     try { first = one.WaitOne(20000); }
@@ -52,9 +52,14 @@ namespace Pasttelito
                 };
                 try
                 {
-                    if (!snapshot) Updater.CleanUp();
+                    if (!snapshot && Array.IndexOf(args, "--larp-versions-test") < 0 && Array.IndexOf(args, "--lv") < 0) Updater.CleanUp();
                     Settings s = Settings.Load();
+                    LarpVersions.Config = s;
                     L.Init(s.Language);
+                    if (args.Length > 0 && args[0] == "--larp-versions-test") { LarpVersions.Test(); return 0; }
+                    StartProfiles(s);
+                    if (args.Length > 0 && args[0] == "--lv" && args.Length > 1 && args[1] == "options") { LarpOptions.Test(args.Length > 2 ? LarpVersions.PathFor(args[2]) : Game.LarpDir); Console.WriteLine("command: " + Game.CommandLine(s)); return 0; }
+                    if (args.Length > 0 && args[0] == "--lv") return LvCommands.Run(args, s, Hardware.Detect());
                     // Before anything is written: <home>\larp may not be another program's folder.
                     string problem = Game.LarpHomeProblem();
                     if (problem != null)
@@ -62,6 +67,16 @@ namespace Pasttelito
                         if (snapshot || (args.Length >= 1 && args[0].StartsWith("--"))) { Console.Error.WriteLine(problem); return 1; }
                         MessageBox.Show(problem, "ItsNotPasttelito VI", MessageBoxButton.OK, MessageBoxImage.Error);
                         return 1;
+                    }
+                    if (!checking)
+                    {
+                        try
+                        {
+                            LarpVersions.CleanStaging();
+                            if (!LarpVersions.Active.StartsWith("custom:") && !Game.AnyGameRunning()) MenuUpdate.Recover(Game.LarpDir);
+                        }
+                        catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
                     }
                     // An INI of our earlier launcher, before this version writes anything in it.
                     if (!s.Has(Migration.OldLauncherFlag))
@@ -128,7 +143,8 @@ namespace Pasttelito
                         // For checking: what the launcher sees and the start it would make, printed (nothing is started).
                         Console.WriteLine("gpu=" + hw.GpuName + " vram=" + hw.VramGb.ToString("0.0") + " driver=" + hw.DriverVersion + " ram=" + hw.RamGb.ToString("0.0"));
                         Console.WriteLine("home=" + Settings.Home + " larp-home=" + Game.LarpHome);
-                        Console.WriteLine("larp=" + Game.LarpExe + " present=" + Game.HasLarp + " version=" + Game.LarpVersion);
+                        Console.WriteLine("profile=" + Profiles.Active + " data=" + s.DataDir + " backups=" + Profiles.Backups + (Profiles.Notice.Length > 0 ? " notice=" + Profiles.Notice : ""));
+                        Console.WriteLine("larp=" + Game.LarpExe + " present=" + Game.HasLarp + " version=" + Game.LarpVersion + " source=" + LarpVersions.Source);
                         Console.WriteLine("game=" + s.GameDir + " can-preload=" + Game.CanPreload(s) + " (" + Game.PreloadList(s) + ")");
                         Console.WriteLine("cmd: " + Game.CommandLine(s));
                         foreach (var kv in Game.ChildEnvironment(s, args.Length >= 2 && args[1] == "--preload"))
@@ -198,6 +214,24 @@ namespace Pasttelito
                                     "ItsNotPasttelito VI", MessageBoxButton.OK, MessageBoxImage.Error);
                     return 1;
                 }
+            }
+        }
+
+        /// The profile in use (the first time, the saves of before moved into profile 1). Never stops the
+        /// launcher: if anything fails, the folders of before stay in use and Profiles.Notice says why.
+        static void StartProfiles(Settings s)
+        {
+            try
+            {
+                string problem = Game.LarpHomeProblem();
+                if (problem != null) { Profiles.Active = 0; Profiles.Notice = problem; return; }
+                Profiles.Initialize(s);
+            }
+            catch (Exception e)
+            {
+                Report(e);
+                Profiles.Active = 0;
+                Profiles.Notice = L.T("Los perfiles no están disponibles; se usan las carpetas de antes. ", "Profiles are not available; the previous folders are in use. ") + e.Message;
             }
         }
 

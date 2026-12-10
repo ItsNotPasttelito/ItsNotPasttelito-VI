@@ -34,7 +34,10 @@ namespace Pasttelito
             linkLog, linkStop, hwText, setupTitle, setupText, setupError, compileTitle,
             compilePhase, compilePercent, compileDetail, compileNote, settingsTitle, dialogTitle, dialogText, f10Hint, f9Hint, f7Hint;
         WrapPanel qualityPills;
-        StackPanel settingsBody;
+        StackPanel settingsBody, settingsNav;
+        ScrollViewer settingsScroll;
+        TextBlock settingsPage, settingsPageSub, settingsFooter;
+        string settingsTab = "general";
         Button btnSettings, btnMin, btnClose, btnCompile, btnPlay, btnPickGame,
             btnCompileLog, btnCompileCancel, btnSettingsDone, dialogYes, dialogNo;
         ProgressBar compileBar;
@@ -46,7 +49,7 @@ namespace Pasttelito
         readonly HashSet<int> raised = new HashSet<int>();
 
         Action dialogYesAction, dialogNoAction;
-        CheckBox dialogCheck;
+        CheckBox dialogCheck, dialogCheck2;
         bool dialogEscNothing;  // Esc closes this dialog without either answer
 
         // The background's slow drift (as a console's home screen does)
@@ -151,9 +154,15 @@ namespace Pasttelito
             compileNote = Part<TextBlock>("CompileNote"); settingsTitle = Part<TextBlock>("SettingsTitle");
             dialogTitle = Part<TextBlock>("DialogTitle"); dialogText = Part<TextBlock>("DialogText");
             dialogCheck = Part<CheckBox>("DialogCheck");
+            dialogCheck2 = Part<CheckBox>("DialogCheck2");
             f10Hint = Part<TextBlock>("F10Hint"); f9Hint = Part<TextBlock>("F9Hint"); f7Hint = Part<TextBlock>("F7Hint");
             qualityPills = Part<WrapPanel>("QualityPills");
             settingsBody = Part<StackPanel>("SettingsBody");
+            settingsNav = Part<StackPanel>("SettingsNav"); settingsScroll = Part<ScrollViewer>("SettingsScroll");
+            settingsPage = Part<TextBlock>("SettingsPage"); settingsPageSub = Part<TextBlock>("SettingsPageSub"); settingsFooter = Part<TextBlock>("SettingsFooter");
+            // The settings fill the window: their top bars move it, as the title bar does.
+            foreach (string bar in new[] { "SettingsDrag", "SettingsHead" })
+                Part<FrameworkElement>(bar).MouseLeftButtonDown += (o, e) => { if (e.ButtonState == MouseButtonState.Pressed) try { w.DragMove(); } catch (InvalidOperationException) { } };
             btnSettings = Part<Button>("BtnSettings"); btnMin = Part<Button>("BtnMin"); btnClose = Part<Button>("BtnClose");
             btnCompile = Part<Button>("BtnCompile"); btnPlay = Part<Button>("BtnPlay");
             btnPickGame = Part<Button>("BtnPickGame");
@@ -198,6 +207,8 @@ namespace Pasttelito
             w.Activated += (o, e) => UpdateDrift();
             w.Deactivated += (o, e) => UpdateDrift();
             w.KeyDown += OnKey;
+            w.PreviewKeyDown += (x, e) => RecordKey(e);
+            InitProfilesUi();
             w.Closing += OnClosing;
             w.Activated += (o, e) => { if (!running && !compiling) ShowShader(); };
 
@@ -220,7 +231,12 @@ namespace Pasttelito
             // The first time it opens: the move to larp (1.0.7), then the language, the patch notes and
             // the desktop shortcut offer.
             w.ContentRendered += (o, e) => MoveToLarp(FirstRun);
-            if (!NoPresence) StartPresence();
+            if (!NoPresence)
+            {
+                StartPresence();
+                LarpOptions.Warm();
+                if (s.Get("LarpAutoUpdates", "1") == "1") SearchLarp(false);
+            }
 
             timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Interval = TimeSpan.FromMilliseconds(1000);
@@ -285,7 +301,7 @@ namespace Pasttelito
             btnCompileLog.Content = L.T("Ver registro", "View log");
             btnCompileCancel.Content = L.T("Cancelar", "Cancel");
             settingsTitle.Text = L.T("Ajustes", "Settings");
-            btnSettingsDone.Content = L.T("Listo", "Done");
+            btnSettingsDone.ToolTip = L.T("Cerrar (Esc)", "Close (Esc)");
         }
 
         // ---- Main screen --------------------------------------------------------------------------
@@ -318,7 +334,9 @@ namespace Pasttelito
             var info = TitleInfo.Read(s.GameDir);
             gameName.Text = info.Name.Length > 0 ? info.Name : L.T("Tu juego", "Your game");
             string larp = Game.LarpVersion;
-            gameSub.Text = "Xbox Series" + (info.Version.Length > 0 ? "  ·  v" + info.Version : "") + "  ·  larp" + (larp.Length > 0 ? " v" + larp : "");
+            gameSub.Text = "Xbox Series" + (info.Version.Length > 0 ? "  ·  v" + info.Version : "") + "  ·  larp" + (larp.Length > 0 ? " v" + larp : "")
+                         + (PlayTimeText().Length > 0 ? "  ·  " + PlayTimeText() : "");
+            gameSub.ToolTip = LastPlayedText().Length > 0 ? LastPlayedText() : null;
             artBg.Source = Picture(Game.Art(s, "xbs_splash.png"), 1920) ?? Resource("Pasttelito.icon.png");
             BitmapSource logo = Picture(Game.Art(s, "xbs_logo_480.png"), 240);
             logoBox.Background = logo != null ? (Brush)new ImageBrush(logo) { Stretch = Stretch.UniformToFill } : new SolidColorBrush(Color.FromRgb(0x2A, 0x1D, 0x47));
@@ -371,7 +389,8 @@ namespace Pasttelito
             parts.Add(BudgetText);
             parts.Add(s.Intro ? L.T("con intro", "with intro") : L.T("sin intro", "no intro"));
             parts.Add(s.Fullscreen ? L.T("pantalla completa", "full screen") : L.T("ventana", "window"));
-            if (s.ModMenu && Game.HasModMenu) parts.Add(L.T("mod menu (F4)", "mod menu (F4)"));
+            if (s.ModMenu && Game.HasModMenu) parts.Add("Kerosene (" + ViceX.KeroseneKey(Game.ModsDir) + ")");
+            if (ViceX.On(s)) parts.Add("ViceX (" + ViceX.OpenKeys[ViceX.GetIndex(Game.ModsDir, "menu.open_key", ViceX.DefaultKey, ViceX.OpenKeys.Length)] + ")");
             qualitySummary.Text = string.Join("  ·  ", parts.ToArray()) + L.T("  ·  imagen, DLSS/FSR y más: F10 en el juego", "  ·  picture, DLSS/FSR and more: F10 in the game");
         }
 
@@ -470,7 +489,7 @@ namespace Pasttelito
 
         void Play()
         {
-            if (running || compiling || !GameReady || Migration.Busy || OtherGame()) return;
+            if (versionBusy || running || compiling || !GameReady || Migration.Busy || OtherGame()) return;
             if (s.Get("FirstPlayNotice", "") != "1")
             {
                 // Once: what to expect, and where the settings are now.
@@ -484,8 +503,8 @@ namespace Pasttelito
         /// Launch, after the mod menu's notice when it is on (and not turned off with "do not show again").
         void LaunchChecked()
         {
-            if (s.ModMenu && Game.HasModMenu && s.ModMenuPlayNotice) { AskModMenuPlay(Launch); return; }
-            Launch();
+            if (s.ModMenu && Game.HasModMenu && s.ModMenuPlayNotice) { AskModMenuPlay(CheckMenuAndPlay); return; }
+            CheckMenuAndPlay();
         }
 
         /// Another larp.exe or victory.exe (VIctory-NVIDIA, another larp) is open: two games at once
@@ -564,13 +583,20 @@ namespace Pasttelito
 
         void Tick()
         {
+            OfferLarp();
             List<Process> procs = Game.Running();
             // (While compiling, every larp.exe of ours is the preload, a relaunch of it included: not the game.)
             if (compiling) { foreach (Process p in procs) p.Dispose(); procs.Clear(); }
             else if (procs.Count == 0 && (started == null || started.HasExited) && File.Exists(Game.PlayLogErr(s))) Game.MergeLogs(s);
             bool alive = procs.Count > 0 || (started != null && !started.HasExited);
             if (alive) lastSeen = DateTime.Now;
+            if (alive && !compiling && startedAt > DateTime.MinValue && (DateTime.Now - keroseneLook).TotalSeconds >= 10)
+            {
+                keroseneLook = DateTime.Now;
+                try { Kerosene.WhilePlaying(Game.ModsDir, startedAt); } catch (Exception) { }
+            }
             running = alive;
+            CountPlayTime(alive && !compiling);
             if (running && s.Priority != "normal")
             {
                 foreach (Process p in procs)
@@ -594,17 +620,16 @@ namespace Pasttelito
                 if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
                 w.Activate();
                 Refresh();
+                // (Settings left open while playing: their buttons were made with the game open, disabled.)
+                BuildSettingsLater();
                 bool crashed = Report.CrashedSince(s, startedAt);
-                if (early || crashed)
+                // The first start with a new Kerosene that failed: the previous one is back, and that is what is said.
+                if (KeroseneAfterPlay(startedAt, lastSeen, crashed)) { }
+                else if (early || crashed)
                 {
-                    // Closed right after starting, or by a crash: what it printed, and a short report to share
-                    // (the crash first: a chat shows only the beginning of a long paste).
-                    Ask(crashed ? L.T("El juego se cerró por un error", "The game closed with an error")
-                                : L.T("El juego se cerró al empezar", "The game closed right after starting"),
-                        LogTail(8) + "\n\n"
-                        + L.T("Si pides ayuda, comparte el informe: lleva el error al principio y es corto.",
-                              "If you ask for help, share the report: the error comes first and it is short."),
-                        L.T("Copiar informe", "Copy report"), L.T("Cerrar", "Close"), CopyReport, null);
+                    // Closed right after starting, or by a crash: what it printed, and a short report to share;
+                    // NVIDIA's "device removed" with its fix (NvFix.cs).
+                    GameClosedNotice(crashed);
                 }
                 startedAt = DateTime.MinValue;
             }
@@ -656,7 +681,7 @@ namespace Pasttelito
 
         void AskCompile()
         {
-            if (running || compiling || !GameReady || Migration.Busy) return;
+            if (versionBusy || running || compiling || !GameReady || Migration.Busy) return;
             if (!Game.CanPreload(s))
             {
                 Message(L.T("Primero juega una vez", "Play once first"),
@@ -673,7 +698,7 @@ namespace Pasttelito
 
         void StartCompile()
         {
-            if (running || compiling || Migration.Busy) return;
+            if (versionBusy || running || compiling || Migration.Busy) return;
             queued = -1; making = -1; inputGiven = preloadDone = false; errSeen = outSeen = -1;
             compileBegan = lastLogChange = DateTime.Now;
             try
@@ -825,6 +850,7 @@ namespace Pasttelito
 
         void AskCancelCompile()
         {
+            if (larpStop != null) { larpStop.Cancel(); compilePhase.Text = L.T("Cancelando…", "Cancelling…"); btnCompileCancel.IsEnabled = false; return; }
             if (!compiling) return;
             Ask(L.T("¿Cancelar la compilación?", "Cancel making shaders?"),
                 L.T("Se cierra solo ese larp. Lo que ya está hecho se guarda y la próxima vez sigue desde ahí.", "Only that larp is closed. What is done is kept and the next time goes on from there."),
@@ -971,7 +997,7 @@ namespace Pasttelito
         void AskUpdate(Release r)
         {
             if (updating) return;
-            if (running || compiling)
+            if (versionBusy || running || compiling)
             {
                 Message(L.T("Primero cierra el juego", "Close the game first"),
                         L.T("El launcher se actualiza con el juego cerrado y sin compilar shaders.", "The launcher updates with the game closed and no shaders being made."));
@@ -1036,6 +1062,12 @@ namespace Pasttelito
         }
 
         // ---- Settings ----------------------------------------------------------------------------------------
+
+        void OpenSettings(string tab)
+        {
+            settingsTab = tab;
+            OpenSettings();
+        }
 
         void OpenSettings()
         {
@@ -1112,7 +1144,8 @@ namespace Pasttelito
         {
             var b = new Button { Content = text, Margin = new Thickness(0, 0, 10, 8), Padding = new Thickness(14, 7, 14, 7), FontSize = 13 };
             b.Style = (Style)w.FindResource("Ghost");
-            b.Click += (o, e) => click();
+            // (KeyBox passes null and adds its own Click: without this check every click on a key box failed.)
+            if (click != null) b.Click += (o, e) => click();
             return b;
         }
 
@@ -1139,9 +1172,67 @@ namespace Pasttelito
             settingsBody.Children.Add(g);
         }
 
+        /// The menu on the left of the settings, in groups: id, name (es, en), icon (Segoe MDL2), what the page has (es, en).
+        static readonly string[][] SettingsTabs = {
+            new[] { "#", "LAUNCHER", "LAUNCHER" },
+            new[] { "general", "General", "General", "", "Actualizaciones, idioma y el launcher", "Updates, language and the launcher" },
+            new[] { "profiles", "Perfiles", "Profiles", "", "Quién juega: partidas, copias y mod menus de cada uno", "Who plays: each one's saves, backups and mod menus" },
+            new[] { "files", "Carpetas y ayuda", "Folders and help", "", "Dónde está todo, registros e informe para pedir ayuda", "Where everything is, logs and a report to ask for help" },
+            new[] { "#", "JUEGO", "GAME" },
+            new[] { "game", "Juego", "Game", "", "Consola, FPS, texturas y teclas", "Console, frame rate, textures and keys" },
+            new[] { "larp", "Versiones de larp", "larp versions", "", "Instala otras versiones, cambia entre ellas o vuelve a una anterior", "Install other versions, switch between them or go back to an earlier one" },
+            new[] { "modmenu", "Mod menu", "Mod menu", "", "Kerosene y ViceX en el modo historia", "Kerosene and ViceX in story mode" },
+            new[] { "#", "INFORMACIÓN", "INFORMATION" },
+            new[] { "about", "Acerca de", "About", "", "Versión, licencias y créditos", "Version, licences and credits" } };
+
+        void ShowSettingsTab(string tab)
+        {
+            if (tab == settingsTab) return;
+            settingsTab = tab;
+            BuildSettings();
+            settingsScroll.ScrollToTop();
+        }
+
+        void BuildSettingsNav()
+        {
+            settingsNav.Children.Clear();
+            foreach (string[] t in SettingsTabs)
+            {
+                string id = t[0];
+                if (id == "#")
+                {
+                    settingsNav.Children.Add(new TextBlock { Text = L.T(t[1], t[2]), FontSize = 11, FontWeight = FontWeights.Bold,
+                        Foreground = (Brush)w.FindResource("Muted"), Margin = new Thickness(12, settingsNav.Children.Count == 0 ? 0 : 16, 0, 6) });
+                    continue;
+                }
+                if (id == settingsTab) { settingsPage.Text = L.T(t[1], t[2]); settingsPageSub.Text = L.T(t[4], t[5]); }
+                var label = new StackPanel { Orientation = Orientation.Horizontal };
+                label.Children.Add(new TextBlock { Text = t[3], FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 15,
+                                                   Width = 22, Margin = new Thickness(0, 1, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+                label.Children.Add(new TextBlock { Text = L.T(t[1], t[2]), VerticalAlignment = VerticalAlignment.Center });
+                var item = new RadioButton { Content = label, GroupName = "settingsTab", IsChecked = id == settingsTab };
+                item.Style = (Style)w.FindResource("NavItem");
+                item.Checked += (o, e) => ShowSettingsTab(id);
+                settingsNav.Children.Add(item);
+            }
+            if (newer != null)
+            {
+                var hint = new TextBlock { Text = string.Format(L.T("● Actualización {0} lista en General", "● Update {0} ready in General"), newer.Tag),
+                                           Margin = new Thickness(16, 14, 4, 0), FontSize = 12, TextWrapping = TextWrapping.Wrap };
+                hint.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8F, 0xB8));
+                settingsNav.Children.Add(hint);
+            }
+            settingsFooter.Text = "ItsNotPasttelito VI " + Version + "\nlarp " + Game.LarpVersion + " · " + LarpVersions.Source;
+        }
+
         void BuildSettings()
         {
             settingsBody.Children.Clear();
+            BuildSettingsNav();
+            if (settingsTab == "larp") { VersionSettings(); return; }
+            if (settingsTab == "profiles") { ProfilesTab(); return; }
+            if (settingsTab == "general")
+            {
 
             // Updates first, so a new version is seen at once (the user's wish); the language next.
             Header(L.T("Actualizaciones", "Updates"));
@@ -1159,29 +1250,51 @@ namespace Pasttelito
             settingsBody.Children.Add(upd);
             if (updateNote.Length > 0) Note(updateNote, null);
 
-            Header(L.T("Comunidad", "Community"));
-            Note(L.T("Novedades, ayuda y pruebas en nuestro servidor de Discord.", "News, help and testing on our Discord server."), null);
-            var community = new WrapPanel();
-            community.Children.Add(SmallButton(L.T("Unirse al Discord", "Join the Discord"), () => OpenLink(DiscordInvite)));
-            settingsBody.Children.Add(community);
 
             // Language next, so it is easy to find; it changes the whole launcher at once.
             Header(L.T("Idioma · Language", "Language · Idioma"));
             Choice(null, "lang", new[] { new[] { "en", "English", "English" }, new[] { "es", "Español", "Español" } },
                 s.Language, v => { s.Language = v; L.Init(v); SaveQuietly(); Texts(); Refresh(); BuildSettingsLater(); });
 
+            Header("Launcher");
+            Switch(L.T("Fondo en movimiento", "Moving background"), L.T("El arte del juego se mueve despacio, como en la consola.", "The game art drifts slowly, as on a console."), s.Get("MovingArt", "1") == "1", v => { s.Set("MovingArt", v ? "1" : "0"); UpdateDrift(); });
+            Switch(L.T("Minimizar el launcher al jugar", "Minimize the launcher while playing"), null, s.Get("MinimizeOnPlay", "1") == "1", v => s.Set("MinimizeOnPlay", v ? "1" : "0"));
+            Switch(L.T("Prioridad alta para el juego", "High priority for the game"), L.T("Le da preferencia al juego en el procesador.", "Gives the game the processor first."),
+                   s.Priority != "normal", v => s.Priority = v ? "above" : "normal");
+            var shortcutRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            shortcutRow.Children.Add(SmallButton(Shortcut.OnDesktop() ? L.T("Rehacer el acceso directo del escritorio", "Make the desktop shortcut again")
+                                                                      : L.T("Crear acceso directo en el escritorio", "Create a desktop shortcut"),
+                                                 () => { MakeShortcut(); BuildSettingsLater(); }));
+            settingsBody.Children.Add(shortcutRow);
+            Header(L.T("Compartir ajustes", "Share settings"));
+            Note(L.T("Guarda tus ajustes en un archivo para pasárselos a un amigo, o usa los suyos.", "Save your settings to a file to give a friend, or use theirs."), null);
+            var shareRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            shareRow.Children.Add(SmallButton(L.T("Exportar ajustes…", "Export settings…"), ExportSettings));
+            shareRow.Children.Add(SmallButton(L.T("Importar ajustes…", "Import settings…"), ImportSettings));
+            settingsBody.Children.Add(shareRow);
+            return;
+            }
+
+            if (settingsTab == "game")
+            {
             // What larp takes at its start (Larp\options.ini and its two .cmd).
             Header(L.T("Al abrir el juego (larp)", "When the game starts (larp)"));
+            LarpOptions.Caps gCaps = LarpOptions.Active;
+            int gAt = settingsBody.Children.Count;
             Choice(L.T("Consola", "Console"), "console", new[] {
                     new[] { "series-s", "Series S · recomendada para 6-12 GB", "Series S · recommended for 6-12 GB" },
                     new[] { "series-x", "Series X", "Series X" } },
                 s.Console, v => { s.Console = v; BuildSettingsLater(); });
             Note(string.Format(L.T("larp recomienda Series S para gráficas de 6 a 12 GB de memoria de vídeo (la tuya: {0:0.#} GB). Con Series X el launcher no elige consola: larp usa la que hayas elegido en F10, o Series X.",
                                    "larp recommends Series S for cards with 6 to 12 GB of video memory (yours: {0:0.#} GB). With Series X the launcher names no console: larp takes the one chosen in F10, else Series X."), hw.VramGb), null);
+            Gate(gCaps.Has("console"), gAt);
+            gAt = settingsBody.Children.Count;
             Choice(L.T("FPS que busca el juego", "Frames a second the game aims for"), "fps", new[] {
                     new[] { "30", "30 (el del juego)", "30 (the game's)" }, new[] { "40", "40", "40" }, new[] { "60", "60", "60" } },
                 s.FrameRate.ToString(), v => s.FrameRate = int.Parse(v));
             Note(L.T("Manda sobre el límite de FPS del menú F10.", "It wins over the frame-rate cap of the F10 menu."), null);
+            Gate(gCaps.HasEnv("LARP_FRAME_RATE"), gAt, true);
+            gAt = settingsBody.Children.Count;
 
             Choice(L.T("Presupuesto de texturas (stream budget)", "Texture budget (stream budget)"), "budget", new[] {
                     new[] { "default", "El del juego", "The game's" }, new[] { "custom", "En MB", "In MB" } },
@@ -1209,52 +1322,51 @@ namespace Pasttelito
             }
             Note(L.T("Para gráficas cuya memoria se llena (la fila VRAM del panel F9): el juego baja el detalle de las texturas para caber. Demasiado bajo, las texturas cargan y se van. Solo tiene efecto por debajo del del juego: 3977 MB en Series S y 6236 MB en Series X.",
                      "For a card whose memory fills (the VRAM row of the F9 panel): the game drops texture detail to fit. Too low, textures load and drop in turn. It only has an effect under the game's own: 3977 MB as a Series S, 6236 MB as a Series X."), null);
+            Gate(gCaps.Has("stream-budget"), gAt);
             Switch(L.T("Ver el vídeo de introducción", "Show the intro video"),
                    L.T("Sin él, el juego va directo al menú (-skipToIIS).", "Without it, the game goes straight to the menu (-skipToIIS)."), s.Intro, v => s.Intro = v);
             Switch(L.T("Pantalla completa", "Full screen"),
                    L.T("El juego se abre a pantalla completa (sin bordes, la de larp). Apagado, se abre en ventana; en el juego también se cambia con F10 (modo de pantalla).",
                        "The game opens in full screen (borderless, larp's own). Off, it opens in a window; in the game F10 (display mode) changes it too."), s.Fullscreen, v => s.Fullscreen = v);
-
-            Header(L.T("Mod menu (experimental)", "Mod menu (experimental)"));
-            CheckBox modSwitch = null;
-            modSwitch = Switch(L.T("Activar el mod menu (Kerosene)", "Turn on the mod menu (Kerosene)"),
-                   Game.HasModMenu
-                       ? L.T("Trucos en el modo historia: F4 abre el menú en el juego (o RB + cruceta izquierda en el mando); F11 noclip. El menú está en inglés. Apagado, no se carga nada y el juego va igual que siempre.",
-                             "Cheats in story mode: F4 opens the menu in the game (or RB + d-pad left on a pad); F11 noclip. Off, nothing is loaded and the game runs as always.")
-                       : L.T("Esta instalación no trae el mod menu (falta larp\\mods\\ViceHook.dll o plugins\\Kerosene.asi). Activado o no, no se carga nada.",
-                             "This install has no mod menu (larp\\mods\\ViceHook.dll or plugins\\Kerosene.asi is missing). On or off, nothing is loaded."),
-                   s.ModMenu, v =>
-                   {
-                       if (!v) { s.ModMenu = false; SaveQuietly(); ShowSummary(); return; }
-                       if (s.ModMenu) return;
-                       AskModMenuOn(() => { s.ModMenu = true; s.ModMenuPlayNotice = true; SaveQuietly(); ShowSummary(); },
-                                    () => { modSwitch.IsChecked = false; });
-                   });
-            Note(L.T("Kerosene (ACDevkit/Kerosene) y ViceHook (0x000NULL/vicehook), MIT, compilados desde su código. Sus ajustes y su registro (ViceHook.log) quedan en larp\\mods del launcher.",
-                     "Kerosene (ACDevkit/Kerosene) and ViceHook (0x000NULL/vicehook), MIT, built from their source. Their settings and log (ViceHook.log) stay in the launcher's larp\\mods."), null);
+            Gate(gCaps.HasEnv("LARP_DISPLAY_MODE"), settingsBody.Children.Count - 1, true);
+            LarpExtraOptions(gCaps);
 
             Header(L.T("En el juego", "In the game"));
-            Note(L.T("F10 abre los ajustes de larp: resolución, DLSS o FSR y su modo, frame gen, Reflex, idioma del juego y más. Se aplican al momento y larp los guarda en su carpeta de datos (data\\7952987A\\settings.ini); el launcher no los toca.",
-                     "F10 opens larp's settings: resolution, DLSS or FSR and its mode, frame gen, Reflex, the game's language and more. They apply at once and larp keeps them in its data folder (data\\7952987A\\settings.ini); the launcher does not touch them."), null);
+            GameKeys();
+            Header(L.T("Avanzado", "Advanced"));
+            AdvancedButtons();
+            return;
+            }
+
+            if (settingsTab == "modmenu") { ModMenuTab(); return; }
+
+            if (settingsTab == "files")
+            {
+            Header(L.T("Carpetas y archivos", "Folders and files"));
+            Folders();
+            VersionsOnPc();
+            StartOver();
+            return;
+            }
+
+            Header(L.T("Acerca de", "About"));
+            About();
+        }
+
+        void GameKeys()
+        {
+            Note(L.T("F10 abre los ajustes de larp: resolución, DLSS o FSR y su modo, frame gen, Reflex, idioma del juego y más. Se aplican al momento y larp los guarda en su carpeta de datos (data\\7952987A\\settings.ini); el launcher solo los cambia si importas ajustes o los restableces.",
+                     "F10 opens larp's settings: resolution, DLSS or FSR and its mode, frame gen, Reflex, the game's language and more. They apply at once and larp keeps them in its data folder (data\\7952987A\\settings.ini); the launcher only changes them if you import or reset settings."), null);
             Note(L.T("F9: panel de rendimiento.  F7: vista en primera persona.", "F9: performance panel.  F7: first-person view."), null);
-            Note(L.T("Teclado y ratón funcionan solos. Para cambiar las teclas: copia controls.example.ini como controls.ini en la carpeta larp del launcher y edítalo:\n",
-                     "Keyboard and mouse work out of the box. To change keys: copy controls.example.ini as controls.ini in the launcher's larp folder and edit it:\n") + Game.LarpDir, null);
+            Note(L.T("Teclado y ratón funcionan solos. Para cambiar las teclas: copia controls.example.ini como controls.ini en la carpeta de la versión de larp que usas y edítalo:\n",
+                     "Keyboard and mouse work out of the box. To change keys: copy controls.example.ini as controls.ini in the folder of the larp version you use and edit it:\n") + Game.LarpDir, null);
             var larpRow = new WrapPanel();
             larpRow.Children.Add(SmallButton(L.T("Abrir la carpeta de larp", "Open the larp folder"), () => OpenFolder(Game.LarpDir, false)));
             settingsBody.Children.Add(larpRow);
+        }
 
-            Header("Launcher");
-            Switch(L.T("Fondo en movimiento", "Moving background"), L.T("El arte del juego se mueve despacio, como en la consola.", "The game art drifts slowly, as on a console."), s.Get("MovingArt", "1") == "1", v => { s.Set("MovingArt", v ? "1" : "0"); UpdateDrift(); });
-            Switch(L.T("Minimizar el launcher al jugar", "Minimize the launcher while playing"), null, s.Get("MinimizeOnPlay", "1") == "1", v => s.Set("MinimizeOnPlay", v ? "1" : "0"));
-            Switch(L.T("Prioridad alta para el juego", "High priority for the game"), L.T("Le da preferencia al juego en el procesador.", "Gives the game the processor first."),
-                   s.Priority != "normal", v => s.Priority = v ? "above" : "normal");
-            var shortcutRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-            shortcutRow.Children.Add(SmallButton(Shortcut.OnDesktop() ? L.T("Rehacer el acceso directo del escritorio", "Make the desktop shortcut again")
-                                                                      : L.T("Crear acceso directo en el escritorio", "Create a desktop shortcut"),
-                                                 () => { MakeShortcut(); BuildSettingsLater(); }));
-            settingsBody.Children.Add(shortcutRow);
-
-            Header(L.T("Carpetas y archivos", "Folders and files"));
+        void Folders()
+        {
             PathRow(L.T("Juego", "Game"), s.GameDir, L.T("Cambiar", "Change"), () => { PickGame(); BuildSettingsLater(); });
             PathRow(L.T("larp (el programa)", "larp (the program)"), Game.HasLarp ? Game.LarpDir : L.T("Falta: ", "Missing: ") + Game.LarpExe, L.T("Abrir", "Open"), () => OpenFolder(Game.LarpDir, false));
             PathRow(L.T("Partidas y ajustes del juego", "Saves and game settings"), s.DataDir, L.T("Abrir", "Open"), () => OpenFolder(s.DataDir, true));
@@ -1265,25 +1377,60 @@ namespace Pasttelito
             PathRow(L.T("Copias de tus partidas", "Backups of your saves"),
                     L.T("Antes de cada inicio se copian (las 10 últimas). Actualizar el launcher no toca tus partidas.",
                         "Copied before every start (the last 10). Updating the launcher never touches your saves."),
-                    L.T("Abrir", "Open"), () => OpenFolder(Path.Combine(Settings.Home, "copias-partidas"), true));
+                    L.T("Abrir", "Open"), () => OpenFolder(Profiles.Backups, true));
             PathRow(L.T("Informe para pedir ayuda", "Report to ask for help"),
                     L.T("Si el juego se cierra: el error del último inicio primero, corto para Discord", "If the game closes: the last start's error first, short for Discord"),
                     L.T("Copiar informe", "Copy report"), CopyReport);
+            var logRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            logRow.Children.Add(SmallButton(L.T("Ver registro", "View log"), OpenLatestLog));
+            settingsBody.Children.Add(logRow);
+            SaveTools_();
+        }
 
-            Header(L.T("Avanzado", "Advanced"));
+        void StartOver()
+        {
+            Header(L.T("Empezar de nuevo", "Start over"));
+            Note(L.T("Restablecer devuelve los ajustes del juego a los que trae larp. Borrar los datos deja el launcher como recién instalado; antes te pregunta si conservar tus partidas.",
+                     "Reset brings the game's settings back to larp's own. Clearing the data leaves the launcher as newly installed; it first asks whether to keep your saves."), null);
+            var row = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            row.Children.Add(SmallButton(L.T("Restablecer ajustes de larp", "Reset larp's settings"), AskLarpDefaults));
+            Button wipe = SmallButton(L.T("Borrar datos del launcher…", "Clear the launcher's data…"), AskWipe);
+            wipe.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x8A));
+            row.Children.Add(wipe);
+            settingsBody.Children.Add(row);
+        }
+
+        void AdvancedButtons()
+        {
             var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-            buttons.Children.Add(SmallButton(L.T("Ver registro", "View log"), OpenLatestLog));
             buttons.Children.Add(SmallButton(L.T("Recomendado para mi PC", "Recommended for my PC"), () =>
                 Ask(L.T("¿Volver a lo recomendado?", "Back to the recommended settings?"),
                     L.T("Consola según tu gráfica (" + hw.GpuName + "), 60 FPS, presupuesto de texturas del juego y sin intro. Lo del menú F10 no cambia.",
                         "Console by your card (" + hw.GpuName + "), 60 FPS, the game's texture budget and no intro. The F10 menu's settings stay."),
                     L.T("Sí", "Yes"), L.T("No", "No"), () => { s.ApplyDefaultsFor(hw, false); SaveQuietly(); BuildSettingsLater(); Refresh(); }, null)));
             settingsBody.Children.Add(buttons);
+        }
 
-            Header(L.T("Acerca de", "About"));
+        void About()
+        {
             string larp = Game.LarpVersion;
-            Note("ItsNotPasttelito VI " + Version + L.T(" — un launcher para larp" + (larp.Length > 0 ? " v" + larp : "") + " (larpcity/larp). Código libre bajo GPL-3.0.",
-                                                       " — a launcher for larp" + (larp.Length > 0 ? " v" + larp : "") + " (larpcity/larp). Free software under GPL-3.0."), null);
+            settingsBody.Children.Add(new TextBlock { Text = "ItsNotPasttelito VI", FontSize = 22, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 0, 2) });
+            Note(L.T("Versión ", "Version ") + Version + "  ·  larp " + (larp.Length > 0 ? "v" + larp : "?") + "  ·  GPL-3.0", null);
+            Note(L.T("Un launcher gratuito y de código abierto para jugar a GTA VI en PC con larp (larpcity/larp): lo instala, lo configura, lo mantiene al día y cuida de tus partidas, para que solo tengas que pulsar Jugar.",
+                     "A free, open-source launcher to play GTA VI on PC with larp (larpcity/larp): it installs it, sets it up, keeps it up to date and looks after your saves, so all you do is press Play."), null);
+
+            Header(L.T("Apóyanos", "Support us"));
+            Note(L.T("Lo mejor que puedes hacer por el proyecto es darle una estrella en GitHub: es gratis, tarda un segundo y ayuda a que más gente lo encuentre. Si encuentras un fallo, cuéntanoslo en Discord.",
+                     "The best thing you can do for the project is give it a star on GitHub: it is free, takes a second and helps more people find it. If you find a bug, tell us on Discord."), null);
+            var support = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            Button star = SmallButton(L.T("★ Dar una estrella en GitHub", "★ Star it on GitHub"), () => OpenLink("https://github.com/" + (BuildInfo.Repo.Length > 0 ? BuildInfo.Repo : "ItsNotPasttelito/ItsNotPasttelito-VI")));
+            star.Style = (Style)w.FindResource("Primary");
+            star.FontSize = 13.5; star.Padding = new Thickness(16, 7, 16, 7); star.Margin = new Thickness(0, 0, 8, 0);
+            support.Children.Add(star);
+            support.Children.Add(SmallButton(L.T("Unirse al Discord", "Join the Discord"), () => OpenLink(DiscordInvite)));
+            settingsBody.Children.Add(support);
+
+            Header(L.T("Aviso legal", "Legal"));
             Note(L.T("No incluye el juego ni nada suyo: usa tu propia copia. Los archivos de NVIDIA (DLSS), AMD (FSR) y Microsoft que hay en la carpeta larp vienen tal cual del paquete oficial de larp, cada uno con su licencia.",
                      "It includes no game and nothing of it: it uses your own copy. The NVIDIA (DLSS), AMD (FSR) and Microsoft files in the larp folder come as they are from larp's official package, each under its licence."), null);
         }
@@ -1363,7 +1510,12 @@ namespace Pasttelito
             dialogNoAction = onNo;
             dialogCheck.Visibility = Visibility.Collapsed;
             dialogCheck.IsChecked = false;
+            dialogCheck2.Visibility = Visibility.Collapsed;
+            dialogCheck2.IsChecked = false;
             dialogEscNothing = false;
+            dialogYes.IsEnabled = true;
+            if (dialogInput != null) dialogInput.Visibility = Visibility.Collapsed;
+            ClearDialogExtra();
             overlayDialog.Visibility = Visibility.Visible;
             dialogYes.Focus();
         }
@@ -1386,7 +1538,7 @@ namespace Pasttelito
         {
             string text = L.T("El mod menu (Kerosene) permite trucos: armas, vehículos, personaje, teletransporte, noclip, clima y más. F4 lo abre en el juego.\n\n",
                               "The mod menu (Kerosene) gives cheats: weapons, vehicles, character, teleport, noclip, weather and more. F4 opens it in the game.\n\n")
-                          + ModMenuRisks();
+                          + ModMenuRisks() + (s.Get("ViceX", "0") == "1" ? TwoMenusWarning() : "");
             List<string> other = Game.OtherMods();
             if (other.Count > 0)
             {
@@ -1397,7 +1549,7 @@ namespace Pasttelito
                         + string.Join("\n", names.ToArray());
             }
             Ask(L.T("¿Activar el mod menu?", "Turn on the mod menu?"), text,
-                L.T("Activar", "Turn on"), L.T("Cancelar", "Cancel"), yes, no);
+                L.T("Activar", "Turn on"), L.T("No activar", "Don't turn on"), yes, no);
         }
 
         /// At JUGAR with the mod menu on: Continue, or turn it off and play; "do not show again".
@@ -1523,6 +1675,29 @@ namespace Pasttelito
         public void Snapshot(string png, string view)
         {
             if (view == "settings") OpenSettings();
+            else if (view == "profiles") ShowProfilePicker();
+            else if (view == "editor") ShowProfileEditor(CurrentProfile(), true);
+            else if (view.StartsWith("settings:"))
+            {
+                // settings:<tab>[@<pixels>]: one section of the settings, scrolled down that far.
+                string[] p = view.Substring(9).Split('@');
+                settingsTab = p[0];
+                showBackups = p[0] == "files";   // (the restore list shown in the picture)
+                if (p[0] == "larp")
+                {
+                    // The releases and the cache size as they would be after "Find releases" (fetched here).
+                    if (Environment.GetEnvironmentVariable("PASTTELITO_SNAPSHOT_NOSEARCH") != "1")
+                    {
+                        try { latestLarp = LarpVersions.Latest(); } catch (Exception) { }
+                        try { SearchDone(LarpVersions.Catalogue(Variant), null); } catch (Exception e) { SearchDone(null, e); }
+                    }
+                    cacheBytes = LarpVersions.ShaderCacheSize(s.CacheDir);
+                }
+                OpenSettings();
+                var fr = (FrameworkElement)w.Content;
+                fr.Measure(new Size(w.Width, w.Height)); fr.Arrange(new Rect(new Size(w.Width, w.Height))); fr.UpdateLayout();
+                if (p.Length > 1) settingsScroll.ScrollToVerticalOffset(double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture));
+            }
             else if (view.StartsWith("settings@"))
             {
                 // settings@<pixels>: the settings page scrolled down that far.
@@ -1531,6 +1706,14 @@ namespace Pasttelito
                 var fr = (FrameworkElement)w.Content;
                 fr.Measure(new Size(w.Width, w.Height)); fr.Arrange(new Rect(new Size(w.Width, w.Height))); fr.UpdateLayout();
                 if (sv != null) sv.ScrollToVerticalOffset(double.Parse(view.Substring(9), System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else if (view == "larp-custom" || view == "larp-custom-error")
+            {
+                // "Add a custom version…": its choice (folder or larp.exe), or the message for a folder that is not larp's.
+                settingsTab = "larp";
+                OpenSettings();
+                if (view == "larp-custom") AddCustom();
+                else Message(L.T("Carpeta no válida", "Not a valid folder"), LarpVersions.AddCustom(s, Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? "");
             }
             else if (view == "shortcut") ShortcutDialog();
             else if (view == "language") AskLanguage();
@@ -1543,6 +1726,13 @@ namespace Pasttelito
                 var fr = (FrameworkElement)w.Content;
                 fr.Measure(new Size(w.Width, w.Height)); fr.Arrange(new Rect(new Size(w.Width, w.Height))); fr.UpdateLayout();
                 if (view == "notes-end") { notesScroll.ScrollToEnd(); fr.UpdateLayout(); }
+            }
+            else if (view == "update-badge")
+            {
+                // The main window with an update found: the badge beside the profile and the settings button.
+                newer = new Release { Tag = "v1.0.12", Version = new Version(1, 0, 12), ZipSize = 40 << 20, Notes = "" };
+                updateBadgeText.Text = string.Format(L.T("Actualización {0}", "Update {0}"), newer.Tag);
+                updateBadge.Visibility = Visibility.Visible;
             }
             else if (view == "update-found" || view == "update-ask" || view == "update-progress")
             {
@@ -1573,6 +1763,32 @@ namespace Pasttelito
                 overlayCompile.Visibility = Visibility.Visible;
                 queued = 88519; making = 36919; compileBegan = DateTime.Now.AddMinutes(-7);
                 ShowCompile();
+            }
+            else if (view.StartsWith("profile-delete"))
+            {
+                // profile-delete[-all][:<n>]: the delete dialog of profile n (default: the first one not in use), as
+                // it opens (keep its saves) or with the second choice picked. Nothing is deleted.
+                string[] p = view.Split(':');
+                PlayerProfile target = null;
+                int n;
+                if (p.Length > 1 && int.TryParse(p[1], out n)) target = System.Linq.Enumerable.FirstOrDefault(ProfileList(), x => x.Id == n);
+                if (target == null) target = System.Linq.Enumerable.FirstOrDefault(ProfileList(), x => x.Id != Profiles.Active) ?? CurrentProfile();
+                OpenSettings("profiles");
+                if (target != null) DeleteProfile(target);
+                if (p[0] == "profile-delete-all" && snapshotPickDelete != null) snapshotPickDelete();
+            }
+            else if (view.StartsWith("nv-"))
+            {
+                // The NVIDIA crash notice with this PC's larp.exe and heap (read, never changed), and its outcomes.
+                NvCrash c = NvGather() ?? new NvCrash { Exe = Game.LarpExe, Mb = NvFix.MbFor(hw), Now = 0 };
+                if (view == "nv-crash") { if (c.Now >= c.Mb) c.Now = 0; ShowNvCrash(c); }   // (as on a PC still at the default)
+                else if (view == "nv-crash-raised") { c.Now = c.Mb; ShowNvCrash(c); }
+                else if (view == "nv-crash-real") ShowNvCrash(c);
+                else if (view == "nv-wait") NvWaitDialog();
+                else if (view == "nv-cancelled") NvResult(c, true, null, -1, c.Now, c.Said);
+                else if (view == "nv-done") NvResult(c, false, null, 0, c.Mb, "");
+                else if (view == "nv-failed") NvResult(c, false, null, 1, 0, "in no profile, shader heap not set (the driver's 512 MiB)");
+                else if (view == "nv-plain") PlainClosedNotice(true);
             }
             else if (view == "notice") Message(NoticeTitle, NoticeText);
             else if (view == "dialog") Message(L.T("Texto de ejemplo", "Sample"), L.T("Texto de ejemplo para ver el diálogo.", "Sample text."));

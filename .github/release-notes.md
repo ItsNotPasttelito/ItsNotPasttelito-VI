@@ -1,79 +1,149 @@
 ## ItsNotPasttelito VI {TAG}
 
-> **The first time with this version the shaders are made again (10 to 30 minutes): larp v1.3.0 changed its shader cache format. It starts slow and then speeds up; it is not stuck. Better press Make shaders before you play. It happens again when you update the graphics driver.**
-
 ### What's new
 
-#### New engine version: larp v1.3.0
+#### Before you play
 
-- **The engine moves from larp v1.1.12 to [LarpCity v1.3.0](https://github.com/larpcity/larp/releases/tag/v1.3.0)**, the official package (checked against its SHA-256): everything from v1.2 and v1.3.0.
-- Fixes a crash after about 30 minutes of play ("index out of bounds").
-- Faster loading (the game's archives are read about 4x faster) and less processor use.
-- Graphics: stair-stepped shadows on NVIDIA and reflections in 4x4 squares fixed; no flicker on the car with DLSS frame generation.
-- Aircraft: throttle on W/S with the Classic keyboard layout.
-- `play.log` starts with larp's version, Windows, processor, RAM, card and driver, so bug reports tell more.
+- **No need to compile shaders again: this update keeps your cache as it is. Open the launcher and play as always.**
+- Your save, backups and settings move to your first profile by themselves, with nothing lost. After these notes you can give it your name and a photo.
 
-#### Launcher
+#### Version management
 
-- If you already use another larp **v1.3.0 or newer** and made shaders there, the launcher offers to copy them. Older versions' ones are no longer offered: with 1.3.0 every shader is translated again.
-- When updating it deletes the replacement shaders larp 1.1.12 had and 1.3.0 no longer carries (larp would still use them).
+- **New section Settings > larp versions: find and install new larp versions without waiting for a launcher update, switch between them or go back to an earlier one whenever you want.**
+- Each download is checked against its SHA-256 before it is installed: if the file does not match, nothing is installed.
+- Package for your graphics card: automatic (detects NVIDIA or AMD) or chosen by hand.
+- Custom versions: add a larp you already have (a test or modified one). Choose the folder you get when you unzip its .zip, or its larp.exe directly; the launcher uses it where it is, without copying or changing it.
+- Automatic larp updates: when the launcher opens it tells you about the recommended stable version and asks before installing it. It never installs test versions by itself.
+- The options in Settings > Game follow the larp version in use: the ones it does not support are greyed out and new ones show up by themselves.
+- Your saves, settings and shader cache are not touched when you install, switch or delete versions; they all share the same cache with no conflicts.
+- In Folders and help you can see every version you have on this PC and which one is in use.
 
-#### Mod menu (experimental): Kerosene 0.10.0
+#### Profiles
 
-- **The mod menu moves from [Kerosene](https://github.com/ACDevkit/Kerosene) 0.8.1 to 0.10.0**, built by us from its source. **F4** still opens it (pad: RB + d-pad left) and **F11** is noclip; F5 to F10 are larp's.
-- Fixed the menu not showing in full screen.
-- A wardrobe for any ped (NPCs, spawned peds and models) and Jason's and Lucia's Body Shape (experimental, for game 1.0.2.1), Character Looks, and outfits are saved properly.
-- 310 animals (and controls as one), Run Speed up to 5x, No Ragdoll holds against explosions, No Trackers when spawning cars, police and service cars, every weather and snow.
-- Still experimental: it may affect your saves if you save with something changed. **It comes off; turn it on in Settings → Mod menu.**
+- **Up to 5 profiles on the same PC, each with its own name and photo (8 to choose from).**
+- Each profile has its own saves, backups, playtime and mod menus: ideal when several people play on one PC, or to keep one for the normal story and another with mods.
+- Switch profiles from your name at the top right ("Who's playing?") or in Settings > Profiles.
+- When you delete a profile, the launcher offers to keep its saves in a .zip first; deleting them too needs your explicit confirmation, and everything goes to the Recycle Bin.
+- While the game is open, profiles cannot be switched, created or deleted, so nothing gets mixed up.
+
+#### Mod menus
+
+- **New tab Settings > Mod menu, with a card for each menu.**
+- Kerosene 0.10.1, its author's official build: the launcher updates it straight from Kerosene's official page as soon as a new one is out, checks the file and that it is compatible, and sets its keys so they do not clash with larp's.
+- If a new Kerosene version does not load or the game closes at the start, the launcher goes back to the previous one by itself and tells you. You can also go back yourself.
+- ViceX, optional: a second mod menu, installed and updated from its official page.
+- Choose each menu's key by pressing it. larp's keys (F5–F10) are protected.
+- If you turn both menus on at once, the launcher warns you. Each profile remembers which menus it has on.
+
+#### Saves
+
+- **Export and import saves (Settings > Folders and help): give your save to a friend or to another profile.**
+- Import takes the .zip exported with the launcher or the save's folder as it is: one button, and the launcher tells which one it is.
+- Restore backups: go back to any of your save's automatic backups.
+- Before importing or restoring, the launcher keeps your saves in a backup that is never deleted by itself: you can always go back.
+- Backups are made safely: a half-made backup is never left, and two in a row do not overwrite each other.
 
 #### If the game closes
 
-- **On some PCs the game may close by itself (a graphics card error, `0x887A0005`).**
-- On NVIDIA, once, from an administrator PowerShell: `& "<launcher folder>\larp\bin\larp.exe" nv-profile --mb 2048` (`--mb 1024` on 8 GB cards). To put it back as it was: `nv-profile --remove`. If you made an NVIDIA Profile Inspector profile for `larp.exe` by hand, delete it: it can override this setting.
-- If it keeps happening, send us the report (**Settings → Copy report**) in **#bugs-report** on our Discord.
+- **If the game closes with the NVIDIA graphics error "device removed" (0x887A0005), the warning explains why and has a Fix button, which raises the NVIDIA driver's shader memory (Windows will ask for Administrator permission).**
+- The same warning has the command to do it by hand, "Copy command" and "Copy error report".
+- If it keeps happening, send us the report in #bugs-report on our Discord.
 
-Found a bug? Report it in the **#bugs-report** channel of [our Discord](https://discord.gg/CtDcumvRTD). If you like the project, **a star on GitHub helps us a lot** ⭐
+#### More new things
+
+- Playtime per profile, and the date of the last session.
+- Share settings: export your launcher settings to a file and give them to a friend.
+- Start over: "Reset larp settings" puts the game's settings back to larp's; "Delete launcher data" leaves it as freshly installed and asks first whether to keep your saves (everything goes to the Recycle Bin).
+- larp news: read what each version brings before installing it.
+- New About section, with links to support us (a star on GitHub) and to our Discord.
+- The new launcher version notice shows at the top, next to your profile.
+
+#### Fixes
+
+- Playtime counted about half of the real time.
+- After importing shared settings, the next start put some values back to their defaults.
+- After closing the game, some buttons in Settings could stay disabled.
+- If the PC turns off in the middle of a save change, it recovers by itself before you play.
+- The clean-up after an update only touches the launcher's folder.
+- Many clearer texts, in Spanish and English.
+
+#### Support us
+
+- If you find bugs, report them in the #bugs-report channel on our Discord. A star on GitHub helps us a lot. Thank you!
 
 <details>
 <summary><b>Novedades (español)</b></summary>
 
-> **La primera vez con esta versión se vuelven a compilar los shaders (de 10 a 30 minutos): larp v1.3.0 cambió el formato de la caché de shaders. Al principio va lento y luego acelera; no está colgado. Mejor pulsa Compilar shaders antes de jugar. Pasará de nuevo si actualizas el driver de la gráfica.**
+#### Antes de jugar
 
-#### Nueva versión del motor: larp v1.3.0
+- **No hace falta volver a compilar shaders: esta actualización conserva tu caché tal cual. Abre el launcher y juega como siempre.**
+- Tu partida, tus copias y tus ajustes pasan solos a tu primer perfil, sin perder nada. Al cerrar estas notas podrás ponerle tu nombre y una foto.
 
-- **El motor pasa de larp v1.1.12 a [LarpCity v1.3.0](https://github.com/larpcity/larp/releases/tag/v1.3.0)**, el paquete oficial (comprobado con su SHA-256): trae todo lo de v1.2 y v1.3.0.
-- Arregla un cierre tras unos 30 minutos de juego ("index out of bounds").
-- Carga más rápida (los archivos del juego se leen unas 4 veces más rápido) y menos uso de procesador.
-- Gráficos: sombras en escalera en NVIDIA y reflejos en cuadros de 4x4 arreglados; sin parpadeo en el coche con la generación de fotogramas de DLSS.
-- Aviones: acelerador con W/S en la distribución de teclado clásica.
-- El `play.log` empieza con la versión de larp, Windows, procesador, RAM, gráfica y driver, así los informes de errores dicen más.
+#### Gestión de versiones
 
-#### Launcher
+- **Nueva sección Ajustes > Versiones de larp: busca e instala versiones nuevas de larp sin esperar a una actualización del launcher, cambia entre ellas o vuelve a una anterior cuando quieras.**
+- Cada descarga se comprueba con su huella SHA-256 antes de instalarse: si el archivo no coincide, no se instala nada.
+- Paquete para tu gráfica: automático (detecta NVIDIA o AMD) o elegido a mano.
+- Versiones personalizadas: añade un larp que ya tengas (de prueba o modificado). Elige la carpeta que sale al descomprimir su .zip, o directamente su larp.exe; el launcher la usa donde está, sin copiarla ni cambiarla.
+- Actualizaciones automáticas de larp: al abrir el launcher te avisa de la versión estable recomendada y te pregunta antes de instalarla. Nunca instala versiones de prueba por su cuenta.
+- Las opciones de Ajustes > Juego se adaptan a la versión de larp en uso: las que no admite salen en gris y las nuevas aparecen solas.
+- Tus partidas, ajustes y caché de shaders no se tocan al instalar, cambiar o eliminar versiones; todas comparten la misma caché sin conflictos.
+- En Carpetas y ayuda puedes ver todas las versiones que tienes en el PC y cuál está en uso.
 
-- Si ya usas otro larp **v1.3.0 o más nuevo** y compilaste shaders allí, el launcher te ofrece copiarlos. Los de versiones anteriores ya no: con la 1.3.0 todos los shaders se vuelven a traducir.
-- Al actualizar borra los shaders de reemplazo que traía larp 1.1.12 y la 1.3.0 ya no lleva (larp los seguiría usando).
+#### Perfiles
 
-#### Mod menu (experimental): Kerosene 0.10.0
+- **Hasta 5 perfiles en el mismo PC, cada uno con su nombre y su foto (8 para elegir).**
+- Cada perfil tiene sus propias partidas, copias de seguridad, tiempo jugado y mod menus: ideal si varias personas juegan en el mismo PC, o para tener uno de historia normal y otro con mods.
+- Cambia de perfil desde tu nombre, arriba a la derecha («¿Quién juega?»), o en Ajustes > Perfiles.
+- Al eliminar un perfil, el launcher te ofrece guardar antes sus partidas en un .zip; borrarlas también hay que confirmarlo expresamente, y todo va a la Papelera.
+- Con el juego abierto no se puede cambiar, crear ni eliminar perfiles, para que nada se mezcle.
 
-- **El mod menu pasa de [Kerosene](https://github.com/ACDevkit/Kerosene) 0.8.1 a 0.10.0**, compilado por nosotros desde su código. Sigue abriéndose con **F4** (mando: RB + cruceta izquierda) y noclip con **F11**; las teclas F5 a F10 son de larp.
-- Arreglado el menú invisible en pantalla completa.
-- Guardarropa para cualquier personaje (NPCs, peds spawneados y modelos) y Body Shape de Jason y Lucia (experimentales, para el juego 1.0.2.1), Character Looks, y los trajes se guardan bien.
-- 310 animales (y controles al ser uno), Run Speed hasta 5x, No Ragdoll aguanta explosiones, No Trackers al spawnear coches, policía y servicios, todos los climas y nieve.
-- Sigue siendo experimental: puede afectar a tus partidas si guardas con algo cambiado. **Viene apagado; actívalo en Ajustes → Mod menu.**
+#### Mod menus
+
+- **Nueva pestaña Ajustes > Mod menu, con una tarjeta para cada menú.**
+- Kerosene 0.10.1, la versión oficial de su autor: el launcher la actualiza directamente desde la página oficial de Kerosene en cuanto sale una nueva, comprueba el archivo y que sea compatible, y le pone las teclas para que no choquen con las de larp.
+- Si una versión nueva de Kerosene no carga o el juego se cierra al empezar, el launcher vuelve solo a la anterior y te avisa. También puedes volver a la anterior tú mismo.
+- ViceX, opcional: un segundo mod menu que se instala y se actualiza desde su página oficial.
+- Elige la tecla de cada menú pulsándola. Las teclas de larp (F5–F10) están protegidas.
+- Si activas los dos menús a la vez, el launcher te avisa. Cada perfil recuerda qué menús tiene activados.
+
+#### Partidas
+
+- **Exportar e importar partidas (Ajustes > Carpetas y ayuda): pasa tu partida a un amigo o a otro perfil.**
+- Importar acepta el .zip exportado con el launcher o la carpeta de la partida tal cual: un solo botón, y el launcher detecta qué es.
+- Restaurar copias: vuelve a cualquiera de las copias automáticas de tu partida.
+- Antes de importar o restaurar, el launcher guarda tus partidas en una copia que no se borra sola: siempre puedes volver.
+- Las copias se guardan de forma segura: nunca queda una copia a medias, y dos seguidas no se pisan.
 
 #### Si el juego se cierra
 
-- **En algunos PCs el juego puede cerrarse solo (error de la gráfica `0x887A0005`).**
-- En NVIDIA, una vez, en un PowerShell de administrador: `& "<carpeta del launcher>\larp\bin\larp.exe" nv-profile --mb 2048` (`--mb 1024` en gráficas de 8 GB). Para dejarlo como estaba: `nv-profile --remove`. Si hiciste a mano un perfil de NVIDIA Profile Inspector para `larp.exe`, bórralo: puede pisar este ajuste.
-- Si sigue pasando, envíanos el informe (**Ajustes → Copiar informe**) en **#bugs-report** de nuestro Discord.
+- **Si el juego se cierra por el error de la gráfica NVIDIA «device removed» (0x887A0005), el aviso te explica por qué pasa y trae un botón Solucionar, que sube la memoria de shaders del driver de NVIDIA (Windows te pedirá permiso de administrador).**
+- En el mismo aviso tienes el comando para hacerlo a mano, «Copiar comando» y «Copiar informe de error».
+- Si sigue pasando, envíanos el informe en #bugs-report de nuestro Discord.
 
-¿Encontraste un bug? Repórtalo en el canal **#bugs-report** de [nuestro Discord](https://discord.gg/CtDcumvRTD). Si te gusta el proyecto, **una estrella en GitHub nos ayuda muchísimo** ⭐
+#### Otras novedades
+
+- Tiempo jugado por perfil, y fecha de la última partida.
+- Compartir ajustes: exporta tus ajustes del launcher a un archivo y pásaselos a un amigo.
+- Empezar de nuevo: «Restablecer ajustes de larp» devuelve los ajustes del juego a los de larp; «Borrar datos del launcher» lo deja como recién instalado y te pregunta antes si quieres conservar tus partidas (todo va a la Papelera).
+- Novedades de larp: puedes leer qué trae cada versión antes de instalarla.
+- Nueva sección Acerca de, con enlaces para apoyarnos (estrella en GitHub) y a nuestro Discord.
+- El aviso de nueva versión del launcher aparece arriba, junto a tu perfil.
+
+#### Arreglos
+
+- El tiempo jugado contaba más o menos la mitad del tiempo real.
+- Al importar ajustes compartidos, el siguiente arranque volvía a poner algunos valores por defecto.
+- Tras cerrar el juego, algunos botones de Ajustes podían seguir desactivados.
+- Si se apaga el PC a mitad de un cambio de partidas, se recupera solo antes de jugar.
+- La limpieza tras actualizar solo toca la carpeta del launcher.
+- Muchos textos más claros, en español e inglés.
+
+#### Apóyanos
+
+- Si encuentras errores, repórtalos en el canal #bugs-report de nuestro Discord. Una estrella en GitHub nos ayuda muchísimo. ¡Gracias!
 
 </details>
-
-**ItsNotPasttelito VI** is a Windows launcher for [larp](https://github.com/larpcity/larp), an experimental
-compatibility layer (a fork of [Marvisak/VIctory](https://github.com/Marvisak/VIctory)). It runs **your own copy**
-of the game's Xbox Series files on a PC. **No game files are included.**
 
 ### Download
 

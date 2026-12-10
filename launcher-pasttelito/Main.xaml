@@ -159,6 +159,70 @@
     </Style>
 
     <!-- Choice pills (radio buttons) -->
+    <!-- The settings close button: a round X (Esc too). -->
+    <Style x:Key="CloseCircle" TargetType="Button">
+      <Setter Property="Foreground" Value="#D9CCF5"/>
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Width" Value="38"/>
+      <Setter Property="Height" Value="38"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="19" BorderThickness="1.5" BorderBrush="#5A4A80" Background="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="#FF6FA8"/>
+                <Setter TargetName="b" Property="Background" Value="#22FF6FA8"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="#FF6FA8"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- The settings menu on the left: one item a section. -->
+    <Style x:Key="NavItem" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#C3B4E3"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Grid>
+              <Border x:Name="b" CornerRadius="8" Background="Transparent"/>
+              <Border x:Name="bar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,8" Background="{StaticResource Accent}" Opacity="0"/>
+              <ContentPresenter Margin="14,9,10,9" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#1AFFFFFF"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#1AFFFFFF"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#2E2050"/>
+                <Setter TargetName="bar" Property="Opacity" Value="1"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="Pill" TargetType="RadioButton">
       <Setter Property="Foreground" Value="#D9CCF5"/>
       <Setter Property="FontSize" Value="13.5"/>
@@ -458,18 +522,39 @@
       </Grid>
 
       <!-- Settings -->
-      <Grid x:Name="OverlaySettings" Visibility="Collapsed" Background="#E60B0714">
-        <Border Margin="70,56,70,40" CornerRadius="18" Background="#1B1230" BorderBrush="{StaticResource Line}" BorderThickness="1">
-          <DockPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="32,22,22,6">
-              <Button x:Name="BtnSettingsDone" DockPanel.Dock="Right" Style="{StaticResource Primary}" FontSize="15" Padding="26,10"/>
-              <TextBlock x:Name="SettingsTitle" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
-            </DockPanel>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,8,14" Padding="32,0,24,10">
-              <StackPanel x:Name="SettingsBody"/>
+      <!-- Settings: the whole window, a menu on the left and one page on the right -->
+      <Grid x:Name="OverlaySettings" Visibility="Collapsed" Background="#FF150E26">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="248"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border Background="#FF0F0A1C" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+          <DockPanel Margin="16,22,14,18">
+            <StackPanel x:Name="SettingsDrag" DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,0,22" Background="Transparent">
+              <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="#FF6FA8" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <TextBlock x:Name="SettingsTitle" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock x:Name="SettingsFooter" DockPanel.Dock="Bottom" Style="{StaticResource Note}" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="12,10,6,0"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="SettingsNav"/>
             </ScrollViewer>
           </DockPanel>
         </Border>
+        <DockPanel Grid.Column="1">
+          <Grid x:Name="SettingsHead" DockPanel.Dock="Top" Margin="44,24,22,14" Background="Transparent">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,80,0">
+              <TextBlock x:Name="SettingsPage" FontSize="27" FontWeight="Bold"/>
+              <TextBlock x:Name="SettingsPageSub" Style="{StaticResource Note}" FontSize="13" Margin="0,4,0,0"/>
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top">
+              <Button x:Name="BtnSettingsDone" Style="{StaticResource CloseCircle}" Content="&#xE8BB;"/>
+              <TextBlock Text="ESC" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+            </StackPanel>
+          </Grid>
+          <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Visible" Margin="0,0,8,12" Padding="44,0,36,24">
+            <StackPanel x:Name="SettingsBody" MaxWidth="860" HorizontalAlignment="Stretch"/>
+          </ScrollViewer>
+        </DockPanel>
       </Grid>
 
       <!-- Messages and questions -->
@@ -477,8 +562,11 @@
         <Border Width="520" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="18" Padding="30,26" Background="#1F1538" BorderBrush="{StaticResource Line}" BorderThickness="1">
           <StackPanel>
             <TextBlock x:Name="DialogTitle" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"/>
-            <TextBlock x:Name="DialogText" Style="{StaticResource Note}" FontSize="13.5" Foreground="{StaticResource Sub}" Margin="0,10,0,0"/>
+            <ScrollViewer MaxHeight="430" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+              <TextBlock x:Name="DialogText" Style="{StaticResource Note}" FontSize="13.5" Foreground="{StaticResource Sub}"/>
+            </ScrollViewer>
             <CheckBox x:Name="DialogCheck" Visibility="Collapsed" Margin="0,16,0,0" FontSize="13" Foreground="{StaticResource Sub}"/>
+            <CheckBox x:Name="DialogCheck2" Visibility="Collapsed" Margin="0,8,0,0" FontSize="13" Foreground="{StaticResource Sub}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
               <Button x:Name="DialogNo" Style="{StaticResource Ghost}" Margin="0,0,10,0"/>
               <Button x:Name="DialogYes" Style="{StaticResource Primary}" FontSize="14.5" Padding="22,9"/>

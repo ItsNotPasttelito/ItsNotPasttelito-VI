@@ -105,6 +105,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $zip = "target\pasttelito-release\ItsNotPasttelito-VI-$version.zip"
           if (-not (Test-Path $zip)) { throw "no zip at $zip" }
+          $menu = "target\pasttelito-release\Kerosene-ViceHook-modmenu-$version.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path target\modmenu).Path, (Join-Path $PWD $menu))
+          # Its stamp beside it: the launcher reads these few bytes at PLAY to tell whether the menu changed.
+          # (No "ItsNotPasttelito" in these names: launchers 1.0.9/1.0.10 take the first .zip with it as their update.)
+          $stamp = "target\pasttelito-release\Kerosene-ViceHook-modmenu-$version.txt"
+          Copy-Item target\modmenu\modmenu-version.txt $stamp
+          "MENU=$menu" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "STAMP=$stamp" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "ZIP=$zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "SHA=$((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant())" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
@@ -114,6 +122,7 @@ jobs:
         with:
           subject-path: |
             ${{ env.ZIP }}
+            ${{ env.MENU }}
             target/pasttelito/ItsNotPasttelito VI.exe
             target/pasttelito/larp/bin/larp.exe
             target/pasttelito/larp/mods/ViceHook.dll
@@ -130,4 +139,4 @@ jobs:
           $notes = $notes.Replace('{TAG}', $tag).Replace('{SHA256}', $env:SHA).Replace('{REPO}', '${{ github.repository }}')
           $notes | Out-File -Encoding utf8 notes.md
           # Makes the tag at this commit if it is not there yet, and marks the release the latest.
-          gh release create $tag $env:ZIP --target '${{ steps.v.outputs.sha }}' --title "ItsNotPasttelito VI $tag" --notes-file notes.md --latest
+          gh release create $tag $env:ZIP $env:MENU $env:STAMP --target '${{ steps.v.outputs.sha }}' --title "ItsNotPasttelito VI $tag" --notes-file notes.md --latest

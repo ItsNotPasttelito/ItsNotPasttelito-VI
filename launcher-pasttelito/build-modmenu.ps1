@@ -8,18 +8,33 @@
 #    ghost F2, noclip F11, first person F12. F2 is only taken in GIMZZY's larp build, not in larp's own.
 #
 #   powershell -File launcher-pasttelito\build-modmenu.ps1 [-Out target\modmenu] [-Sources <folder>]
+#                                                         [-KeroseneZip <zip>] [-KeroseneFromSource]
 #
 # -Sources: a folder holding clones named vicehook, kerosene and minhook (they are checked out at the
 # pinned commits in a copy); without it they are cloned from GitHub into target\modmenu-src.
+# Since 1.0.11 the package carries Kerosene's OFFICIAL release for larp (the same zip the launcher updates
+# from, Kerosene.cs), pinned below by tag, SHA-256 and commit: only its mods\Kerosene.asi and mods\Kerosene\
+# are used (never its ViceHook.dll nor bin\xinput1_4.dll), and its imports must all be in our ViceHook.dll.
+# The launcher writes Kerosene's keys out (menu F4, clean F3, ghost F1, noclip F11, first person F12) before
+# each start, so the official automatic keys under larp (F5 menu, F8 clean) never apply.
+# -KeroseneZip: that zip already downloaded (else it is fetched from GitHub). -KeroseneFromSource: the
+# old way, Kerosene built from the pinned commit with the key changes above.
 # Output: <Out>\ViceHook.dll, <Out>\plugins\Kerosene.asi, <Out>\plugins\Kerosene\ (the menu's data),
-# <Out>\licenses\.
+# <Out>\licenses\, <Out>\modmenu-version.txt, <Out>\kerosene-official.txt (official only).
 param(
     [string]$Out = "",
-    [string]$Sources = ""
+    [string]$Sources = "",
+    [string]$KeroseneZip = "",
+    [switch]$KeroseneFromSource
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Out) { $Out = Join-Path $root 'target\modmenu' }
+
+# Kerosene's official release for larp (github.com/ACDevkit/Kerosene/releases), as GitHub gives its digest.
+$official = @{ Tag = 'v0.10.1-alpha'; Zip = 'Kerosene-0.10.1-alpha-larp.zip'
+               Sha256 = 'eae4d5c6810efa65087279b0241fba6a45cdfaa9b43cee0549d60d37d0fef537'
+               Commit = 'cfaa42191c9370c42a05fe49a65b30aed38ccb33' }
 
 $pins = @(
     @{ Name = 'vicehook'; Url = 'https://github.com/ACDevkit/vicehook.git'; Commit = '1f455cf52d5d4e4d722792cc6cebd95b3d009377' },  # larp-support: ViceHook 0.3.2 + larp, overlay over the window in front (Kerosene 0.10.0's)
@@ -108,4 +123,42 @@ Copy-Item (Join-Path $work 'vicehook\NOTICE.md') (Join-Path $lic 'ViceHook-NOTIC
 Copy-Item (Join-Path $work 'kerosene\LICENSE') (Join-Path $lic 'Kerosene-LICENSE.txt')
 Copy-Item (Join-Path $work 'kerosene\release\THIRD-PARTY.txt') (Join-Path $lic 'Kerosene-THIRD-PARTY.txt')
 Copy-Item (Join-Path $work 'minhook\LICENSE.txt') (Join-Path $lic 'MinHook-LICENSE.txt')
-"Mod menu built: $Out (ViceHook $($pins[0].Commit.Substring(0,7)), Kerosene $($pins[1].Commit.Substring(0,7)), MinHook v1.3.3)"
+$keroseneCommit = $pins[1].Commit
+if (-not $KeroseneFromSource) {
+    # The official Kerosene in place of the one built here.
+    $zip = $KeroseneZip
+    if (-not $zip) {
+        $zip = Join-Path $work $official.Zip
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        (New-Object Net.WebClient).DownloadFile("https://github.com/ACDevkit/Kerosene/releases/download/$($official.Tag)/$($official.Zip)", $zip)
+    }
+    $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+    if ($sha -ne $official.Sha256) { throw "Kerosene $($official.Tag): SHA-256 $sha, expected $($official.Sha256)" }
+    $kx = Join-Path $work 'kerosene-official'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $kx)
+    $kasi = Join-Path $kx 'mods\Kerosene.asi'; $kdata = Join-Path $kx 'mods\Kerosene'
+    if (-not (Test-Path $kasi) -or -not (Test-Path (Join-Path $kdata 'banner.png'))) { throw "Kerosene $($official.Tag): no mods\Kerosene.asi or mods\Kerosene in the zip" }
+    # Every function it takes from ViceHook.dll must be in ours.
+    $dumpbin = Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+    $imports = (& $dumpbin.FullName /nologo "/imports:ViceHook.dll" $kasi) -join "`n"
+    $imports = $imports.Substring(0, [Math]::Max(0, $imports.IndexOf('Summary')))   # (not the section sizes after it)
+    $need = $imports -split "`n" | Where-Object { $_ -match '^\s+[0-9A-F]+\s+(\S+)$' } | ForEach-Object { $Matches[1] }
+    $have = & $dumpbin.FullName /nologo /exports (Join-Path $Out 'ViceHook.dll') | Where-Object { $_ -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)' } | ForEach-Object { $Matches[1] }
+    if (-not $need) { throw "Kerosene $($official.Tag): it imports nothing from ViceHook.dll" }
+    $missing = $need | Where-Object { $have -notcontains $_ }
+    if ($missing) { throw "Kerosene $($official.Tag) needs from ViceHook.dll what ours lacks: $($missing -join ', ')" }
+    Remove-Item -Recurse -Force (Join-Path $plugins 'Kerosene'), (Join-Path $plugins 'Kerosene.asi')
+    Copy-Item $kasi $plugins
+    Copy-Item -Recurse $kdata (Join-Path $plugins 'Kerosene')
+    foreach ($f in 'settings.ini', 'state.ini', 'outfits.ini', 'bookmarks.txt', 'locations_fixes.txt', 'selftest.run', 'lab.run') {
+        $x = Join-Path $plugins "Kerosene\$f"; if (Test-Path $x) { Remove-Item -Force $x }
+    }
+    Copy-Item -Force (Join-Path $kx 'licenses\Kerosene-LICENSE.txt') (Join-Path $lic 'Kerosene-LICENSE.txt')
+    Copy-Item -Force (Join-Path $kx 'licenses\THIRD-PARTY.txt') (Join-Path $lic 'Kerosene-THIRD-PARTY.txt')
+    [IO.File]::WriteAllText((Join-Path $Out 'kerosene-official.txt'), $official.Tag)
+    $keroseneCommit = $official.Commit
+}
+[IO.File]::WriteAllText((Join-Path $Out 'modmenu-version.txt'), "kerosene=$keroseneCommit vicehook=$($pins[0].Commit)`r`n")
+[IO.File]::WriteAllText((Join-Path $Out 'locations.sha256'), (Get-FileHash (Join-Path $plugins 'Kerosene\locations.txt')).Hash.ToLowerInvariant())
+"Mod menu built: $Out (ViceHook $($pins[0].Commit.Substring(0,7)), Kerosene " + $(if ($KeroseneFromSource) { $keroseneCommit.Substring(0,7) + ' built here' } else { "$($official.Tag) official" }) + ", MinHook v1.3.3)"

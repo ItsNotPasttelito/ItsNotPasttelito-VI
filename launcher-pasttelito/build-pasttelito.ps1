@@ -67,7 +67,7 @@ $wpf = Join-Path $fw 'WPF'
 $refs = @(
     (Join-Path $wpf 'PresentationFramework.dll'), (Join-Path $wpf 'PresentationCore.dll'), (Join-Path $wpf 'WindowsBase.dll'),
     (Join-Path $fw 'System.Xaml.dll'), (Join-Path $fw 'System.Xml.dll'), (Join-Path $fw 'System.Windows.Forms.dll'),
-    (Join-Path $fw 'System.Web.Extensions.dll'), (Join-Path $fw 'System.IO.Compression.dll'), (Join-Path $fw 'System.IO.Compression.FileSystem.dll')
+    (Join-Path $fw 'System.Web.Extensions.dll'), (Join-Path $fw 'System.IO.Compression.dll'), (Join-Path $fw 'System.IO.Compression.FileSystem.dll'), (Join-Path $fw 'Microsoft.VisualBasic.dll')
 ) | ForEach-Object { "/r:$_" }
 # The version and the update repository, written into the program.
 if ($Version -notmatch '^\d+(\.\d+){1,3}$') { throw "-Version must be like 1.0.1 (got '$Version')" }
@@ -80,6 +80,13 @@ $infoText = "namespace Pasttelito { public static class BuildInfo { public const
 $sources = @(Get-ChildItem -LiteralPath $here -Filter *.cs | ForEach-Object { $_.FullName }) + $info
 $cscArgs = @('/nologo', '/target:winexe', '/optimize+', '/platform:anycpu', '/utf8output', "/out:$exe", "/win32icon:$ico",
     "/resource:$(Join-Path $here 'Main.xaml'),Pasttelito.Main.xaml", "/resource:$png256,Pasttelito.icon.png") + $refs + $sources
+# The profiles' default photos (avatares\*.jpg|png), inside the exe as Pasttelito.avatar.<name>.
+$avatars = Join-Path $here 'avatares'
+if (Test-Path -LiteralPath $avatars) {
+    foreach ($a in Get-ChildItem -LiteralPath $avatars -File | Where-Object { $_.Extension -match '^\.(jpg|jpeg|png)$' } | Sort-Object Name) {
+        $cscArgs += "/resource:$($a.FullName),Pasttelito.avatar.$($a.Name)"
+    }
+}
 & $csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
 $larpOut = Join-Path $out 'larp'

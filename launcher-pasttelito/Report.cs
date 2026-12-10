@@ -84,7 +84,7 @@ namespace Pasttelito
                 o.AppendLine(string.Format("GPU: {0} | {1:0.#} GB | driver {2} | RAM {3:0} GB | Windows build {4}",
                                            hw.GpuName, hw.VramGb, hw.DriverVersion, hw.RamGb, hw.WindowsBuild));
             string larp = Game.LarpVersion;
-            o.AppendLine("larp " + (larp.Length > 0 ? larp : "?") + " | " + s.Console + " | LARP_FRAME_RATE " + s.FrameRate
+            o.AppendLine("larp " + (larp.Length > 0 ? larp : "?") + " (" + LarpVersions.Source + ")" + " | " + s.Console + " | LARP_FRAME_RATE " + s.FrameRate
                          + " | stream budget " + (s.StreamBudget > 0 ? s.StreamBudget + " MB" : "default") + (s.Intro ? " | intro" : "")
                          + (s.Fullscreen ? " | full screen" : " | window") + (s.ModMenu && Game.HasModMenu ? " | MOD MENU ON" : ""));
             o.AppendLine(new string('=', 70));
@@ -163,6 +163,7 @@ namespace Pasttelito
                 var v = ReadLines(vh);
                 o.AppendLine();
                 o.AppendLine("== MOD MENU (ViceHook.log, " + v.Count + " líneas / lines) ==");
+                o.AppendLine("Kerosene " + Kerosene.Describe(Game.ModsDir) + (Kerosene.LastFailure.Length > 0 ? " | vuelta atrás / rollback: " + Kerosene.LastFailure : ""));
                 for (int i = Math.Max(0, v.Count - 40); i < v.Count; i++) o.AppendLine(v[i]);
             }
 
