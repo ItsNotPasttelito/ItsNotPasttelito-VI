@@ -19,6 +19,7 @@ The only image paths on the allowlist are:
 - `launcher-pasttelito/assets/ItsNotPasttelito.png`
 - `launcher-pasttelito/assets/ItsNotPasttelito.ico`
 - `launcher-pasttelito/assets/icon-256.png`
+- `launcher-pasttelito/avatares/avatar1.jpg` … `avatar8.jpg` (the profile photos the launcher offers)
 
 ## If game material enters history
 

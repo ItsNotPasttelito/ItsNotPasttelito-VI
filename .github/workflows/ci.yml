@@ -27,6 +27,8 @@ jobs:
           $names = '.gitignore', '.gitattributes', 'LICENSE'
           $pictures = 'assets/banner.jpg', 'assets/icon-256.png', 'launcher-pasttelito/assets/ItsNotPasttelito.png',
                       'launcher-pasttelito/assets/ItsNotPasttelito.ico', 'launcher-pasttelito/assets/icon-256.png'
+          # The profile photos the launcher offers to choose from (launcher-pasttelito/avatares).
+          $pictures += 1..8 | ForEach-Object { "launcher-pasttelito/avatares/avatar$_.jpg" }
           $bad = @()
           foreach ($f in (git ls-files)) {
             if ($pictures -contains $f) { continue }
