@@ -43,6 +43,26 @@ namespace Pasttelito
             return f != null && since > DateTime.MinValue && File.GetLastWriteTime(f) >= since.AddSeconds(-2);
         }
 
+        /// The player closed the game's window (X, Alt+F4) in the start since then: larp and its family write it down.
+        internal static bool ClosedByPlayer(Settings s, DateTime since)
+        {
+            if (since == DateTime.MinValue) return false;
+            foreach (string f in new[] { Game.PlayLog(s), Game.PlayLogErr(s) })
+                try
+                {
+                    if (!File.Exists(f) || File.GetLastWriteTime(f) < since.AddSeconds(-2)) continue;
+                    using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var r = new StreamReader(fs, Encoding.UTF8))
+                    {
+                        string l;
+                        while ((l = r.ReadLine()) != null)
+                            if (l.Contains("suspending (window closed)") || l.Contains("title: ending (window closed)")) return true;
+                    }
+                }
+                catch (Exception) { }
+            return false;
+        }
+
         static List<string> ReadLines(string path)
         {
             var lines = new List<string>();
@@ -84,7 +104,7 @@ namespace Pasttelito
                 o.AppendLine(string.Format("GPU: {0} | {1:0.#} GB | driver {2} | RAM {3:0} GB | Windows build {4}",
                                            hw.GpuName, hw.VramGb, hw.DriverVersion, hw.RamGb, hw.WindowsBuild));
             string larp = Game.LarpVersion;
-            o.AppendLine("larp " + (larp.Length > 0 ? larp : "?") + " (" + LarpVersions.Source + ")" + " | " + s.Console + " | LARP_FRAME_RATE " + s.FrameRate
+            o.AppendLine(Engines.Active.Name + (Engines.Active.IsLarp ? "" : " [" + Engines.Active.Repo + "]") + " " + (larp.Length > 0 ? larp : "?") + " (" + LarpVersions.Source + ")" + " | " + s.Console + " | LARP_FRAME_RATE " + s.FrameRate
                          + " | stream budget " + (s.StreamBudget > 0 ? s.StreamBudget + " MB" : "default") + (s.Intro ? " | intro" : "")
                          + (s.Fullscreen ? " | full screen" : " | window") + (s.ModMenu && Game.HasModMenu ? " | MOD MENU ON" : ""));
             o.AppendLine(new string('=', 70));

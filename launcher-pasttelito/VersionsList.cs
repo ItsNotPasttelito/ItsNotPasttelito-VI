@@ -1,6 +1,6 @@
-// ItsNotPasttelito VI - "Folders and help": the larp versions on this PC (included, downloaded, custom), the one
+// ItsNotPasttelito VI - "Folders and help": the versions of every engine on this PC (larp's included, downloaded and custom; Vodka's; the player's), the one
 // in use marked, each with its folder. Only shows and opens folders: installing, switching and removing stay in
-// Settings > larp versions.
+// Settings > Game engine.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,12 +14,13 @@ namespace Pasttelito
     {
         void VersionsOnPc()
         {
-            Header(L.T("Versiones de larp en este PC", "larp versions on this PC"));
+            Header(L.T("Motores en este PC", "Engines on this PC"));
             List<string> ids;
             try { ids = LarpVersions.Local().ToList(); }
             catch (Exception) { ids = new List<string> { "bundled" }; }
+            foreach (string key in new[] { "vodka" }.Concat(Engines.Custom(s).Select(e => e.Key))) ids.AddRange(Engines.Local(key));
             string active = LarpVersions.Active;
-            foreach (string id in ids.OrderBy(x => x == active ? 0 : x == "bundled" ? 1 : 2))
+            foreach (string id in ids.OrderBy(x => x == active ? 0 : x == "bundled" ? 1 : !Engines.IsId(x) ? 2 : Engines.KeyOf(x) == "vodka" ? 3 : 4))
             {
                 string dir = LarpVersions.PathFor(id), ver = "";
                 bool there = false;
@@ -35,11 +36,11 @@ namespace Pasttelito
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var left = new StackPanel();
                 var title = new WrapPanel();
-                title.Children.Add(new TextBlock { Text = ver.Length > 0 ? "larp " + ver : L.T("larp (versión desconocida)", "larp (unknown version)"), FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+                title.Children.Add(new TextBlock { Text = ver.Length > 0 ? Engines.Label(id) : L.T("larp (versión desconocida)", "larp (unknown version)"), FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
                 var badges = new List<Border>();
                 if (id == active) badges.Add(Badge(L.T("En uso", "In use"), Green));
                 badges.Add(id == "bundled" ? Badge(L.T("Incluida", "Included"), Blue)
-                         : id.StartsWith("dl:") ? Badge(L.T("Descargada", "Downloaded"), Violet) : Badge(L.T("Personalizada", "Custom"), Orange));
+                         : id.StartsWith("dl:") || Engines.IsId(id) ? Badge(L.T("Descargada", "Downloaded"), Violet) : Badge(L.T("Personalizada", "Custom"), Orange));
                 Border platform = Platform(id == "bundled" ? "nvidia" : id.StartsWith("dl:") ? (id.EndsWith("-amd") ? "amd" : "nvidia") : "");
                 if (platform != null) badges.Add(platform);
                 if (!there) badges.Add(Badge(id == active ? L.T("No encontrada: se usará la incluida", "Not found: the included one will be used") : L.T("No encontrada", "Not found"), Orange));

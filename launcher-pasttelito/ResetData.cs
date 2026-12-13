@@ -49,10 +49,14 @@ namespace Pasttelito
                 if (!Directory.Exists(data) || Linked(data)) continue;
                 foreach (string title in Directory.GetDirectories(data))
                 {
-                    string f = Path.Combine(title, "settings.ini");
-                    if (Linked(title) || !File.Exists(f) || Linked(f)) continue;
-                    Recycle(f, false);
-                    n++;
+                    if (Linked(title)) continue;
+                    // Every engine's (Engines.Handover keeps each one's as settings.<engine>.ini).
+                    foreach (string f in Directory.GetFiles(title, "settings*.ini"))
+                    {
+                        if (!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"^settings(\.(larp|vodka|c[0-9]{1,4}))?\.ini$") || Linked(f)) continue;
+                        Recycle(f, false);
+                        n++;
+                    }
                 }
             }
             return n;
@@ -98,7 +102,7 @@ namespace Pasttelito
                 bool keep = !saves && (name.Equals("copias-partidas", StringComparison.OrdinalIgnoreCase) || name.Equals("victory", StringComparison.OrdinalIgnoreCase)
                                        || name.Equals("partidas-de-perfiles-eliminados", StringComparison.OrdinalIgnoreCase));
                 if (keep) { r.Kept.Add(entry); continue; }
-                bool rebuildable = name.Equals("larp-versions", StringComparison.OrdinalIgnoreCase) || name.Equals("logs", StringComparison.OrdinalIgnoreCase);
+                bool rebuildable = name.Equals("larp-versions", StringComparison.OrdinalIgnoreCase) || name.Equals("engines", StringComparison.OrdinalIgnoreCase) || name.Equals("logs", StringComparison.OrdinalIgnoreCase);
                 Remove(entry, !rebuildable, r);
             }
             if (carried.Count > 0 && !File.Exists(Settings.FilePath) && Directory.Exists(Profiles.Root))
@@ -215,29 +219,32 @@ namespace Pasttelito
         void AskLarpDefaults()
         {
             if (!CanChangeVersion()) return;
-            Ask(L.T("¿Restablecer los ajustes de larp?", "Reset larp's settings?"),
-                L.T("Los ajustes del juego vuelven a como los trae larp: Series X (o la consola elegida en F10), 60 FPS, presupuesto de texturas del juego, sin vídeo de introducción, el modo de pantalla que guarde larp, y sin opciones extra de larp.\n\n" +
-                    "Tus partidas, el idioma, el aspecto del launcher, el mod menu y tus versiones de larp no cambian.",
-                    "The game's settings go back to larp's own: Series X (or the console chosen in F10), 60 FPS, the game's texture budget, no intro video, the display mode larp keeps, and no extra larp options.\n\n" +
-                    "Your saves, the language, the launcher's look, the mod menu and your larp versions do not change."),
+            Ask(L.T("¿Restablecer los ajustes del juego?", "Reset the game's settings?"),
+                L.T("Los ajustes del juego vuelven a como los trae el motor: Series X (o la consola elegida en F10), 60 FPS, presupuesto de texturas del juego, sin vídeo de introducción, el modo de pantalla guardado, y sin opciones extra.\n\n" +
+                    "Tus partidas, el idioma, el aspecto del launcher, el mod menu y tus versiones instaladas no cambian.",
+                    "The game's settings go back to the engine's own: Series X (or the console chosen in F10), 60 FPS, the game's texture budget, no intro video, the display mode the engine keeps, and no extra options.\n\n" +
+                    "Your saves, the language, the launcher's look, the mod menu and your installed versions do not change."),
                 L.T("Restablecer", "Reset"), L.T("Cancelar", "Cancel"),
                 () =>
                 {
                     bool menu = dialogCheck.IsChecked == true;
+                    if (!CanChangeVersion()) return;   // (the game was opened while the question was up)
                     DataReset.LarpDefaults(s);
                     int n = 0;
+                    string failed = null;
                     try { if (menu) n = DataReset.ClearGameMenuSettings(); }
-                    catch (Exception e) { Message(L.T("No se pudieron restablecer los ajustes de F10", "F10's settings could not be reset"), e.Message); }
+                    catch (Exception e) { failed = e.Message; }
                     SaveQuietly();
                     Refresh();
                     BuildSettingsLater();
+                    if (failed != null) { Message(L.T("No se pudieron restablecer los ajustes de F10", "F10's settings could not be reset"), failed); return; }
                     Message(L.T("Ajustes restablecidos", "Settings reset"),
-                            L.T("Los ajustes del juego son ahora los de larp.", "The game's settings are now larp's own.")
-                            + (menu ? (n > 0 ? L.T(" Los de F10 se han movido a la Papelera: larp vuelve a los suyos al abrir el juego.", " F10's went to the Recycle Bin: larp goes back to its own when the game opens.")
+                            L.T("Los ajustes del juego son ahora los del motor.", "The game's settings are now the engine's own.")
+                            + (menu ? (n > 0 ? L.T(" Los de F10 se han movido a la Papelera: el motor vuelve a los suyos al abrir el juego.", " F10's went to the Recycle Bin: the engine goes back to its own when the game opens.")
                                              : L.T(" No había ajustes de F10 guardados.", " There were no F10 settings saved.")) : ""));
                 }, null);
-            dialogCheck.Content = L.T("También los ajustes del menú F10 (resolución, DLSS/FSR, frame gen…): van a la Papelera",
-                                      "Also the F10 menu's settings (resolution, DLSS/FSR, frame gen…): to the Recycle Bin");
+            dialogCheck.Content = L.T("También los ajustes del menú F10 (resolución, DLSS/FSR, frame gen…) de todos tus perfiles y motores: van a la Papelera",
+                                      "Also the F10 menu's settings (resolution, DLSS/FSR, frame gen…) of all your profiles and engines: to the Recycle Bin");
             dialogCheck.Visibility = Visibility.Visible;
         }
 

@@ -57,7 +57,8 @@ namespace Pasttelito
             foreach (string k in GameKeys) if (s.Has(k)) p.Game[k] = s.Get(k, "");
             foreach (string k in s.Keys.Where(k => k.StartsWith("LarpFlag.", StringComparison.OrdinalIgnoreCase))) p.Game[k] = s.Get(k, "");
             foreach (string k in LauncherKeys) if (s.Has(k)) p.Launcher[k] = s.Get(k, "");
-            p.F10 = ReadF10(F10File).Where(kv => !F10Skip.Contains(kv.Key.Substring(kv.Key.IndexOf('.') + 1))).ToList();
+            string mine = Engines.F10In(Path.GetDirectoryName(F10File));
+            p.F10 = ReadF10(File.Exists(mine) ? mine : F10File).Where(kv => !F10Skip.Contains(kv.Key.Substring(kv.Key.IndexOf('.') + 1))).ToList();
             return p;
         }
 
@@ -142,7 +143,10 @@ namespace Pasttelito
                 if (p.F10.Count > 0)
                 {
                     if (Game.AnyGameRunning()) throw new IOException(L.T("Cierra el juego antes de importar.", "Close the game before importing."));
-                    WriteF10(F10File, p.F10);
+                    // (The engine in use has none of its own yet: it starts from the ones there, as Handover does.)
+                    string mine = Engines.F10In(Path.GetDirectoryName(F10File));
+                    if (!File.Exists(mine) && File.Exists(F10File) && !Linked(F10File)) File.Copy(F10File, mine);
+                    WriteF10(mine, p.F10);
                 }
                 foreach (string k in GameKeys) if (p.Game.ContainsKey(k)) s.Set(k, p.Game[k]);
                 s.RemovePrefix("LarpFlag.");
@@ -270,6 +274,7 @@ namespace Pasttelito
                 list.Add(new Backup { Dir = d, When = when, Bytes = bytes,
                     Label = tag == "_antes-de-restaurar" ? L.T("antes de restaurar otra", "before restoring another")
                           : tag == "_antes-de-importar" ? L.T("antes de importar una", "before importing one")
+                          : tag == "_antes-de-cambiar-motor" ? L.T("antes de usar otro motor", "before using another engine")
                           : L.T("antes de jugar", "before playing") });
             }
             return list.OrderByDescending(b => OrderKey(b.Dir), StringComparer.Ordinal).ToList();

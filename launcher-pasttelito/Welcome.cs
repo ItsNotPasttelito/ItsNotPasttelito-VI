@@ -31,7 +31,7 @@ namespace Pasttelito
             else if (s.Get("NotesSeen", "") != BuildInfo.Version) ShowNotes();
             // Profiles (new in 1.0.11): once, right after the notes; it can be skipped.
             else if (Profiles.Active != 0 && s.Get("ProfileSetupDone", "") != "1" && CurrentProfile() != null) ShowProfileEditor(CurrentProfile(), true);
-            else if (!OfferShaderImport(OfferShortcut)) OfferShortcut();
+            else if (!OfferShaderImport(() => OfferVodka(OfferShortcut))) OfferVodka(OfferShortcut);
         }
 
         void CloseWelcome()

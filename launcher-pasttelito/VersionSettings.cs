@@ -44,7 +44,7 @@ namespace Pasttelito
             {
                 LarpVersions.Entry latest = null;
                 // By hand the list matters more than the recommended one: a failed "latest" does not stop it.
-                try { latest = LarpVersions.Latest(); }
+                try { latest = LarpVersions.Latest(manual); }
                 catch (Exception) { if (!manual) throw; }
                 var list = manual ? LarpVersions.Catalogue(variant) : null;
                 return Tuple.Create(latest, list);
@@ -127,8 +127,7 @@ namespace Pasttelito
                                       "It comes with the launcher: nothing is downloaded, it is only switched to. The one you use stays installed: you can go back to it any time.")
                                 : L.T("Se descarga de larpcity/larp, se comprueba con su SHA-256 y la que tienes se queda instalada: puedes volver a ella cuando quieras.",
                                       "It is downloaded from larpcity/larp, checked against its SHA-256, and the one you have stays installed: you can go back to it any time."))
-                            + L.T("\n\nLa primera vez con una versión nueva de larp se vuelven a compilar los shaders (10–30 min). Tus partidas y ajustes no se tocan.",
-                                  "\n\nThe first time with a new version of larp the shaders are made again (10–30 min). Your saves and settings are not touched."),
+                            + "\n\n" + ShadersOnce + L.T(" Tus partidas y ajustes no se tocan.", " Your saves and settings are not touched."),
                               Game.LarpVersion),
                 included ? L.T("Usar", "Use") : L.T("Instalar", "Install"), L.T("Ahora no", "Not now"),
                 () => InstallLarp(offer),
@@ -219,15 +218,30 @@ namespace Pasttelito
         void UseVersion(string id)
         {
             if (!CanChangeVersion()) return;
+            if (Engines.KeyOf(id) != Engines.KeyOf(LarpVersions.Active) && LarpVersions.Installed(id) && agreed != id) AskEngine(id, () => UseNow(id));
+            else UseNow(id);
+        }
+
+        string agreed = "";   // the version the player already said yes to (Vodka's offer): not asked twice
+
+        void UseNow(string id)
+        {
+            agreed = "";
+            if (!CanChangeVersion()) return;
             string error = LarpVersions.Use(s, id);
             if (error != null) { Message("larp", error); return; }
-            shaderImportTried = 0;
+            if (Engines.Active.Key == "vodka" && s.Get(VodkaAnswer, "") != "yes") { s.Set(VodkaAnswer, "yes"); SaveQuietly(); }   // (not offered again)
+            shaderImportTried.Clear();
             LarpOptions.Warm();
             Refresh();
             BuildSettingsLater();
-            Message(string.Format(L.T("Ahora usas larp {0}", "You now use larp {0}"), Game.LarpVersion),
-                    L.T("La primera vez con una versión nueva de larp se vuelven a compilar los shaders (10–30 min); con una que ya usaste, no. Tus partidas y ajustes son los mismos.",
-                        "The first time with a new version of larp the shaders are made again (10–30 min); with one you already used, not. Your saves and settings are the same."));
+            engineView = "";
+            Message(string.Format(L.T("Ahora usas {0}", "You now use {0}"), Engines.ActiveLabel),
+                    (!Engines.Active.IsLarp && !Directory.Exists(Path.Combine(Engines.CacheDir(Engines.Active.Key), "pipelines"))
+                        ? L.T("La primera vez que juegues se preparan sus shaders: puede tardar unos 20 minutos o más. Después carga rápido.",
+                              "The first time you play its shaders are made: that may take 20 minutes or more. After that it loads fast.")
+                        : ShadersOnce) + L.T(" Tus partidas son las mismas.", " Your saves are the same."),
+                    () => { if (!Engines.Active.IsLarp) OfferShaderImport(() => { }); });
         }
 
         void AddCustom()
@@ -325,7 +339,7 @@ namespace Pasttelito
             if (cacheBusy || measuring) return;
             measuring = true;
             int gen = cacheGen;
-            string dir = s.CacheDir;
+            string dir = Engines.CacheDir("larp");
             Task.Factory.StartNew(() => LarpVersions.ShaderCacheSize(dir)).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>
             {
                 measuring = false;
@@ -342,12 +356,12 @@ namespace Pasttelito
                 L.T("Se borran los shaders traducidos y los compilados de todas las versiones de larp (la caché es compartida).\n\n" +
                     "• Se conserva la lista de lo que usa el juego: con Compilar shaders se rehace todo antes de jugar.\n" +
                     "• Tus partidas y ajustes no se tocan.\n" +
-                    "• La próxima vez los shaders se vuelven a compilar (10–30 min).\n\n" +
+                    "• La próxima vez los shaders se vuelven a compilar (puede tardar entre 10 y 30 min).\n\n" +
                     "Úsalo para liberar espacio o si los gráficos van mal después de cambiar de versión.",
                     "The translated and the made shaders of every larp version are deleted (the cache is shared).\n\n" +
                     "• The list of what the game uses is kept: Make shaders makes everything again before you play.\n" +
                     "• Your saves and settings are not touched.\n" +
-                    "• Next time the shaders are made again (10–30 min).\n\n" +
+                    "• Next time the shaders are made again (it can take 10 to 30 min).\n\n" +
                     "Use it to free space, or if the graphics look wrong after changing versions."),
                 L.T("Borrar caché", "Clear cache"), L.T("Cancelar", "Cancel"), ClearCache, null);
         }
@@ -358,7 +372,7 @@ namespace Pasttelito
             cacheBusy = true;
             cacheGen++;
             BuildSettingsLater();
-            string dir = s.CacheDir;
+            string dir = Engines.CacheDir("larp");
             Task.Factory.StartNew(() => LarpVersions.ClearShaderCache(dir)).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>
             {
                 cacheBusy = false;
@@ -380,7 +394,7 @@ namespace Pasttelito
 
         // ---- The section --------------------------------------------------------------------------------
 
-        /// A stable release (not a test build) newer than the included one, out for 15 minutes or more.
+        /// A stable release (not a test build) newer than `tested` (larp: the included one; Vodka: Engines.VodkaTested), out for 15 minutes or more.
         static bool NewStableOut(LarpVersions.Entry e, string ver, string tested)
         {
             if (e == null || e.Preview || e.TagOnly || e.Published == DateTime.MinValue) return false;
@@ -482,7 +496,7 @@ namespace Pasttelito
             actions.Children.Add(find);
             actions.Children.Add(addOwn);
             string previous = s.Get("LarpPrevious", "");
-            if (previous != LarpVersions.Active && LarpVersions.Installed(previous))
+            if (previous != LarpVersions.Active && Engines.Active.IsLarp && !Engines.IsId(previous) && LarpVersions.Installed(previous))
                 actions.Children.Add(Act(string.Format(L.T("Volver a la anterior ({0})", "Back to the previous one ({0})"), Game.LarpVersionIn(LarpVersions.PathFor(previous))),
                                          () => UseVersion(previous), idle));
             settingsBody.Children.Add(actions);
@@ -613,7 +627,7 @@ namespace Pasttelito
                  : string.Format(L.T("Ocupa {0} (todas las versiones). Borrarla libera espacio; se vuelve a compilar al jugar o con Compilar shaders.",
                                      "It takes {0} (every version). Clearing it frees space; it is made again when you play or with Make shaders."), LarpVersions.Size(cacheBytes)), null);
             cacheRow.Children.Add(Act(L.T("Borrar caché de shaders", "Clear shader cache"), AskClearCache, idle && cacheBytes > 0));
-            cacheRow.Children.Add(Act(L.T("Abrir carpeta", "Open folder"), () => OpenFolder(s.CacheDir), true));
+            cacheRow.Children.Add(Act(L.T("Abrir carpeta", "Open folder"), () => OpenFolder(Engines.CacheDir("larp")), true));
             settingsBody.Children.Add(cacheRow);
         }
     }

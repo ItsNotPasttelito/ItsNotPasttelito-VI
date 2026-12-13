@@ -608,6 +608,7 @@ namespace Pasttelito
             try
             {
                 Version v;
+                if (!Engines.Active.IsLarp) return false;   // (larp's versions only: seen to when larp is used again)
                 string larp = Game.LarpVersion;
                 int dash = larp.IndexOf('-');
                 if (dash > 0) larp = larp.Substring(0, dash);

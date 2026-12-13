@@ -24,6 +24,79 @@ namespace Pasttelito
             {
                 switch (cmd)
                 {
+                    // engines | engine-check <repo> | engine-add <repo> | engine-list <key> | engine-install <key> <tag|latest>
+                    // | engine-forget <key> | engine-streamline | handover (use, previous and delete take "eng:<key>:<tag>" too)
+                    case "engines":
+                        Console.WriteLine("in use " + LarpVersions.Active + " = " + Engines.ActiveLabel + " exe=" + Game.LarpExe + " cache=" + s.CacheDir + " prepares=" + Game.Prepares + " streamline=" + Streamline.Ready);
+                        foreach (Engine en in new[] { Engines.Vodka }.Concat(Engines.Custom(s)))
+                        {
+                            Console.WriteLine(en.Key + " " + en.Repo + " auto=" + Engines.Auto(s, en) + " last=" + s.Get("EngineLast." + en.Key, ""));
+                            foreach (string id in Engines.Local(en.Key)) Console.WriteLine("  installed " + id + " exe=" + Engines.ExeIn(LarpVersions.PathFor(id)));
+                        }
+                        Console.WriteLine("processes " + string.Join(",", Engines.ProcessNames().ToArray()) + " any=" + Game.AnyGameRunning());
+                        return 0;
+                    case "engine-check":
+                    {
+                        Engines.Found f = Engines.Check(arg, s, variant);
+                        Console.WriteLine(f.Error != null ? "no: " + f.Error : "yes: " + f.Repo + " latest " + f.Latest + " " + f.Bytes + " | " + f.About);
+                        return f.Error != null ? 1 : 0;
+                    }
+                    case "engine-add":
+                    {
+                        Engines.Found f = Engines.Check(arg, s, variant);
+                        if (f.Error != null) return Fail(f.Error);
+                        Console.WriteLine("added as " + Engines.Add(s, f.Repo).Key);
+                        return 0;
+                    }
+                    case "engine-list":
+                    case "engine-install":
+                    {
+                        Engine en = Engines.ByKey(arg);
+                        if (en == null) return Fail("no engine " + arg);
+                        var all = Engines.Catalogue(en);
+                        LarpVersions.Entry best = Engines.Newest(all, variant);
+                        if (cmd == "engine-list")
+                        {
+                            foreach (var x in all)
+                            {
+                                Release a = Engines.Asset(x, variant);
+                                Console.WriteLine(x.Tag + (x.Preview ? " [pre]" : "") + (best != null && x.Tag == best.Tag ? " [newest]" : "") + " " + (a == null ? "no package" : a.ZipName + " " + a.ZipSize));
+                            }
+                            return 0;
+                        }
+                        string tag = args.Length > 3 ? args[3] : "latest";
+                        LarpVersions.Entry pick = tag == "latest" ? best : all.FirstOrDefault(x => x.Tag == tag);
+                        if (pick == null) return Fail("no release " + tag);
+                        int last = -20;
+                        Engines.Install(en, pick, LarpVersions.VariantFor(s, hw), CancellationToken.None, n => { if (n >= last + 20) { last = n; Console.WriteLine("  " + n + " %"); } });
+                        Console.WriteLine("installed " + Engines.IdFor(en, pick.Tag) + " wants-streamline=" + Streamline.WantedBy(LarpVersions.PathFor(Engines.IdFor(en, pick.Tag))));
+                        return 0;
+                    }
+                    case "engine-forget":
+                    {
+                        Engine en = Engines.ByKey(arg);
+                        string error = en == null ? "no engine " + arg : Engines.Forget(s, en);
+                        if (error != null) return Fail(error);
+                        Console.WriteLine("removed " + arg);
+                        return 0;
+                    }
+                    case "engine-streamline":
+                        Streamline.Install(CancellationToken.None, n => Console.WriteLine("  " + n + " %"));
+                        Console.WriteLine("streamline " + Streamline.Ready + " at " + Streamline.Dir);
+                        return 0;
+                    case "shader-find":   // what "use shaders already made" would find for the engine in use; "copy": and copy them
+                    {
+                        if (!ShaderImport.Available) return Fail("not for " + Engines.ActiveLabel);
+                        string at = ShaderImport.Find(8, s.CacheDir);
+                        if (at == null) { Console.WriteLine("nothing found"); return 0; }
+                        ShaderImport.Found f = ShaderImport.Plan(at, s.CacheDir);
+                        Console.WriteLine(f.Cache + " files=" + f.Files.Count + " bytes=" + f.Bytes + " theirs=" + f.TheirFiles + " lacking=" + f.Lacking + " worth=" + f.WorthIt);
+                        if (arg != "copy") return 0;
+                        ShaderImport.Result done = ShaderImport.Copy(f, s.CacheDir, () => false, null);
+                        Console.WriteLine("copied=" + done.Copied + " skipped=" + done.Skipped + " failed=" + done.Failed + " " + done.Error);
+                        return 0;
+                    }
+                    case "handover": Engines.Handover(s); Console.WriteLine("handed over to " + Engines.Active.Key); return 0;
                     case "list":
                     {
                         Console.WriteLine("active=" + LarpVersions.Active + " requested=" + LarpVersions.Requested + " previous=" + s.Get("LarpPrevious", "")

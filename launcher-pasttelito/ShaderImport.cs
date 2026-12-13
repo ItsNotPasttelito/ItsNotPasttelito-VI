@@ -11,6 +11,10 @@
 // keeps them per card and driver; a blob of another card or driver is refused by the driver and made
 // again), its translated shaders (shaders\), and its lists of pipelines when we have none.
 // Not dstorage\ or images\: neither spares making a shader.
+//
+// Vodka the same (its own launcher's, or a folder with vodka.exe), into Vodka's cache and never larp's: its made
+// pipelines are in pipelines\blobs, with no card or driver in the name. Both engines name each shader by its content
+// and the translator that made it, and the driver refuses another card's pipelines: what does not fit is just made again.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,7 +31,15 @@ namespace Pasttelito
         public static string AskedFlag { get { return Flag("ShaderImportAsked"); } }
         /// The launcher version that last looked and found nothing: looked again with the next one.
         public static string LookedFlag { get { return Flag("ShaderImportLooked"); } }
-        static string Flag(string key) { return LarpVersions.Active == "bundled" ? key : key + "." + LarpVersions.Active; }
+        // (Vodka is asked about once, not once per version: it has several a day and they share their cache.)
+        static string Flag(string key)
+        {
+            return !Engines.Active.IsLarp ? key + "." + Engines.Active.Key : LarpVersions.Active == "bundled" ? key : key + "." + LarpVersions.Active;
+        }
+
+        /// The engine in use is one whose shaders are looked for (larp since 1.3.0, or Vodka).
+        public static bool Available { get { return IsVodka || Engines.Active.IsLarp && AtLeastSince(Game.LarpVersion); } }
+        static bool IsVodka { get { return Engines.Active.Key == "vodka"; } }
         /// larp's cache scoped by card and driver since 1.1.7; 1.3.0 changed its shader keys (every shader is
         /// translated again), so only a cache of 1.3.0 or newer is offered.
         public static readonly Version Since = new Version(1, 3, 0);
@@ -36,7 +48,7 @@ namespace Pasttelito
 
         public sealed class Found
         {
-            public string Larp;       // the other larp's package folder
+            public string Larp;       // the other larp's package folder (Vodka: its cache folder)
             public string Cache;      // its cache folder (<Larp>\cache)
             public string Version;
             public readonly List<string> Files = new List<string>(); // relative to Cache, ours lacks them
@@ -96,6 +108,7 @@ namespace Pasttelito
         /// A larp package folder (not ours) of 1.3.0 or newer with made pipelines in its cache.
         public static bool IsCandidate(string dir, string ours)
         {
+            if (IsVodka) return VodkaCache(dir, ours) != null;
             try
             {
                 if (string.IsNullOrEmpty(dir) || !File.Exists(Path.Combine(dir, @"bin\larp.exe"))) return false;
@@ -107,6 +120,52 @@ namespace Pasttelito
                 return NewestBlobs(pipelines) != null;
             }
             catch (Exception) { return false; }
+        }
+
+        /// Vodka's cache in that folder (the cache itself, or the folder of a vodka.exe with its cache beside it), with made
+        /// pipelines in it; or null.
+        static string VodkaCache(string dir, string ours)
+        {
+            if (string.IsNullOrEmpty(dir)) return null;
+            var caches = new List<string> { dir };
+            foreach (string exe in new[] { "vodka.exe", @"bin\vodka.exe" })
+                try { if (File.Exists(Path.Combine(dir, exe))) { caches.Add(Path.Combine(dir, "cache")); caches.Add(Path.Combine(dir, @"bin\cache")); } }
+                catch (Exception) { }
+            foreach (string cache in caches)
+                try
+                {
+                    string pipelines = Path.Combine(cache, "pipelines"), blobs = Path.Combine(pipelines, "blobs");
+                    if (!Directory.Exists(blobs) || IsLink(cache) || IsLink(pipelines) || IsLink(blobs) || Overlap(cache, ours) || Overlap(cache, Engines.CacheDir("larp"))) continue;
+                    LarpVersions.PlainPath(Path.GetFullPath(cache));   // (a link above it could lead to ours)
+                    // A larp (1.1.7 or newer) that used it last: its pipelines, not Vodka's.
+                    string larp = NewestBlobs(pipelines);
+                    if (larp != null && Directory.GetLastWriteTimeUtc(larp) > Directory.GetLastWriteTimeUtc(blobs)) continue;
+                    using (var e = Directory.EnumerateFileSystemEntries(blobs).GetEnumerator()) if (e.MoveNext()) return Path.GetFullPath(cache).TrimEnd('\\');
+                }
+                catch (Exception) { }
+            return null;
+        }
+
+        /// Where Vodka keeps its cache when its own launcher runs it (the folder chosen there, or its own), and when vodka.exe is run alone.
+        static IEnumerable<string> VodkaPlaces()
+        {
+            string own = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "app.skuza.vodka"), chosen = null;
+            try
+            {
+                string f = Path.Combine(own, "launcher-config.json");
+                if (File.Exists(f) && new FileInfo(f).Length < 1 << 20)
+                {
+                    var config = LarpVersions.Read(File.ReadAllText(f)) as Dictionary<string, object>;
+                    object paths;
+                    if (config != null && config.TryGetValue("paths", out paths) && paths is Dictionary<string, object>) chosen = Updater.Str((Dictionary<string, object>)paths, "cacheDir");
+                }
+            }
+            catch (Exception) { }
+            if (!string.IsNullOrEmpty(chosen)) yield return chosen;
+            yield return Path.Combine(own, "cache");
+            // (larp.exe run alone uses this one too: only with the list Vodka's newer builds keep.)
+            string shared = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"larp\cache");
+            if (File.Exists(Path.Combine(shared, @"pipelines\warm-manifest-v1.bin"))) yield return shared;
         }
 
         /// The other larp whose cache was used last, in Downloads, Desktop, Documents and the launcher's
@@ -128,6 +187,7 @@ namespace Pasttelito
             try { roots.Add(Path.GetDirectoryName(Game.LauncherDir)); } catch (Exception) { }
             var found = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (IsVodka) foreach (string place in VodkaPlaces()) if (IsCandidate(place, ours)) found.Add(VodkaCache(place, ours));
             foreach (string r in roots) Walk(r, 0, until, found, seen, ours);
             string best = null;
             DateTime when = DateTime.MinValue;
@@ -143,6 +203,7 @@ namespace Pasttelito
         {
             try
             {
+                if (IsVodka) return Directory.GetLastWriteTimeUtc(Path.Combine(larp, @"pipelines\blobs"));
                 string p = Path.Combine(larp, @"cache\pipelines");
                 var list = new FileInfo(Path.Combine(p, "created-pipelines.bin"));
                 if (list.Exists) return list.LastWriteTimeUtc;
@@ -158,7 +219,16 @@ namespace Pasttelito
             try
             {
                 if (!Directory.Exists(dir) || IsLink(dir)) return;
-                if (File.Exists(Path.Combine(dir, @"bin\larp.exe")))
+                if (IsVodka)
+                {
+                    if (File.Exists(Path.Combine(dir, "vodka.exe")) || File.Exists(Path.Combine(dir, @"bin\vodka.exe")))
+                    {
+                        string cache = VodkaCache(dir, ours);
+                        if (cache != null) found.Add(cache);
+                        return;
+                    }
+                }
+                else if (File.Exists(Path.Combine(dir, @"bin\larp.exe")))
                 {
                     if (IsCandidate(dir, ours)) found.Add(dir);
                     return;
@@ -178,12 +248,18 @@ namespace Pasttelito
         /// What of `larp`'s cache our cache `ours` lacks (only listed: nothing is written).
         public static Found Plan(string larp, string ours)
         {
-            var f = new Found { Larp = larp, Cache = Path.Combine(larp, "cache"), Version = Game.LarpVersionIn(larp) };
+            string vodka = IsVodka ? VodkaCache(larp, ours) : null;
+            if (IsVodka && vodka == null) throw new IOException(larp);
+            var f = vodka != null ? new Found { Larp = vodka, Cache = vodka, Version = "" }
+                                  : new Found { Larp = larp, Cache = Path.Combine(larp, "cache"), Version = Game.LarpVersionIn(larp) };
             string pipelines = Path.Combine(f.Cache, "pipelines");
-            string blobs = NewestBlobs(pipelines);
+            string blobs = vodka != null ? Path.Combine(pipelines, "blobs") : NewestBlobs(pipelines);
             if (blobs != null) AddTree(f, ours, blobs);
+            // (A cache larp used too: whose its lists are cannot be told, so only the made ones.)
+            bool mixed = vodka != null && NewestBlobs(pipelines) != null;
             foreach (string n in Lists)
             {
+                if (mixed) break;
                 string from = Path.Combine(pipelines, n);
                 // A list of ours is kept whole (larp adds to it in place).
                 if (File.Exists(from) && !IsLink(from) && !File.Exists(Path.Combine(ours, "pipelines", n)))
@@ -254,6 +330,10 @@ namespace Pasttelito
                 try
                 {
                     if (File.Exists(to)) { r.Skipped++; continue; }
+                    // (Looked at before the folders are made too: none is made through a link.)
+                    string there = Path.GetDirectoryName(Path.GetFullPath(to));
+                    while (there.Length > root.Length && !Directory.Exists(there)) there = Path.GetDirectoryName(there);
+                    if (Directory.Exists(root) && !SafeDir(there, root, safeDirs)) { tmp = null; throw new IOException("a link on the way to " + rel); }
                     Directory.CreateDirectory(Path.GetDirectoryName(to));
                     // Never through a link (a junction or symlink in our cache would send it elsewhere).
                     if (!SafeDir(Path.GetDirectoryName(Path.GetFullPath(to)), root, safeDirs))
@@ -274,7 +354,7 @@ namespace Pasttelito
                 {
                     r.Failed++;
                     r.Error = e.Message;
-                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+                    try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
                     // A full disk or a lost drive: no point in going on.
                     if (r.Failed >= 50 && r.Copied == 0 || r.Failed >= 500) break;
                 }
@@ -311,16 +391,16 @@ namespace Pasttelito
 
     public sealed partial class Ui
     {
-        static int shaderImportTried;
+        static readonly HashSet<string> shaderImportTried = new HashSet<string>();   // the engines looked for in this run
 
         /// At start, once per launcher version until answered: looks (in the background) for another
         /// larp with made shaders and offers them. True when it took over (it calls `then` after).
         bool OfferShaderImport(Action then)
         {
             string selected = LarpVersions.Active;
-            if (!ShaderImport.AtLeastSince(Game.LarpVersion)) return false;
+            if (!ShaderImport.Available) return false;
             if (s.Has(ShaderImport.AskedFlag) || s.Get(ShaderImport.LookedFlag, "") == BuildInfo.Version) return false;
-            if (System.Threading.Interlocked.Exchange(ref shaderImportTried, 1) != 0) return false;
+            if (!shaderImportTried.Add(Engines.Active.Key)) return false;
             string ours = s.CacheDir;
             Dispatcher ui = w.Dispatcher;
             Task.Factory.StartNew(() =>
@@ -346,10 +426,30 @@ namespace Pasttelito
                     return;
                 }
                 // Something else came first (the game, a card): asked at the next start.
-                if (running || compiling || Migration.Busy || WelcomeShown || Game.AnyGameRunning()) { then(); return; }
+                if (running || compiling || updating || Migration.Busy || WelcomeShown || overlayDialog.IsVisible || Game.AnyGameRunning()) { then(); return; }
                 AskShaderImport(f, then);
             })));
             return true;
+        }
+
+        /// The same asked for by hand (the engine's page): the card comes up whatever is found, with "find a folder".
+        void LookForShaders()
+        {
+            if (!CanChangeVersion() || !ShaderImport.Available || WelcomeShown) return;
+            string selected = LarpVersions.Active, ours = s.CacheDir;
+            cacheBusy = true;
+            BuildSettingsLater();
+            Task.Factory.StartNew(() =>
+            {
+                string found = ShaderImport.Find(8, ours);
+                return found == null ? null : ShaderImport.Plan(found, ours);
+            }).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                cacheBusy = false;
+                BuildSettingsLater();
+                if (selected != LarpVersions.Active || running || compiling || Migration.Busy || WelcomeShown) return;
+                AskShaderImport(t.IsFaulted ? null : t.Result, () => { StateOf(Engines.Active).CacheBytes = -1; BuildSettingsLater(); });
+            })));
         }
 
         /// The card: what was found and its size, Copy or Not now (or look for a larp folder), then the
@@ -371,7 +471,7 @@ namespace Pasttelito
             panel.Children.Add(row);
             card.Child = panel;
             ShaderImport.Found f = found;
-            bool stopAsked = false;
+            bool stopAsked = false, vodka = !Engines.Active.IsLarp;
             Dispatcher ui = w.Dispatcher;
             Action finish = () => { Migration.Busy = false; CloseWelcome(); Refresh(); then(); };
             Action answered = () => { s.Set(ShaderImport.AskedFlag, "1"); SaveQuietly(); };
@@ -380,7 +480,14 @@ namespace Pasttelito
 
             Action describe = () =>
             {
-                if (f != null && f.Files.Count > 0)
+                if (vodka)
+                    info.Text = f != null && f.Files.Count > 0 ? string.Format(L.T(
+                        "Encontramos shaders que Vodka ya preparó en este PC:\n{0}\n\nSe copian a la carpeta de Vodka de este launcher ({1} GB, {2:N0} archivos). Los que sirvan para tu versión no se preparan otra vez; los demás se hacen de nuevo, sin problema. Esa carpeta solo se lee: no se cambia ni se borra nada.\n\nTarda de unos segundos a unos minutos, según el disco. El juego tiene que estar cerrado.",
+                        "We found shaders Vodka already made on this PC:\n{0}\n\nThey are copied into this launcher's Vodka folder ({1} GB, {2:N0} files). The ones that fit your version are not made again; the others are made anew, with no harm. That folder is only read: nothing in it is changed or deleted.\n\nIt takes a few seconds to a few minutes, depending on the disk. The game must be closed."),
+                        f.Larp, ShaderImport.Gb(f.Bytes), f.Files.Count)
+                      : f != null ? string.Format(L.T("{0}: ya tienes todos esos shaders. No hace falta copiar nada.", "{0}: you already have all those shaders. Nothing to copy."), f.Larp)
+                      : L.T("No se encontraron shaders de otro Vodka en este PC. Si lo tienes en otra carpeta, búscala.", "No shaders of another Vodka were found on this PC. If you have it in another folder, look for it.");
+                else if (f != null && f.Files.Count > 0)
                     info.Text = string.Format(L.T(
                         "Encontramos shaders compilados por larp v{0} en:\n{1}\n\nSe copian a la carpeta de este launcher ({2} GB, {3:N0} archivos) para no tener que compilarlos otra vez. Esa carpeta solo se lee: no se cambia ni se borra nada, y cada larp sigue con lo suyo.\n\nTarda de unos segundos a unos minutos, según el disco. El juego tiene que estar cerrado.",
                         "We found shaders made by larp v{0} in:\n{1}\n\nThey are copied into this launcher's folder ({2} GB, {3:N0} files) so that they are not made again. That folder is only read: nothing in it is changed or deleted, and each larp keeps its own.\n\nIt takes a few seconds to a few minutes, depending on the disk. The game must be closed."),
@@ -398,11 +505,11 @@ namespace Pasttelito
                 row.Children.Clear();
                 searchRow.Children.Clear();
                 row.Children.Add(CardButton(L.T("Ahora no", "Not now"), "Ghost", () => { answered(); finish(); }));
-                searchRow.Children.Add(CardButton(L.T("Buscar carpeta de larp…", "Find a larp folder…"), "Ghost", () =>
+                searchRow.Children.Add(CardButton(vodka ? L.T("Buscar carpeta de Vodka…", "Find a Vodka folder…") : L.T("Buscar carpeta de larp…", "Find a larp folder…"), "Ghost", () =>
                 {
                     using (var d = new System.Windows.Forms.FolderBrowserDialog())
                     {
-                        d.Description = L.T("Elige la carpeta de larp (la que tiene bin\\larp.exe y cache).", "Pick the larp folder (the one with bin\\larp.exe and cache).");
+                        d.Description = vodka ? L.T("Elige la carpeta de Vodka (la que tiene vodka.exe) o su carpeta cache.", "Pick the Vodka folder (the one with vodka.exe) or its cache folder.") : L.T("Elige la carpeta de larp (la que tiene bin\\larp.exe y cache).", "Pick the larp folder (the one with bin\\larp.exe and cache).");
                         d.ShowNewFolderButton = false;
                         if (d.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
                         string dir = d.SelectedPath;
@@ -414,7 +521,8 @@ namespace Pasttelito
                         }
                         if (!ShaderImport.IsCandidate(dir, ours))
                         {
-                            state.Text = Game.SamePath(dir, Game.LarpDir)
+                            state.Text = vodka ? L.T("En esa carpeta no hay shaders de otro Vodka (cache\\pipelines\\blobs).", "There are no shaders of another Vodka in that folder (cache\\pipelines\\blobs).")
+                                : Game.SamePath(dir, Game.LarpDir)
                                 ? L.T("Esa es la carpeta de larp de este launcher.", "That is this launcher's own larp folder.")
                                 : L.T("Esa carpeta no es un larp v1.3.0 o más nuevo con shaders compilados en cache\\pipelines.",
                                       "That folder is not a larp v1.3.0 or newer with made shaders in cache\\pipelines.");
@@ -445,9 +553,9 @@ namespace Pasttelito
                 if (Game.AnyGameRunning())
                 {
                     // Either larp may be writing its cache: wait for the games to close.
-                    state.Text = L.T("Cierra el juego (larp.exe) para copiar…", "Close the game (larp.exe) to copy…");
-                    row.Children.Add(CardButton(L.T("Ahora no", "Not now"), "Ghost", () => { answered(); finish(); }));
+                    state.Text = L.T("Cierra el juego para copiar…", "Close the game to copy…");
                     var wait = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                    row.Children.Add(CardButton(L.T("Ahora no", "Not now"), "Ghost", () => { wait.Stop(); answered(); finish(); }));
                     wait.Tick += (o, e) => { if (!WelcomeShown) { wait.Stop(); return; } if (!Game.AnyGameRunning()) { wait.Stop(); copy(); } };
                     wait.Start();
                     return;
@@ -494,6 +602,8 @@ namespace Pasttelito
                     else if (r.Failed > 0)
                         state.Text = string.Format(L.T("Se copiaron {0:N0} archivos; {1:N0} no se pudieron copiar ({2}). Lo que falte se compila al jugar.",
                                                        "{0:N0} files were copied; {1:N0} could not be ({2}). What is missing is made while you play."), r.Copied, r.Failed, r.Error);
+                    else if (vodka)
+                        state.Text = string.Format(L.T("Listo: {0:N0} archivos copiados ({1} GB).", "Done: {0:N0} files copied ({1} GB)."), r.Copied, ShaderImport.Gb(r.Bytes));
                     else
                         state.Text = string.Format(L.T("Listo: {0:N0} archivos copiados ({1} GB). Lo que larp ya tenía compilado no se vuelve a compilar.",
                                                        "Done: {0:N0} files copied ({1} GB). What larp had already made is not made again."), r.Copied, ShaderImport.Gb(r.Bytes));

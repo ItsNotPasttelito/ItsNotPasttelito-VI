@@ -20,6 +20,8 @@ namespace Pasttelito
 
         public bool IsNvidiaRtx { get { return IsNvidia && RtxSeries >= 20; } }
         public bool IsWindows11 { get { return WindowsBuild >= 22000; } }
+        /// The cards Vodka is offered for: NVIDIA RTX with 6 to 16 GB of their own (8 GB reads as 7.99).
+        public bool SuitsVodka { get { return IsNvidiaRtx && VramGb >= 5.5 && VramGb < 16.6; } }
         /// DLSS frame generation: RTX 40 and later (NVIDIA's rule).
         public bool HasDlssFrameGen { get { return IsNvidia && RtxSeries >= 40; } }
         /// More than 2x (DLSS multi frame generation): RTX 50 and later.

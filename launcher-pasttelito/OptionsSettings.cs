@@ -27,8 +27,8 @@ namespace Pasttelito
                     var g = settingsBody.Children[i] as UIElement;
                     if (g != null) { g.IsEnabled = false; g.Opacity = 0.45; }
                 }
-                Note(string.Format(L.T("No compatible con larp {0}: esta versión no tiene este ajuste, así que no tiene efecto.", "Not compatible with larp {0}: this version has no such setting, so it has no effect."),
-                                   Game.LarpVersion), null).Foreground = Warn;
+                Note(string.Format(L.T("No compatible con {0}: esta versión no tiene este ajuste, así que no tiene efecto.", "Not compatible with {0}: this version has no such setting, so it has no effect."),
+                                   Engines.ActiveLabel), null).Foreground = Warn;
                 return;
             }
             for (int i = Math.Max(0, from); i < settingsBody.Children.Count; i++)
@@ -38,8 +38,8 @@ namespace Pasttelito
                 e.IsEnabled = false;
                 e.Opacity = 0.45;
             }
-            Note(string.Format(L.T("No compatible con larp {0}: no se usa al jugar con esta versión.", "Not compatible with larp {0}: not used when playing with this version."),
-                               Game.LarpVersion), null).Foreground = Warn;
+            Note(string.Format(L.T("No compatible con {0}: no se usa al jugar con esta versión.", "Not compatible with {0}: not used when playing with this version."),
+                               Engines.ActiveLabel), null).Foreground = Warn;
         }
 
         static string Pretty(string name)
@@ -55,15 +55,15 @@ namespace Pasttelito
                               .Select(k => k.Substring(9)).Where(n => caps.Known && caps.Get(n) == null).ToList();
             if (!caps.Known)
             {
-                Header(string.Format(L.T("Opciones de larp {0}", "Options of larp {0}"), Game.LarpVersion));
-                Note(L.T("No se pudieron leer las opciones de esta versión de larp (larp run --help): el launcher pasa sus ajustes como siempre.",
-                         "The options of this larp version could not be read (larp run --help): the launcher passes its settings as always."), null);
+                Header(string.Format(L.T("Opciones de {0}", "Options of {0}"), Engines.ActiveLabel));
+                Note(L.T("No se pudieron leer las opciones de esta versión (run --help): el launcher pasa sus ajustes como siempre.",
+                         "The options of this version could not be read (run --help): the launcher passes its settings as always."), null);
                 return;
             }
             if (extra.Count == 0 && stale.Count == 0) return;
-            Header(string.Format(L.T("Opciones de larp {0}", "Options of larp {0}"), Game.LarpVersion));
-            Note(L.T("Las lee el launcher de la versión de larp que usas: si una versión nueva añade una opción, aparece aquí sola. La descripción es la de larp (en inglés). Sin tocar, larp usa lo suyo.",
-                     "The launcher reads them from the larp version you use: when a new version adds an option, it shows here by itself. The description is larp's own. Untouched, larp uses its own."), null);
+            Header(string.Format(L.T("Opciones de {0}", "Options of {0}"), Engines.ActiveLabel));
+            Note(L.T("Las lee el launcher de la versión que usas: si una versión nueva añade una opción, aparece aquí sola. La descripción es la suya (en inglés). Sin tocar, usa lo que trae.",
+                     "The launcher reads them from the version you use: when a new version adds an option, it shows here by itself. The description is its own. Untouched, it uses its default."), null);
             foreach (LarpOptions.Option o in extra)
             {
                 string key = "LarpFlag." + o.Name, cur = s.Get(key, "");
@@ -122,8 +122,8 @@ namespace Pasttelito
                 row.Children.Add(t);
                 row.Children.Add(SmallButton(L.T("Olvidar", "Forget"), () => { s.Remove(key); SaveQuietly(); BuildSettingsLater(); }));
                 settingsBody.Children.Add(row);
-                Note(string.Format(L.T("Guardada con otra versión: larp {0} no la tiene, no se usa. Vuelve a usarse con una versión que la tenga.",
-                                       "Kept from another version: larp {0} does not have it, it is not used. It is used again with a version that has it."), Game.LarpVersion), null).Foreground = Warn;
+                Note(string.Format(L.T("Guardada con otra versión: {0} no la tiene, no se usa. Vuelve a usarse con una versión que la tenga.",
+                                       "Kept from another version: {0} does not have it, it is not used. It is used again with a version that has it."), Engines.ActiveLabel), null).Foreground = Warn;
             }
         }
     }

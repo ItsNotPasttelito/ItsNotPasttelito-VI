@@ -339,8 +339,8 @@ namespace Pasttelito
             ProfileModNote();
             // Not greyed: the switch must stay usable to turn the menu off. Only said.
             if (!LarpOptions.Active.HasEnv("LARP_NO_MODS"))
-                Note(string.Format(L.T("Aviso: larp {0} no tiene el interruptor de mods del launcher; puede que el mod menu no se pueda apagar con esta versión.",
-                                       "Note: larp {0} has no launcher mods switch; the mod menu may not turn off with this version."), Game.LarpVersion), null).Foreground = new SolidColorBrush(Orange);
+                Note(string.Format(L.T("Aviso: {0} no tiene el interruptor de mods del launcher; puede que el mod menu no se pueda apagar con esta versión.",
+                                       "Note: {0} has no launcher mods switch; the mod menu may not turn off with this version."), Engines.ActiveLabel), null).Foreground = new SolidColorBrush(Orange);
 
             // Kerosene.
             CheckBox kSwitch = null;

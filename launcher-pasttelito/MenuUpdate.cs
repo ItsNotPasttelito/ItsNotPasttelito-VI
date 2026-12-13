@@ -36,12 +36,21 @@ namespace Pasttelito
             catch (Exception) { return ""; }
         }
 
-        /// The newer mod menu of our newest release, or null (the same one, or none there).
+        /// The newer mod menu of our newest release, or null (the same one, or none there). GitHub is asked once
+        /// every 20 minutes at most, however many times PLAY is pressed.
+        static Dictionary<string, object> lastRelease;
+        static DateTime lastLook = DateTime.MinValue;
         internal static Offer Check(string mods)
         {
             string feed = Updater.Feed;
             if (feed.Length == 0) return null;
-            var release = (Dictionary<string, object>)LarpVersions.Json(feed);
+            if (DateTime.UtcNow - lastLook >= TimeSpan.FromMinutes(20))
+            {
+                lastLook = DateTime.UtcNow;   // (before: a refusal counts too)
+                lastRelease = (Dictionary<string, object>)LarpVersions.Json(feed);
+            }
+            if (lastRelease == null) return null;
+            var release = lastRelease;
             string tag = Updater.Str(release, "tag_name"), v = tag.TrimStart('v', 'V');
             var assets = ((object[])release["assets"]).Cast<Dictionary<string, object>>().Select(Updater.ReadAsset).ToList();
             Release zip = assets.FirstOrDefault(a => a.ZipName == "Kerosene-ViceHook-modmenu-" + v + ".zip");

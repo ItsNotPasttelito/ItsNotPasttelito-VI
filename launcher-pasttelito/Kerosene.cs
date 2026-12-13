@@ -86,8 +86,13 @@ namespace Pasttelito
 
         /// The newest official Kerosene for larp: a "v1.2.3[-alpha]" release, not draft nor pre-release, with
         /// Kerosene-<1.2.3[-alpha]>-larp.zip and its SHA-256 (GitHub's digest).
-        internal static Offer Latest()
+        /// (`now` false, at PLAY: what was found in the last 20 minutes will do.)
+        static Offer lastFound;
+        static DateTime lastLook = DateTime.MinValue;
+        internal static Offer Latest(bool now = true)
         {
+            if (!now && DateTime.UtcNow - lastLook < TimeSpan.FromMinutes(20)) return lastFound;
+            lastLook = DateTime.UtcNow;   // (before: a refusal counts too)
             object[] rows;
             using (var c = Updater.Client())
                 rows = (object[])new JavaScriptSerializer { MaxJsonLength = 16000000 }.DeserializeObject(c.DownloadString(Api));
@@ -108,6 +113,7 @@ namespace Pasttelito
                     if (best == null || v > best.Version) best = new Offer { Tag = tag, Version = v, Zip = r };
                 }
             }
+            lastFound = best;
             return best;
         }
 
@@ -144,6 +150,9 @@ namespace Pasttelito
                 string asi = Path.Combine(x, @"mods\Kerosene.asi"), data = Path.Combine(x, @"mods\Kerosene");
                 if (!File.Exists(asi) || !Directory.Exists(data) || !File.Exists(Path.Combine(data, "banner.png")))
                     throw new InvalidDataException(L.T("El paquete de Kerosene no es el esperado (falta mods\\Kerosene.asi o mods\\Kerosene).", "The Kerosene package is not as expected (mods\\Kerosene.asi or mods\\Kerosene is missing)."));
+                // Its own updater for people without a launcher (since 0.11.0: update.bat and updater\*.bat, beside the data): left
+                // out, this launcher updates it. The menu does not use them. Any other program in there is still refused.
+                foreach (string bat in UpdaterFiles(data)) File.Delete(bat);
                 if (Directory.GetFiles(data, "*", SearchOption.AllDirectories).Any(f => Regex.IsMatch(f, @"\.(dll|asi|exe|bat|cmd|ps1)$", RegexOptions.IgnoreCase)))
                     throw new InvalidDataException(L.T("La carpeta de datos de Kerosene trae programas: no se instala.", "Kerosene's data folder has programs in it: not installed."));
                 string why = Incompatible(asi, hook);
@@ -152,6 +161,13 @@ namespace Pasttelito
                 Place(asi, data, mods, offer.Tag);
             }
             finally { try { LarpVersions.Clean(stage); } catch (Exception) { } }
+        }
+
+        static IEnumerable<string> UpdaterFiles(string data)
+        {
+            string one = Path.Combine(data, "update.bat"), dir = Path.Combine(data, "updater");
+            if (File.Exists(one)) yield return one;
+            if (Directory.Exists(dir)) foreach (string f in Directory.GetFiles(dir, "*.bat")) yield return f;
         }
 
         /// null when every function the .asi takes from ViceHook.dll is in ours (and both are x64); else what is wrong.
@@ -299,7 +315,7 @@ namespace Pasttelito
         }
 
         /// After the first start with a new menu: null when fine (or not known yet), else why it failed.
-        internal static string Verdict(string mods, DateTime startedAt, DateTime lastSeen, bool crashed)
+        internal static string Verdict(string mods, DateTime startedAt, DateTime lastSeen, bool crashed, bool byPlayer)
         {
             string tag = Pending(mods);
             if (tag.Length == 0 || !Armed(mods) || startedAt == DateTime.MinValue) return null;
@@ -307,13 +323,16 @@ namespace Pasttelito
             bool early = secs < EarlySeconds;
             LogState st = ReadLog(mods, startedAt);
             string v = tag.TrimStart('v');
+            // Closed by the player before the menu could say it was ready (it does on entering the world, minutes after
+            // the window opens): nothing failed. The next start says.
+            if (byPlayer && !st.Ready && st.NotLoaded == null) return null;
             if (!st.Fresh) return early ? L.T("el juego se cerró antes de que ViceHook arrancara (no hay ViceHook.log nuevo).", "the game closed before ViceHook started (no new ViceHook.log).") : null;
             if (st.NotLoaded != null) return string.Format(L.T("Windows no pudo cargar Kerosene.asi (error {0}).", "Windows could not load Kerosene.asi (error {0})."), st.NotLoaded);
             if (!st.Loaded) return early || crashed ? L.T("ViceHook no cargó Kerosene.asi.", "ViceHook did not load Kerosene.asi.") : null;
             if (st.Ready && st.ReadyVersion != v) return string.Format(L.T("se cargó Kerosene {0} en vez de {1}.", "Kerosene {0} loaded instead of {1}."), st.ReadyVersion, v);
             if (!st.Ready && (early || crashed)) return crashed ? L.T("el juego se cerró por un error antes de que Kerosene arrancara.", "the game crashed before Kerosene started.")
                                                                 : L.T("el juego se cerró antes de que Kerosene arrancara.", "the game closed before Kerosene started.");
-            if (st.Ready && crashed && early) return string.Format(L.T("el juego se cerró por un error a los {0} s de empezar, con Kerosene {1} cargado.", "the game crashed {0} s after starting, with Kerosene {1} loaded."), (int)secs, v);
+            if (st.Ready && crashed && early && !byPlayer) return string.Format(L.T("el juego se cerró por un error a los {0} s de empezar, con Kerosene {1} cargado.", "the game crashed {0} s after starting, with Kerosene {1} loaded."), (int)secs, v);
             if (st.Ready) Confirm(mods);
             return null;   // (a long clean run where Kerosene never started: not judged; the next start says)
         }
@@ -408,6 +427,30 @@ namespace Pasttelito
             return r;
         }
 
+        internal static bool IsX64(string file) { return Open(file) != null; }
+
+        /// The 32-bit number a program exports under that name (D3D12SDKVersion), or 0.
+        internal static long Dword(string file, string name)
+        {
+            Img im;
+            try { im = Open(file); } catch (Exception) { return 0; }
+            if (im == null) return 0;
+            try
+            {
+                int rva = im.I32(im.Dir);
+                if (rva == 0) return 0;
+                int e = im.Off(rva), n = im.I32(e + 24), funcs = im.I32(e + 28), names = im.I32(e + 32), ords = im.I32(e + 36);
+                for (int i = 0; i < n; i++)
+                {
+                    if (im.Str(im.I32(im.Off(names) + i * 4)) != name) continue;
+                    int ordinal = BitConverter.ToUInt16(im.B, im.Off(ords) + i * 2);
+                    return (uint)im.I32(im.Off(im.I32(im.Off(funcs) + ordinal * 4)));
+                }
+            }
+            catch (Exception) { }
+            return 0;
+        }
+
         internal static HashSet<string> Exports(string file)
         {
             Img im = Open(file);
@@ -436,7 +479,7 @@ namespace Pasttelito
             Kerosene.Offer offer = null;
             try
             {
-                Task<Kerosene.Offer> check = Task.Run(() => Kerosene.Latest());
+                Task<Kerosene.Offer> check = Task.Run(() => Kerosene.Latest(false));
                 if (await Task.WhenAny(check, Task.Delay(5000)) == check && !check.IsFaulted) offer = check.Result;
                 else { Task late = check.ContinueWith(t => { if (t.IsFaulted) t.Exception.Handle(e => true); }); }
             }
@@ -531,11 +574,11 @@ namespace Pasttelito
 
         /// The game closed: after the first start with a new Kerosene, a failure brings the previous one back.
         /// True when it told the player (then the plain "closed" notice is not shown too).
-        bool KeroseneAfterPlay(DateTime from, DateTime to, bool crashed)
+        bool KeroseneAfterPlay(DateTime from, DateTime to, bool crashed, bool byPlayer)
         {
             string mods = Game.ModsDir;
             string why;
-            try { why = Kerosene.Verdict(mods, from, to, crashed); } catch (Exception) { return false; }
+            try { why = Kerosene.Verdict(mods, from, to, crashed, byPlayer); } catch (Exception) { return false; }
             if (why == null) return false;
             string left = Kerosene.Pending(mods).TrimStart('v'), back;
             try

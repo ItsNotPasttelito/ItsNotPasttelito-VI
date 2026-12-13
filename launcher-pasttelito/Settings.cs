@@ -61,7 +61,8 @@ namespace Pasttelito
 
         // larp's folders, outside the launcher's own (an update never touches them): fixed, under
         // %LOCALAPPDATA%\ItsNotPasttelito\larp (PASTTELITO_HOME moves them, for tests).
-        public string CacheDir { get { return Path.Combine(Game.LarpHome, "cache"); } }
+        // Each engine has its own shader cache (larp's versions share larp's): Engines.cs.
+        public string CacheDir { get { return Engines.CacheDir(Engines.Active.Key); } }
         /// The active profile's (<home>\profiles\<n>\data); without profiles, <home>\larp\data.
         public string DataDir { get { return Profiles.Data; } }
         public string LogDir { get { return Path.Combine(Game.LarpHome, "logs"); } }

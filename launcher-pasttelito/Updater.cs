@@ -22,6 +22,7 @@ namespace Pasttelito
         public string Tag = "", Name = "", Notes = "", ZipUrl = "", ZipName = "", Sha256 = "";
         public long ZipSize;
         public Version Version;
+        public bool Partial;   // only its tag is known (the package is looked up when the player installs it)
     }
 
     public static class Updater
@@ -35,6 +36,16 @@ namespace Pasttelito
                 string named = Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_FEED");
                 if (!string.IsNullOrEmpty(named)) return named;
                 return BuildInfo.Repo.Length == 0 ? "" : "https://api.github.com/repos/" + BuildInfo.Repo + "/releases/latest";
+            }
+        }
+
+        /// How often an open launcher looks for a new version (PASTTELITO_UPDATE_EVERY, in seconds: for testing).
+        internal static TimeSpan Every
+        {
+            get
+            {
+                int s;
+                return int.TryParse(Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_EVERY"), out s) && s > 0 ? TimeSpan.FromSeconds(s) : TimeSpan.FromMinutes(12);
             }
         }
 
@@ -60,7 +71,7 @@ namespace Pasttelito
             protected override WebRequest GetWebRequest(Uri uri)
             {
                 WebRequest request = base.GetWebRequest(uri);
-                request.Timeout = 5000;
+                request.Timeout = 12000;
                 return request;
             }
         }
@@ -72,6 +83,49 @@ namespace Pasttelito
             c.Headers[HttpRequestHeader.UserAgent] = "ItsNotPasttelito-VI-launcher";
             c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
             return c;
+        }
+
+        /// What the notice needs. The repository's page says which release is the newest, with no limit on how often
+        /// it is asked (GitHub's API allows 60 an hour for the whole connection); the API is asked only for a newer one.
+        /// `known`: the newer one already found; while it is still the newest the API is not asked again.
+        /// `quiet`: not asked by the player; with the page out of reach it uses the API once an hour at most.
+        static DateTime lastFallback = DateTime.MinValue;
+        public static Release Look(Release known, bool quiet)
+        {
+            if (Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_FEED") != null || BuildInfo.Repo.Length == 0) return Latest();
+            Release page = null;
+            try { page = ByPage(); } catch (Exception) { }
+            if (page == null)
+            {
+                if (quiet && known != null) return known;
+                if (quiet && DateTime.UtcNow - lastFallback < TimeSpan.FromHours(1)) throw new WebException(L.T("GitHub no responde.", "GitHub does not answer."));
+                lastFallback = DateTime.UtcNow;   // (before: a refusal counts too)
+                return Latest();
+            }
+            if (page.Version <= Current) return page;
+            if (known != null && !known.Partial && known.Version == page.Version) return known;
+            try { Release r = Latest(); return r.Version >= page.Version ? r : page; }
+            catch (Exception) { return page; }
+        }
+
+        static Release ByPage()
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            var q = (HttpWebRequest)WebRequest.Create("https://github.com/" + BuildInfo.Repo + "/releases/latest");
+            q.Method = "HEAD"; q.AllowAutoRedirect = false; q.Timeout = 12000; q.UserAgent = "ItsNotPasttelito-VI-launcher";
+            using (var a = (HttpWebResponse)q.GetResponse())
+            {
+                string to = a.Headers[HttpResponseHeader.Location] ?? "";
+                int i = to.LastIndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+                return i < 0 ? null : OnlyTag(Uri.UnescapeDataString(to.Substring(i + 14)));
+            }
+        }
+
+        /// A release of which only the tag is known, or null when it is no version.
+        internal static Release OnlyTag(string tag)
+        {
+            Version v = Parse(tag);
+            return v == null ? null : new Release { Tag = tag, Version = v, Partial = true };
         }
 
         /// The newest release, or throws with a reason to show.
@@ -161,7 +215,7 @@ namespace Pasttelito
         /// launcher. Returns when the caller should close; throws (nothing changed) on a problem.
         public static void Install(Release r, string zip)
         {
-            if (r.Sha256.Length > 0 && Sha256Of(zip) != r.Sha256)
+            if (r.Sha256.Length != 64 || Sha256Of(zip) != r.Sha256)
                 throw new InvalidOperationException(L.T("El archivo descargado no coincide con el que publicó GitHub (SHA-256). No se instaló nada.",
                                                         "The download does not match what GitHub published (SHA-256). Nothing was installed."));
             string unpacked = Path.Combine(UpdateDir, "new");

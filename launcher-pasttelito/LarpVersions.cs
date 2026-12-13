@@ -19,10 +19,11 @@ namespace Pasttelito
         const string Releases = "https://api.github.com/repos/larpcity/larp/releases";
         const string Tags = "https://api.github.com/repos/larpcity/larp/tags";
         const string TagPattern = @"[vV]?[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?";
-        internal static bool HasExe(string dir) { return !string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, @"bin\larp.exe")); }
+        internal static bool HasExe(string dir) { return !string.IsNullOrEmpty(dir) && File.Exists(Engines.ExeIn(dir)); }
         internal static string PathFor(string id)
         {
             if (id == "bundled") return Bundled;
+            if (Engines.IsId(id)) return Engines.PathFor(id);
             if (Regex.IsMatch(id, "^dl:" + TagPattern + "-(amd|nvidia)$")) return Path.Combine(Library, id.Substring(3));
             if (Regex.IsMatch(id, @"^custom:\d+$")) return Config.Get("LarpCustom." + id.Substring(7), "");
             return "";
@@ -30,6 +31,7 @@ namespace Pasttelito
         const string Receipt = ".pasttelito-version";
         internal static bool Installed(string id)
         {
+            if (Engines.IsId(id)) return Engines.Installed(id);
             string dir = PathFor(id);
             if (!HasExe(dir)) return false;
             if (!id.StartsWith("dl:")) return true;
@@ -49,7 +51,7 @@ namespace Pasttelito
             get
             {
                 string id = Active;
-                return id == "bundled" ? L.T("incluida", "included") : id.StartsWith("dl:") ? L.T("descargada", "downloaded") : L.T("personalizada", "custom");
+                return id == "bundled" ? L.T("incluida", "included") : id.StartsWith("dl:") || Engines.IsId(id) ? L.T("descargada", "downloaded") : L.T("personalizada", "custom");
             }
         }
         internal static IEnumerable<string> Local()
@@ -280,12 +282,13 @@ namespace Pasttelito
             return body;
         }
 
-        static object Read(string body) { return new JavaScriptSerializer { MaxJsonLength = 16000000 }.DeserializeObject(body); }
+        internal static object Read(string body) { return new JavaScriptSerializer { MaxJsonLength = 16000000 }.DeserializeObject(body); }
 
         /// The newest stable release (GitHub's "latest"), or null when larp has none.
-        internal static Entry Latest()
+        /// (`now` false: GitHub's answer of the last 20 minutes will do.)
+        internal static Entry Latest(bool now = true)
         {
-            string body = Get(Releases + "/latest", TimeSpan.Zero, TimeSpan.FromMinutes(30));
+            string body = Get(Releases + "/latest", now ? TimeSpan.Zero : TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(30));
             SaveCache();
             return body == null ? null : Parse((Dictionary<string, object>)Read(body));
         }
@@ -630,7 +633,7 @@ namespace Pasttelito
         /// skipped, not installed, with a package for this card; else null.
         internal static Entry ToOffer(Settings s, Entry latest, string variant)
         {
-            if (latest == null || latest.Preview || s.Get("LarpAutoUpdates", "1") == "0") return null;
+            if (latest == null || latest.Preview || s.Get("LarpAutoUpdates", "1") == "0" || !Engines.Active.IsLarp) return null;
             if (latest.Tag == s.Get("LarpSkip", "") || latest.Asset(variant) == null) return null;
             if (Installed(IdFor(latest.Tag, variant))) return null;
             Version next = Numeric(latest.Tag), now = Numeric(Game.LarpVersion);
@@ -673,11 +676,18 @@ namespace Pasttelito
                 catch (Exception e) { return L.T("No se pudo preparar su mod menu: ", "Its mod menu could not be made ready: ") + e.Message; }
             if (id != old) s.Set("LarpPrevious", old);
             s.Set("LarpActive", id);
+            // Each engine goes back to the version used last (one click: larp, Vodka...).
+            string lastOld = "EngineLast." + Engines.KeyOf(old), lastNew = "EngineLast." + Engines.KeyOf(id);
+            string wasOld = s.Get(lastOld, ""), wasNew = s.Get(lastNew, "");
+            s.Set(lastOld, old);
+            s.Set(lastNew, id);
             try { s.Save(); }
             catch (Exception e)
             {
                 s.Set("LarpActive", requested);
                 s.Set("LarpPrevious", previous);
+                s.Set(lastNew, wasNew);
+                s.Set(lastOld, wasOld);
                 return e.Message;
             }
             return null;
@@ -760,6 +770,12 @@ namespace Pasttelito
             if (id == "bundled") return L.T("La versión incluida no se puede eliminar.", "The included version cannot be deleted.");
             if (id == Active || Game.SamePath(PathFor(id), Game.LarpDir)) return L.T("Es la que usas: cambia a otra antes.", "It is the one in use: change to another first.");
             if (id.StartsWith("custom:")) s.Remove("LarpCustom." + id.Substring(7));
+            else if (Engines.IsId(id))
+            {
+                try { Engines.Delete(id); }
+                catch (Exception e) { return L.T("No se pudo borrar: ", "It could not be deleted: ") + e.Message; }
+                if (s.Get("EngineLast." + Engines.KeyOf(id), "") == id) s.Remove("EngineLast." + Engines.KeyOf(id));
+            }
             else if (Regex.IsMatch(id, "^dl:" + TagPattern + "-(amd|nvidia)$"))
             {
                 string dir = PathFor(id);
@@ -773,7 +789,7 @@ namespace Pasttelito
             return null;
         }
 
-        // ---- The shader cache (shared by every version) --------------------------------------------------
+        // ---- The shader cache (shared by every version of an engine) --------------------------------------------------
 
         /// What a cache clear deletes: the translated shaders (cache\shaders) and the made pipelines
         /// (cache\pipelines\blobs*); the lists of what the game uses (created-pipelines.bin...) stay.

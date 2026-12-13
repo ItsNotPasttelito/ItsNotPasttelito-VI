@@ -46,6 +46,7 @@ namespace Pasttelito
         LarpProcess started;        // the last start of the game
         DateTime startedAt = DateTime.MinValue, lastSeen = DateTime.MinValue;
         bool running, wasRunning;
+        bool stoppedHere;           // "Close the game" was pressed in this session of the game
         readonly HashSet<int> raised = new HashSet<int>();
 
         Action dialogYesAction, dialogNoAction;
@@ -220,14 +221,19 @@ namespace Pasttelito
             // On press, handled: the badge sits in the title bar, whose press drags the window (DragMove
             // keeps the mouse), so a release never came to the badge and clicking it did nothing.
             updateBadge.PreviewMouseLeftButtonDown += (o, e) => { e.Handled = true; if (newer != null) AskUpdate(newer); };
-            // A quiet look for a new version, once a day at most (and at every start while the last look
-            // found one not installed yet, so that its notice is not lost).
-            System.Version seen;
-            bool waiting = System.Version.TryParse(s.Get("UpdateSeen", ""), out seen) && seen > Updater.Current;
-            DateTime last;
-            if (!NoPresence && (waiting || !DateTime.TryParse(s.Get("UpdateChecked", ""), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out last)
-                || (DateTime.UtcNow - last).TotalHours >= 24 || Environment.GetEnvironmentVariable("PASTTELITO_UPDATE_FEED") != null))
+            // A quiet look for a new version at every start. One already seen and not installed yet shows at
+            // once, whatever the connection does.
+            if (!NoPresence)
+            {
+                Release seen = Updater.OnlyTag("v" + s.Get("UpdateSeen", ""));
+                if (seen != null && seen.Version > Updater.Current && Updater.Feed.Length > 0) ShowUpdate(seen);
                 CheckUpdates(false);
+                // Then every 12 minutes (GitHub's public page: no limit is spent) while it stays open (never over a game; looked at once a minute, so a PC
+                // that slept or a game just closed does not wait longer).
+                updateClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Min(60, Updater.Every.TotalSeconds / 2)) };
+                updateClock.Tick += (o, e) => { if (!running && !compiling && !updating && DateTime.UtcNow - updateLook >= Updater.Every) CheckUpdates(false); };
+                updateClock.Start();
+            }
             // The first time it opens: the move to larp (1.0.7), then the language, the patch notes and
             // the desktop shortcut offer.
             w.ContentRendered += (o, e) => MoveToLarp(FirstRun);
@@ -235,7 +241,8 @@ namespace Pasttelito
             {
                 StartPresence();
                 LarpOptions.Warm();
-                if (s.Get("LarpAutoUpdates", "1") == "1") SearchLarp(false);
+                if (!Engines.Active.IsLarp) { if (Engines.Auto(s, Engines.Active)) SearchEngine(Engines.Active, false); }
+                else if (s.Get("LarpAutoUpdates", "1") == "1") SearchLarp(false);
             }
 
             timer = new DispatcherTimer(DispatcherPriority.Background);
@@ -334,7 +341,7 @@ namespace Pasttelito
             var info = TitleInfo.Read(s.GameDir);
             gameName.Text = info.Name.Length > 0 ? info.Name : L.T("Tu juego", "Your game");
             string larp = Game.LarpVersion;
-            gameSub.Text = "Xbox Series" + (info.Version.Length > 0 ? "  ·  v" + info.Version : "") + "  ·  larp" + (larp.Length > 0 ? " v" + larp : "")
+            gameSub.Text = "Xbox Series" + (info.Version.Length > 0 ? "  ·  v" + info.Version : "") + "  ·  " + Engines.Active.Name + (larp.Length > 0 ? " v" + larp : "")
                          + (PlayTimeText().Length > 0 ? "  ·  " + PlayTimeText() : "");
             gameSub.ToolTip = LastPlayedText().Length > 0 ? LastPlayedText() : null;
             artBg.Source = Picture(Game.Art(s, "xbs_splash.png"), 1920) ?? Resource("Pasttelito.icon.png");
@@ -394,20 +401,28 @@ namespace Pasttelito
             qualitySummary.Text = string.Join("  ·  ", parts.ToArray()) + L.T("  ·  imagen, DLSS/FSR y más: F10 en el juego", "  ·  picture, DLSS/FSR and more: F10 in the game");
         }
 
+        /// What was made last, of each engine.
+        static string ShadersKey { get { return Engines.Active.IsLarp ? "ShadersMade" : "ShadersMade." + Engines.Active.Key; } }
+
         void ShowShader()
         {
             shaderCard.Visibility = GameReady ? Visibility.Visible : Visibility.Collapsed;
             bool can = Game.CanPreload(s);
             string mark = can ? Game.ShadersMark(s, hw != null ? hw.DriverVersion : "") : "";
-            bool made = mark.Length > 0 && s.Get("ShadersMade", "") == mark;
+            bool made = mark.Length > 0 && s.Get(ShadersKey, "") == mark;
             shaderTitle.Text = made ? L.T("Compilar shaders (opcional) · Compilados ✓", "Make shaders (optional) · Made ✓")
                                     : L.T("Compilar shaders (opcional)", "Make shaders (optional)");
             shaderText.Text = made
                 ? L.T("Ya están compilados. Vuelve a compilar después de jugar zonas nuevas o de actualizar el driver de la gráfica.",
                       "They are made. Make them again after playing new areas or updating the graphics driver.")
+                : can && Game.Prepares
+                ? string.Format(L.T("{0} lee los shaders del juego y los prepara antes de jugar, sin abrirlo: carga antes y con menos tirones.",
+                                    "{0} reads the game's shaders and makes them before you play, without opening it: it loads faster, with less stutter."), Engines.Active.Name)
                 : can
                 ? L.T("Prepara antes los gráficos de tus partidas anteriores: el juego carga antes y con menos tirones. Se cierra solo al terminar.",
                       "Makes the pipelines of your earlier sessions first: the game loads faster, with less stutter. It closes by itself when done.")
+                : !Engines.Active.IsLarp && !LarpOptions.Active.Preload
+                ? string.Format(L.T("{0} los prepara solo mientras juegas: no hace falta nada aquí.", "{0} makes them by itself while you play: nothing to do here."), Engines.Active.Name)
                 : L.T("Primero juega una vez: larp guarda la lista de gráficos que usa el juego, y luego se pueden compilar antes.",
                       "Play once first: larp keeps the list of pipelines the game uses, and they can be made first after that.");
             btnCompile.Content = made ? L.T("Recompilar", "Make again") : L.T("Compilar", "Make");
@@ -483,13 +498,14 @@ namespace Pasttelito
             s.GameDir = dir;
             SaveQuietly();
             Refresh();
+            OfferVodka(() => { });
         }
 
         // ---- Playing ----------------------------------------------------------------------------------
 
         void Play()
         {
-            if (versionBusy || running || compiling || !GameReady || Migration.Busy || OtherGame()) return;
+            if (versionBusy || running || compiling || !GameReady || Migration.Busy || CacheInUse() || OtherGame()) return;
             if (s.Get("FirstPlayNotice", "") != "1")
             {
                 // Once: what to expect, and where the settings are now.
@@ -513,8 +529,8 @@ namespace Pasttelito
         {
             if (!Game.OtherGameRunning()) return false;
             Message(L.T("Ya hay un juego abierto", "A game is already open"),
-                    L.T("Hay otro juego abierto en este PC (larp.exe o victory.exe). Ciérralo antes de jugar desde aquí: dos a la vez no caben en la memoria.",
-                        "Another game is open on this PC (larp.exe or victory.exe). Close it before playing from here: two at once do not fit in memory."));
+                    L.T("Hay otro juego abierto en este PC (larp.exe, vodka.exe u otro motor). Ciérralo antes de jugar desde aquí: dos a la vez no caben en la memoria.",
+                        "Another game is open on this PC (larp.exe, vodka.exe or another engine). Close it before playing from here: two at once do not fit in memory."));
             return true;
         }
 
@@ -531,9 +547,18 @@ namespace Pasttelito
                     "• Some scenes may be slow or look wrong for a moment, depending on your parts. The launcher tells you of every update; help on our Discord (Settings → Community).");
             } }
 
+        /// The shader cache is being cleared or filled: no engine may open it meanwhile. Says so.
+        bool CacheInUse()
+        {
+            if (!cacheBusy) return false;
+            Message(L.T("Espera un momento", "Wait a moment"), L.T("Todavía se está trabajando con la caché de shaders. Vuelve a intentarlo cuando termine.", "The shader cache is still being worked on. Try again when it ends."));
+            return true;
+        }
+
         void Launch()
         {
-            if (running || compiling) return;
+            // (Looked at again: a question may have been up for a while.)
+            if (running || compiling || updating || CacheInUse() || OtherGame()) return;
             try
             {
                 s.Sanitize();
@@ -541,6 +566,7 @@ namespace Pasttelito
                 if (started != null) { started.Dispose(); started = null; }
                 started = Game.Start(s, false);
                 startedAt = lastSeen = DateTime.Now;
+                stoppedHere = false;
                 wasRunning = true; // (so a start that ends at once is noticed too)
                 raised.Clear();
                 if (s.Get("MinimizeOnPlay", "1") == "1") MinimizeSoon();
@@ -570,6 +596,7 @@ namespace Pasttelito
                 () =>
                 {
                     // Ours only: the start's handle, and a relaunch of the same larp.exe.
+                    stoppedHere = (started != null && !started.HasExited) || Game.Running().Count > 0;   // (not one that had just ended by itself)
                     if (started != null) started.Kill();
                     foreach (Process p in Game.Running())
                     {
@@ -584,6 +611,8 @@ namespace Pasttelito
         void Tick()
         {
             OfferLarp();
+            OfferEngine();
+            VodkaTurn();
             List<Process> procs = Game.Running();
             // (While compiling, every larp.exe of ours is the preload, a relaunch of it included: not the game.)
             if (compiling) { foreach (Process p in procs) p.Dispose(); procs.Clear(); }
@@ -622,10 +651,10 @@ namespace Pasttelito
                 Refresh();
                 // (Settings left open while playing: their buttons were made with the game open, disabled.)
                 BuildSettingsLater();
-                bool crashed = Report.CrashedSince(s, startedAt);
+                bool crashed = Report.CrashedSince(s, startedAt), byPlayer = stoppedHere || Report.ClosedByPlayer(s, startedAt);
                 // The first start with a new Kerosene that failed: the previous one is back, and that is what is said.
-                if (KeroseneAfterPlay(startedAt, lastSeen, crashed)) { }
-                else if (early || crashed)
+                if (KeroseneAfterPlay(startedAt, lastSeen, crashed, byPlayer)) { }
+                else if (crashed || early && !byPlayer)
                 {
                     // Closed right after starting, or by a crash: what it printed, and a short report to share;
                     // NVIDIA's "device removed" with its fix (NvFix.cs).
@@ -637,7 +666,7 @@ namespace Pasttelito
             wasRunning = running;
             UpdateDrift();
             ShowPlay();
-            if (closedNow) RepaintSoon();
+            if (closedNow) { RepaintSoon(); ForgetCacheSizes(); }
             btnCompile.IsEnabled = Game.CanPreload(s) && !running && !compiling;
         }
 
@@ -675,13 +704,19 @@ namespace Pasttelito
         const string GivenLine = "every queued one is made, the title gets its input";
         const string DoneLine = "pipelines: preload done, leaving";
 
-        static string CompileNoteText { get { return
+        static readonly Regex ReProgress = new Regex(@"^PROGRESS ([0-9]+)/([0-9]+)");
+        bool preparing;   // the engine's own prepare-shaders, not larp's preload
+        long prepared = -1, toPrepare = -1;
+
+        static string CompileNoteText { get { return Game.Prepares ?
+                string.Format(L.T("{0} usa casi todo el procesador: el PC puede ir lento mientras tanto. Lo hecho se guarda: si cancelas, la próxima vez sigue desde ahí.",
+                                  "{0} uses most of the processor: the PC may be slow meanwhile. What is done is kept: cancelled, the next time goes on from there."), Engines.Active.Name) :
                 L.T("Se abre la ventana del juego y larp usa todos los núcleos del procesador: el PC puede ir lento mientras tanto. Lo hecho se guarda: si cancelas, la próxima vez sigue desde ahí. Al terminar se cierra solo.",
                     "The game's window opens and larp uses every processor core: the PC may be slow meanwhile. What is done is kept: cancelled, the next time goes on from there. It closes by itself when done."); } }
 
         void AskCompile()
         {
-            if (versionBusy || running || compiling || !GameReady || Migration.Busy) return;
+            if (versionBusy || running || compiling || !GameReady || Migration.Busy || CacheInUse()) return;
             if (!Game.CanPreload(s))
             {
                 Message(L.T("Primero juega una vez", "Play once first"),
@@ -691,6 +726,8 @@ namespace Pasttelito
             }
             if (OtherGame()) return;
             Ask(L.T("Compilar shaders", "Make shaders"),
+                Game.Prepares ? string.Format(L.T("{0} lee los shaders del juego y los prepara sin abrirlo. Usa casi todo el procesador un rato (la primera vez puede ser bastante).",
+                                                  "{0} reads the game's shaders and makes them without opening it. It uses most of the processor for a while (the first time can be long)."), Engines.ActiveLabel) :
                 L.T("larp abre el juego, prepara los gráficos de tus partidas anteriores mientras espera en el menú y se cierra solo al terminar. Después, JUGAR carga mucho más rápido. Usa todo el procesador un rato (la primera vez puede ser bastante).",
                     "larp opens the game, makes the pipelines of your earlier sessions while it waits at the menu, and closes by itself when done. After that, PLAY loads much faster. It uses the whole processor for a while (the first time can be long)."),
                 L.T("Compilar", "Make"), L.T("Ahora no", "Not now"), StartCompile, null);
@@ -698,9 +735,10 @@ namespace Pasttelito
 
         void StartCompile()
         {
-            if (versionBusy || running || compiling || Migration.Busy) return;
+            if (versionBusy || running || compiling || updating || Migration.Busy || CacheInUse() || OtherGame()) return;
             queued = -1; making = -1; inputGiven = preloadDone = false; errSeen = outSeen = -1;
             compileBegan = lastLogChange = DateTime.Now;
+            preparing = Game.Prepares; prepared = toPrepare = -1;
             try
             {
                 SaveQuietly();
@@ -736,12 +774,14 @@ namespace Pasttelito
             {
                 // What it wrote between the read above and leaving ("preload done, leaving").
                 ReadCompileLogs();
+                if (preparing && compileProc != null && compileProc.ExitCode == 0) preloadDone = true;
                 // Finished: remember what it made (the list as larp left it), for the "Made ✓" state.
-                if (preloadDone) { s.Set("ShadersMade", Game.ShadersMark(s, hw != null ? hw.DriverVersion : "")); SaveQuietly(); }
+                if (preloadDone) { s.Set(ShadersKey, Game.ShadersMark(s, hw != null ? hw.DriverVersion : "")); SaveQuietly(); }
                 EndCompile();
                 if (preloadDone)
                 {
                     Ask(L.T("Shaders listos", "Shaders made"),
+                        preparing ? string.Format(L.T("{0} preparó los shaders del juego. Ya puedes jugar.", "{0} made the game's shaders. You can play now."), Engines.Active.Name) :
                         L.T("larp preparó los gráficos de tus partidas anteriores. Ya puedes jugar: cargará mucho más rápido.",
                             "larp made the pipelines of your earlier sessions. You can play now: it loads much faster."),
                         L.T("Jugar", "Play"), L.T("Cerrar", "Close"), Play, null);
@@ -755,7 +795,7 @@ namespace Pasttelito
             }
             string stopped = null;
             if (DateTime.Now - lastLogChange > HangAfter)
-                stopped = string.Format(L.T("larp no escribió nada en {0} minutos: parece colgado y se cerró.", "larp wrote nothing in {0} minutes: it looks stuck and was closed."), (int)HangAfter.TotalMinutes);
+                stopped = string.Format(L.T("El motor no escribió nada en {0} minutos: parece colgado y se cerró.", "The engine wrote nothing in {0} minutes: it looks stuck and was closed."), (int)HangAfter.TotalMinutes);
             else if (DateTime.Now - compileBegan > CompileLimit)
                 stopped = string.Format(L.T("Pasaron {0} horas sin terminar: se cerró.", "{0} hours went by without it ending: it was closed."), (int)CompileLimit.TotalHours);
             if (stopped != null)
@@ -776,7 +816,11 @@ namespace Pasttelito
                 {
                     string line = ReAnsi.Replace(raw, "");
                     Match m;
-                    if ((m = ReQueued.Match(line)).Success) queued = long.Parse(m.Groups[1].Value);
+                    if (preparing)
+                    {
+                        if ((m = ReProgress.Match(line.Trim())).Success) { prepared = long.Parse(m.Groups[1].Value); toPrepare = long.Parse(m.Groups[2].Value); }
+                    }
+                    else if ((m = ReQueued.Match(line)).Success) queued = long.Parse(m.Groups[1].Value);
                     else if ((m = ReMaking.Match(line)).Success) making = long.Parse(m.Groups[1].Value);
                     else if (line.Contains(GivenLine)) inputGiven = true;
                     else if (line.Contains(DoneLine)) preloadDone = true;
@@ -807,6 +851,7 @@ namespace Pasttelito
         void EndCompile()
         {
             compiling = false;
+            ForgetCacheSizes();
             if (compileProc != null) { compileProc.Dispose(); compileProc = null; }
             Game.MergeLogs(s);
             overlayCompile.Visibility = Visibility.Collapsed;
@@ -822,6 +867,12 @@ namespace Pasttelito
             {
                 p = 1;
                 phaseText = L.T("Listo. Guardando y cerrando…", "Done. Saving and closing…");
+            }
+            else if (preparing)
+            {
+                p = toPrepare <= 0 ? 0 : Math.Max(0, Math.Min(1, prepared / (double)toPrepare));
+                phaseText = toPrepare <= 0 ? L.T("Leyendo los shaders del juego…", "Reading the game's shaders…") : L.T("Preparando los shaders del juego", "Making the game's shaders");
+                if (toPrepare > 0) detail = string.Format(L.T("{0:N0} de {1:N0}", "{0:N0} of {1:N0}"), prepared, toPrepare);
             }
             else if (queued < 0)
             {
@@ -853,7 +904,7 @@ namespace Pasttelito
             if (larpStop != null) { larpStop.Cancel(); compilePhase.Text = L.T("Cancelando…", "Cancelling…"); btnCompileCancel.IsEnabled = false; return; }
             if (!compiling) return;
             Ask(L.T("¿Cancelar la compilación?", "Cancel making shaders?"),
-                L.T("Se cierra solo ese larp. Lo que ya está hecho se guarda y la próxima vez sigue desde ahí.", "Only that larp is closed. What is done is kept and the next time goes on from there."),
+                L.T("Se cierra solo ese proceso. Lo que ya está hecho se guarda y la próxima vez sigue desde ahí.", "Only that process is closed. What is done is kept and the next time goes on from there."),
                 L.T("Cancelar compilación", "Cancel it"), L.T("Seguir", "Keep going"),
                 () =>
                 {
@@ -946,21 +997,47 @@ namespace Pasttelito
         string updateNote = "";
         Border updateBadge;
         TextBlock updateBadgeText;
-        bool updating, checkingUpdates;
+        bool updating, checkingUpdates, updateClicked, installingUpdate;
+        DateTime updateLook = DateTime.MinValue;
+        bool loudWaits;
+        System.Windows.Threading.DispatcherTimer updateClock;
+
+        void ShowUpdate(Release r)
+        {
+            newer = r;
+            updateBadgeText.Text = string.Format(L.T("Actualización {0}", "Update {0}"), r.Tag);
+            updateBadge.Visibility = Visibility.Visible;
+        }
 
         /// `loud`: asked from the settings (says what it found); else quiet, a badge if there is one.
         void CheckUpdates(bool loud)
         {
-            if (checkingUpdates) return;
+            if (checkingUpdates)
+            {
+                // (Asked by hand during a quiet look: its result is shown when it ends.)
+                if (loud) { loudWaits = true; updateNote = L.T("Buscando…", "Checking…"); BuildSettingsLater(); }
+                return;
+            }
             if (Updater.Feed.Length == 0)
             {
                 if (loud) { updateNote = L.T("Esta copia del launcher no tiene repositorio de actualizaciones.", "This copy of the launcher has no update repository."); BuildSettingsLater(); }
                 return;
             }
             checkingUpdates = true;
+            updateLook = DateTime.UtcNow;
             if (loud) { updateNote = L.T("Buscando…", "Checking…"); BuildSettingsLater(); }
             Dispatcher ui = w.Dispatcher;
-            Task.Factory.StartNew(() => Updater.Latest()).ContinueWith(t =>
+            Release known = newer;
+            Task.Factory.StartNew(() =>
+            {
+                // (Right after the PC starts there may be no connection yet: tried again.)
+                for (int tries = 1; ; tries++)
+                {
+                    try { return Updater.Look(known, !loud); }
+                    catch (Exception) { if (tries >= (loud ? 2 : 4)) throw; }
+                    System.Threading.Thread.Sleep(loud ? 1500 : tries * 5000);
+                }
+            }).ContinueWith(t =>
             {
                 Release r = t.Exception == null ? t.Result : null;
                 string error = t.Exception != null ? t.Exception.GetBaseException().Message : null;
@@ -974,13 +1051,20 @@ namespace Pasttelito
                         s.Set("UpdateSeen", r.Version != null ? r.Version.ToString() : "");
                         SaveQuietly();
                     }
-                    if (r != null && r.Version > Updater.Current)
+                    if (updating) return;
+                    if (r != null && r.Version > Updater.Current && !r.Partial && r.ZipUrl.Length == 0)
                     {
-                        newer = r;
+                        // (Its package is not up yet: no notice until it can be installed.)
+                        newer = null;
+                        updateBadge.Visibility = Visibility.Collapsed;
+                        s.Set("UpdateSeen", ""); SaveQuietly();
+                        updateNote = string.Format(L.T("La versión {0} se está publicando. Vuelve a comprobarlo en unos minutos.", "Version {0} is being published. Check again in a few minutes."), r.Tag);
+                    }
+                    else if (r != null && r.Version > Updater.Current)
+                    {
+                        ShowUpdate(r);
                         updateNote = string.Format(L.T("Hay una versión nueva: {0}.", "A new version is out: {0}."), r.Tag)
-                                     + (r.Notes.Length > 0 ? "\n" + (r.Notes.Length > 400 ? r.Notes.Substring(0, 400) + "…" : r.Notes) : "");
-                        updateBadgeText.Text = string.Format(L.T("Actualización {0}", "Update {0}"), r.Tag);
-                        updateBadge.Visibility = Visibility.Visible;
+                                     + (r.Notes.Length > 0 ? "\n" + PlainNotes(r.Notes, 400) : "");
                     }
                     else if (r != null)
                     {
@@ -990,6 +1074,12 @@ namespace Pasttelito
                     }
                     else updateNote = L.T("No se pudo comprobar: ", "Could not check: ") + error;
                     if (loud) BuildSettingsLater();
+                    if (loudWaits) { loudWaits = false; if (!updateClicked) { CheckUpdates(true); return; } BuildSettingsLater(); }
+                    if (updateClicked)
+                    {
+                        updateClicked = false;
+                        if (newer != null) { ShowUpdate(newer); if (!overlayDialog.IsVisible && !WelcomeShown) AskUpdate(newer); }
+                    }
                 }));
             });
         }
@@ -997,21 +1087,56 @@ namespace Pasttelito
         void AskUpdate(Release r)
         {
             if (updating) return;
-            if (versionBusy || running || compiling)
+            if (versionBusy || running || compiling || Game.AnyGameRunning())
             {
                 Message(L.T("Primero cierra el juego", "Close the game first"),
                         L.T("El launcher se actualiza con el juego cerrado y sin compilar shaders.", "The launcher updates with the game closed and no shaders being made."));
                 return;
             }
+            if (!CanChangeVersion()) return;   // (a cache being cleared, the saves being moved)
+            if (r.Partial) { CompleteUpdate(r); return; }
             Ask(string.Format(L.T("Actualizar a {0}", "Update to {0}"), r.Tag),
                 L.T("Se descarga la versión nueva desde GitHub, el launcher se cierra y se vuelve a abrir ya actualizado. Tus ajustes y partidas se quedan como están.",
                     "The new version is downloaded from GitHub, the launcher closes and opens again updated. Your settings and saves stay as they are.")
-                + (r.Notes.Length > 0 ? "\n\n" + (r.Notes.Length > 500 ? r.Notes.Substring(0, 500) + "…" : r.Notes) : ""),
+                + (r.Notes.Length > 0 ? "\n\n" + PlainNotes(r.Notes, 500) : ""),
                 L.T("Instalar (recomendado)", "Install (recommended)"), L.T("Ahora no", "Not now"), () => StartUpdate(r), null);
+        }
+
+        /// A release's notes (GitHub's Markdown) as plain text: no #, ** or blank lines, cut to that length.
+        static string PlainNotes(string notes, int most)
+        {
+            string t = System.Text.RegularExpressions.Regex.Replace(notes.Replace("\r", ""), @"(?m)^#{1,6}[ \t]+|\*\*|`", "");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"(?m)^[ \t]*[-*][ \t]+", "• ");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"\n{2,}", "\n").Trim();
+            return t.Length > most ? t.Substring(0, most).TrimEnd() + "…" : t;
+        }
+
+        /// Only the tag was known: its package and notes are asked for, then the question as always.
+        void CompleteUpdate(Release r)
+        {
+            updateBadgeText.Text = L.T("Buscando…", "Checking…");
+            if (checkingUpdates) { updateClicked = true; return; }   // (asked when the look going on ends)
+            checkingUpdates = true;
+            Task.Factory.StartNew(() => Updater.Latest()).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                checkingUpdates = false;
+                if (loudWaits) { loudWaits = false; CheckUpdates(true); }
+                Release full = t.Exception == null ? t.Result : null;
+                // (GitHub's page may name a release a moment before its API has it.)
+                bool whole = full != null && full.ZipUrl.Length > 0 && full.Version >= r.Version;
+                ShowUpdate(whole ? full : r);
+                if (updating || overlayDialog.IsVisible || WelcomeShown) return;   // (something else opened meanwhile: the badge stays)
+                if (whole) AskUpdate(full);
+                else Message(L.T("Ahora no se puede actualizar", "It cannot be updated right now"),
+                             L.T("No se pudo leer la versión nueva en GitHub. Comprueba tu conexión y vuelve a intentarlo en unos minutos.", "The new version could not be read from GitHub. Check your connection and try again in a few minutes.")
+                             + (t.Exception != null ? "\n\n" + t.Exception.GetBaseException().Message : ""));
+            })));
         }
 
         void StartUpdate(Release r)
         {
+            if (updating) return;
+            if (!VersionIdle()) { AskUpdate(r); return; }   // (the game was opened while the question was up)
             updating = true;
             SaveQuietly(); // what is set now is kept as it is
             overlaySettings.Visibility = Visibility.Collapsed;
@@ -1042,19 +1167,22 @@ namespace Pasttelito
                         if (error != null) { fail(error.GetBaseException().Message); return; }
                         ui.BeginInvoke(new Action(() =>
                         {
+                            if (Game.AnyGameRunning()) { fail(L.T("El juego se abrió durante la descarga. Ciérralo y vuelve a intentarlo.", "The game was opened during the download. Close it and try again.")); return; }
                             compilePhase.Text = L.T("Instalando…", "Installing…");
                             compileBar.Value = 950; compilePercent.Text = "95 %";
-                            try
+                            // In the background: the window goes on answering, and does not close until it ends.
+                            installingUpdate = true;
+                            Task.Factory.StartNew(() => Updater.Install(r, zip)).ContinueWith(i => ui.BeginInvoke(new Action(() =>
                             {
-                                Updater.Install(r, zip);
+                                installingUpdate = false;
+                                if (i.IsFaulted) { fail(i.Exception.GetBaseException().Message); return; }
                                 compileBar.Value = 1000; compilePercent.Text = "100 %";
                                 compilePhase.Text = L.T("Listo. Reiniciando el launcher…", "Done. Restarting the launcher…");
                                 closingConfirmed = true;
                                 var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
                                 t.Tick += (o, e) => { t.Stop(); w.Close(); };
                                 t.Start();
-                            }
-                            catch (Exception e) { fail(e.Message); }
+                            })));
                         }));
                     });
             }
@@ -1180,7 +1308,7 @@ namespace Pasttelito
             new[] { "files", "Carpetas y ayuda", "Folders and help", "", "Dónde está todo, registros e informe para pedir ayuda", "Where everything is, logs and a report to ask for help" },
             new[] { "#", "JUEGO", "GAME" },
             new[] { "game", "Juego", "Game", "", "Consola, FPS, texturas y teclas", "Console, frame rate, textures and keys" },
-            new[] { "larp", "Versiones de larp", "larp versions", "", "Instala otras versiones, cambia entre ellas o vuelve a una anterior", "Install other versions, switch between them or go back to an earlier one" },
+            new[] { "larp", "Motor del juego", "Game engine", "", "larp, Vodka o el que tú elijas, y sus versiones", "larp, Vodka or the one you choose, and their versions" },
             new[] { "modmenu", "Mod menu", "Mod menu", "", "Kerosene y ViceX en el modo historia", "Kerosene and ViceX in story mode" },
             new[] { "#", "INFORMACIÓN", "INFORMATION" },
             new[] { "about", "Acerca de", "About", "", "Versión, licencias y créditos", "Version, licences and credits" } };
@@ -1222,14 +1350,14 @@ namespace Pasttelito
                 hint.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8F, 0xB8));
                 settingsNav.Children.Add(hint);
             }
-            settingsFooter.Text = "ItsNotPasttelito VI " + Version + "\nlarp " + Game.LarpVersion + " · " + LarpVersions.Source;
+            settingsFooter.Text = "ItsNotPasttelito VI " + Version + "\n" + Engines.ActiveLabel + " · " + LarpVersions.Source;
         }
 
         void BuildSettings()
         {
             settingsBody.Children.Clear();
             BuildSettingsNav();
-            if (settingsTab == "larp") { VersionSettings(); return; }
+            if (settingsTab == "larp") { EngineTab(); return; }
             if (settingsTab == "profiles") { ProfilesTab(); return; }
             if (settingsTab == "general")
             {
@@ -1361,18 +1489,27 @@ namespace Pasttelito
             Note(L.T("Teclado y ratón funcionan solos. Para cambiar las teclas: copia controls.example.ini como controls.ini en la carpeta de la versión de larp que usas y edítalo:\n",
                      "Keyboard and mouse work out of the box. To change keys: copy controls.example.ini as controls.ini in the folder of the larp version you use and edit it:\n") + Game.LarpDir, null);
             var larpRow = new WrapPanel();
-            larpRow.Children.Add(SmallButton(L.T("Abrir la carpeta de larp", "Open the larp folder"), () => OpenFolder(Game.LarpDir, false)));
+            larpRow.Children.Add(SmallButton(L.T("Abrir la carpeta del motor", "Open the engine's folder"), () => OpenFolder(Game.LarpDir, false)));
             settingsBody.Children.Add(larpRow);
         }
 
         void Folders()
         {
             PathRow(L.T("Juego", "Game"), s.GameDir, L.T("Cambiar", "Change"), () => { PickGame(); BuildSettingsLater(); });
-            PathRow(L.T("larp (el programa)", "larp (the program)"), Game.HasLarp ? Game.LarpDir : L.T("Falta: ", "Missing: ") + Game.LarpExe, L.T("Abrir", "Open"), () => OpenFolder(Game.LarpDir, false));
+            PathRow(L.T("Motor en uso", "Engine in use") + " (" + Engines.ActiveLabel + ")", Game.HasLarp ? Game.LarpDir : L.T("Falta: ", "Missing: ") + Game.LarpExe, L.T("Abrir", "Open"), () => OpenFolder(Game.LarpDir, false));
             PathRow(L.T("Partidas y ajustes del juego", "Saves and game settings"), s.DataDir, L.T("Abrir", "Open"), () => OpenFolder(s.DataDir, true));
             var copyRow = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
             copyRow.Children.Add(SmallButton(L.T("Copiar partidas de VIctory-NVIDIA o larp…", "Copy saves from VIctory-NVIDIA or larp…"), CopySavesFromSettings));            settingsBody.Children.Add(copyRow);
-            PathRow(L.T("Shaders (caché)", "Shaders (cache)"), s.CacheDir, L.T("Abrir", "Open"), () => OpenFolder(s.CacheDir, true));
+            // The engine in use first, then the others that have made some.
+            var engines = new List<Engine> { Engines.Active, Engines.Larp, Engines.Vodka };
+            engines.AddRange(Engines.Custom(s));
+            for (int i = engines.Count - 1; i > 0; i--) if (engines[i].Key == Engines.Active.Key) engines.RemoveAt(i);
+            foreach (Engine e in engines)
+            {
+                string cache = Engines.CacheDir(e.Key);
+                if (e.Key != Engines.Active.Key && !Directory.Exists(cache)) continue;
+                PathRow(string.Format(L.T("Shaders de {0} (caché)", "{0}'s shaders (cache)"), e.Name), cache, L.T("Abrir", "Open"), () => OpenFolder(cache, true));
+            }
             PathRow(L.T("Registros", "Logs"), s.LogDir, L.T("Abrir", "Open"), () => OpenFolder(s.LogDir, true));
             PathRow(L.T("Copias de tus partidas", "Backups of your saves"),
                     L.T("Antes de cada inicio se copian (las 10 últimas). Actualizar el launcher no toca tus partidas.",
@@ -1390,10 +1527,10 @@ namespace Pasttelito
         void StartOver()
         {
             Header(L.T("Empezar de nuevo", "Start over"));
-            Note(L.T("Restablecer devuelve los ajustes del juego a los que trae larp. Borrar los datos deja el launcher como recién instalado; antes te pregunta si conservar tus partidas.",
-                     "Reset brings the game's settings back to larp's own. Clearing the data leaves the launcher as newly installed; it first asks whether to keep your saves."), null);
+            Note(L.T("Restablecer devuelve los ajustes del juego (F10) a los que trae el motor. Borrar los datos deja el launcher como recién instalado; antes te pregunta si conservar tus partidas.",
+                     "Reset brings the game's settings (F10) back to the engine's own. Clearing the data leaves the launcher as newly installed; it first asks whether to keep your saves."), null);
             var row = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-            row.Children.Add(SmallButton(L.T("Restablecer ajustes de larp", "Reset larp's settings"), AskLarpDefaults));
+            row.Children.Add(SmallButton(L.T("Restablecer ajustes del juego", "Reset the game's settings"), AskLarpDefaults));
             Button wipe = SmallButton(L.T("Borrar datos del launcher…", "Clear the launcher's data…"), AskWipe);
             wipe.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x8A));
             row.Children.Add(wipe);
@@ -1413,7 +1550,7 @@ namespace Pasttelito
 
         void About()
         {
-            string larp = Game.LarpVersion;
+            string larp = Game.LarpVersionIn(LarpVersions.Bundled);
             settingsBody.Children.Add(new TextBlock { Text = "ItsNotPasttelito VI", FontSize = 22, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 0, 2) });
             Note(L.T("Versión ", "Version ") + Version + "  ·  larp " + (larp.Length > 0 ? "v" + larp : "?") + "  ·  GPL-3.0", null);
             Note(L.T("Un launcher gratuito y de código abierto para jugar a GTA VI en PC con larp (larpcity/larp): lo instala, lo configura, lo mantiene al día y cuida de tus partidas, para que solo tengas que pulsar Jugar.",
@@ -1526,11 +1663,11 @@ namespace Pasttelito
         {
             return L.T("• Son trucos: pueden estropear la experiencia de la historia, y es tentador activar cosas mientras juegas.\n" +
                        "• Es experimental: pueden surgir errores, fallos o cierres del juego.\n" +
-                       "• Puede afectar a tus partidas guardadas si guardas con algo cambiado. El launcher guarda una copia de tus partidas cada vez que juegas (Ajustes > Carpetas y archivos).\n" +
+                       "• Puede afectar a tus partidas guardadas si guardas con algo cambiado. El launcher guarda una copia de tus partidas cada vez que juegas (Ajustes > Carpetas y ayuda).\n" +
                        "• Solo modo historia, sin conexión.",
                        "• They are cheats: they can spoil the story, and it is tempting to turn things on while you play.\n" +
                        "• It is experimental: errors, glitches or game crashes may happen.\n" +
-                       "• It can affect your saves if you save with something changed. The launcher keeps a copy of your saves every time you play (Settings > Folders and files).\n" +
+                       "• It can affect your saves if you save with something changed. The launcher keeps a copy of your saves every time you play (Settings > Folders and help).\n" +
                        "• Story mode only, offline.");
         }
 
@@ -1659,6 +1796,7 @@ namespace Pasttelito
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             if (overlaySettings.Visibility == Visibility.Visible) SaveQuietly();
+            if (installingUpdate) { e.Cancel = true; return; }   // (its files are being put in place: seconds)
             if (compiling && !closingConfirmed)
             {
                 e.Cancel = true;
@@ -1681,6 +1819,17 @@ namespace Pasttelito
             {
                 // settings:<tab>[@<pixels>]: one section of the settings, scrolled down that far.
                 string[] p = view.Substring(9).Split('@');
+                if (p[0].StartsWith("larp+"))
+                {
+                    engineView = p[0].Substring(5); p[0] = "larp";
+                    foreach (Engine e in engineView == "vodka" ? new List<Engine> { Engines.Vodka } : engineView == "custom" ? Engines.Custom(s) : new List<Engine>())
+                    {
+                        EngineState st = StateOf(e);
+                        st.Asked = true;
+                        try { st.List = Engines.Catalogue(e); st.Status = L.T("Lista actualizada.", "List updated."); } catch (Exception x) { st.Failed = true; st.Status = x.Message; }
+                        st.CacheBytes = LarpVersions.ShaderCacheSize(Engines.CacheDir(e.Key));
+                    }
+                }
                 settingsTab = p[0];
                 showBackups = p[0] == "files";   // (the restore list shown in the picture)
                 if (p[0] == "larp")
@@ -1691,7 +1840,7 @@ namespace Pasttelito
                         try { latestLarp = LarpVersions.Latest(); } catch (Exception) { }
                         try { SearchDone(LarpVersions.Catalogue(Variant), null); } catch (Exception e) { SearchDone(null, e); }
                     }
-                    cacheBytes = LarpVersions.ShaderCacheSize(s.CacheDir);
+                    cacheBytes = LarpVersions.ShaderCacheSize(Engines.CacheDir("larp"));
                 }
                 OpenSettings();
                 var fr = (FrameworkElement)w.Content;
@@ -1716,6 +1865,7 @@ namespace Pasttelito
                 else Message(L.T("Carpeta no válida", "Not a valid folder"), LarpVersions.AddCustom(s, Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? "");
             }
             else if (view == "shortcut") ShortcutDialog();
+            else if (view == "vodka-offer") AskVodka(() => { });
             else if (view == "language") AskLanguage();
             else if (view == "copy-saves")
                 AskCopySaves(new Migration.Source { Data = Path.Combine(Game.VictoryNvidiaHome, "data") },

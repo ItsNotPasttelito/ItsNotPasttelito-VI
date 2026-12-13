@@ -26,7 +26,8 @@ namespace Pasttelito
         /// larp's package: <launcher>\larp (bin\larp.exe, bin\dlss, bin\fsr, README.txt...). larp
         /// looks for controls.ini and mods\ in the folder above bin\ (mouse.rs, mods.rs): this one.
         public static string LarpDir { get { return LarpVersions.PathFor(LarpVersions.Active); } }
-        public static string LarpExe { get { return Path.Combine(LarpDir, @"bin\larp.exe"); } }
+        /// The .exe of the engine in use (larp.exe, or vodka.exe...: Engines.cs).
+        public static string LarpExe { get { return Engines.ExeIn(LarpDir); } }
         public static bool HasLarp { get { return File.Exists(LarpExe); } }
 
         /// The optional mod menu, beside larp: larp loads mods\ViceHook.dll itself (its built-in mods\
@@ -121,6 +122,8 @@ namespace Pasttelito
         /// The same, of the larp package in `dir` (its BUILD.txt), or "".
         public static string LarpVersionIn(string dir)
         {
+            string engine = Engines.VersionIn(dir);
+            if (engine != null) return engine;
             try
             {
                 string f = Path.Combine(dir, "BUILD.txt");
@@ -192,6 +195,8 @@ namespace Pasttelito
         {
             try
             {
+                // (An engine with its own prepare-shaders: the driver, the engine and its version.)
+                if (Prepares) return HasFiles(Path.Combine(s.CacheDir, "shaders")) ? "prepare|" + (driver ?? "") + "|" + LarpVersions.Active + "|" + TitleStamp(s) : "";
                 var f = new FileInfo(PreloadList(s));
                 if (!f.Exists) return "";
                 // And the made pipelines themselves (deleted by hand, or another card): none, no mark.
@@ -205,8 +210,29 @@ namespace Pasttelito
             catch (Exception) { return ""; }
         }
 
+        /// The game's own program, as its date and size: another copy or version of the game has other shaders.
+        static string TitleStamp(Settings s)
+        {
+            var f = new FileInfo(TitlePath(s));
+            return f.FullName + (f.Exists ? "|" + f.Length + "|" + f.LastWriteTimeUtc.Ticks : "");
+        }
+
+        static bool HasFiles(string dir)
+        {
+            if (!Directory.Exists(dir)) return false;
+            using (var e = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).GetEnumerator()) return e.MoveNext();
+        }
+
+        /// "Make shaders" is the engine's own prepare-shaders (Vodka): the game's files read, no game started.
+        public static bool Prepares { get { return !Engines.Active.IsLarp && LarpOptions.Active.Known && !LarpOptions.Active.Preload && LarpOptions.Active.Prepare; } }
+
+        /// Another engine that surely has larp's preload (its program was read and has it).
+        static bool PreloadsAsLarp { get { return LarpOptions.Active.Known && LarpOptions.Active.Preload; } }
+
         public static bool CanPreload(Settings s)
         {
+            if (Prepares) return s.GameDir.Length > 0;
+            if (!Engines.Active.IsLarp && !PreloadsAsLarp) return false;
             try { var f = new FileInfo(PreloadList(s)); return f.Exists && f.Length > 8; }
             catch (Exception) { return false; }
         }
@@ -288,11 +314,12 @@ namespace Pasttelito
                 env[k] = Convert.ToString(e.Value);
             }
             string bin = Path.Combine(LarpDir, "bin");
+            Engines.Vars(env, LarpDir);
             env["LARP_CACHE_DIR"] = s.CacheDir;
             env["LARP_DATA_DIR"] = s.DataDir;
             env["LARP_FRAME_RATE"] = s.FrameRate.ToString();
-            env["LARP_DLSS_PATH"] = Path.Combine(bin, "dlss");
-            env["LARP_FSR_PATH"] = Path.Combine(bin, "fsr");
+            if (!env.ContainsKey("LARP_DLSS_PATH")) env["LARP_DLSS_PATH"] = Path.Combine(bin, "dlss");
+            if (!env.ContainsKey("LARP_FSR_PATH")) env["LARP_FSR_PATH"] = Path.Combine(bin, "fsr");
             env["LARP_DS_TRIGGERS"] = "1";
             env["LARP_PROMPTS"] = "auto";
             env["LARP_TRAINER"] = "1";
@@ -319,6 +346,11 @@ namespace Pasttelito
             Directory.CreateDirectory(s.CacheDir);
             Directory.CreateDirectory(s.DataDir);
             Directory.CreateDirectory(s.LogDir);
+            bool prepare = preload && Prepares;
+            if (preload && !prepare && !Engines.Active.IsLarp && !PreloadsAsLarp)
+                throw new InvalidOperationException(string.Format(L.T("{0} no puede compilar shaders antes de jugar.", "{0} cannot make shaders before playing."), Engines.ActiveLabel));
+            // Another engine had these saves last: a copy of them first, whatever it opens the game for.
+            if (!prepare) Engines.Handover(s);
             if (!preload) { ViceX.Sync(s); BackupSaves(s); }
             if (!preload && s.ModMenu && HasModMenu && ViceX.Writable)
             {
@@ -328,7 +360,18 @@ namespace Pasttelito
                 try { Kerosene.EnsureKeys(ModsDir, vicex); } catch (Exception) { }
                 try { Kerosene.Arm(ModsDir); } catch (Exception) { }
             }
-            var p = LarpProcess.Start(LarpExe, CommandLine(s), LarpDir, ChildEnvironment(s, preload), PlayLog(s), PlayLogErr(s));
+            var env = ChildEnvironment(s, preload);
+            if (prepare)
+            {
+                env.Remove("LARP_PRELOAD");
+                env["LARP_GAME_DIR"] = s.GameDir;
+                // (A drive's root keeps its slash, doubled before the closing quote: "D:" alone is the folder in use there.)
+                string game = s.GameDir.TrimEnd('\\');
+                if (game.EndsWith(":")) game += "\\\\";
+                return LarpProcess.Start(LarpExe, Quote(LarpExe) + " prepare-shaders " + Quote(game) + (LarpOptions.Active.Balanced ? " --prepare-mode balanced" : ""),
+                                         LarpDir, env, PlayLog(s), PlayLogErr(s));
+            }
+            var p = LarpProcess.Start(LarpExe, CommandLine(s), LarpDir, env, PlayLog(s), PlayLogErr(s));
             p.WatchTitle(Art(s, "xbs_logo_44.png"), Art(s, "xbs_logo_150.png"));
             return p;
         }
@@ -361,7 +404,7 @@ namespace Pasttelito
         {
             var list = new List<Process>();
             string ours = LarpExe;
-            foreach (Process p in Process.GetProcessesByName("larp"))
+            foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ours)))
             {
                 string path = null;
                 try { path = ImagePath(p.Id); } catch (Exception) { }
@@ -376,7 +419,7 @@ namespace Pasttelito
         public static bool OtherGameRunning()
         {
             string ours = LarpExe;
-            foreach (string name in new[] { "larp", "victory" })
+            foreach (string name in Engines.ProcessNames())
                 foreach (Process p in Process.GetProcessesByName(name))
                 {
                     try
@@ -393,7 +436,7 @@ namespace Pasttelito
         /// Any larp.exe or victory.exe at all, ours included (before saves are copied or deleted).
         public static bool AnyGameRunning()
         {
-            foreach (string name in new[] { "larp", "victory" })
+            foreach (string name in Engines.ProcessNames())
             {
                 Process[] ps = Process.GetProcessesByName(name);
                 foreach (Process p in ps) p.Dispose();

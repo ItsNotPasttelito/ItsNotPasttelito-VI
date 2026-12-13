@@ -30,6 +30,9 @@ namespace Pasttelito
             internal DateTime Retry;     // not read: asked again after this (UTC)
             internal List<Option> Options = new List<Option>();
             internal HashSet<string> Env = new HashSet<string>();
+            internal bool Preload = true;   // larp's LARP_PRELOAD ("Make shaders" opens the game, makes them and leaves)
+            internal bool Prepare;          // else its own prepare-shaders command (Vodka and its family)...
+            internal bool Balanced;         // ...with --prepare-mode balanced
             internal bool Has(string option) { return !Known || Options.Any(o => o.Name == option); }
             internal bool HasEnv(string name) { return !Known || Env.Contains(name); }
             internal Option Get(string option) { return Options.FirstOrDefault(o => o.Name == option); }
@@ -45,7 +48,7 @@ namespace Pasttelito
         /// What the larp.exe in that larp folder takes (read once per larp.exe: its path, size and date).
         internal static Caps For(string larpDir)
         {
-            string exe = Path.Combine(larpDir ?? "", "bin", "larp.exe");
+            string exe = Engines.ExeIn(larpDir);
             string key;
             try
             {
@@ -73,10 +76,15 @@ namespace Pasttelito
 
         internal static Caps Active { get { return For(Game.LarpDir); } }
 
-        static Caps Read(string exe)
+        /// The same of a program just unpacked (Engines.Install): not kept, and given longer (an antivirus looks at it first).
+        internal static Caps Ask(string exe) { return Read(exe, 30000); }
+
+        static Caps Read(string exe) { return Read(exe, 3000); }
+
+        static Caps Read(string exe, int ms)
         {
             var c = new Caps();
-            string help = Help(exe);
+            string help = Help(exe, "run --help", ms);
             if (help == null || help.IndexOf("--execute", StringComparison.Ordinal) < 0) return c;
             c.Options = Parse(help);
             try
@@ -84,17 +92,24 @@ namespace Pasttelito
                 byte[] data = File.ReadAllBytes(exe);
                 foreach (string name in OwnEnv)
                     if (Contains(data, Encoding.ASCII.GetBytes(name))) c.Env.Add(name);
+                c.Preload = Contains(data, Encoding.ASCII.GetBytes("preload done, leaving"));
             }
             catch (Exception) { return c; }
+            if (!c.Preload)
+            {
+                string prepare = Help(exe, "prepare-shaders --help", ms) ?? "";
+                c.Prepare = prepare.Contains("LARP_CACHE_DIR/shaders");
+                c.Balanced = prepare.Contains("--prepare-mode") && prepare.Contains("balanced");
+            }
             c.Known = c.Options.Count > 0;
             return c;
         }
 
-        static string Help(string exe)
+        static string Help(string exe, string arguments, int ms)
         {
             try
             {
-                var psi = new ProcessStartInfo(exe, "run --help")
+                var psi = new ProcessStartInfo(exe, arguments)
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                     WorkingDirectory = Path.GetDirectoryName(exe), StandardOutputEncoding = Encoding.UTF8
@@ -106,9 +121,9 @@ namespace Pasttelito
                 {
                     var err = p.StandardError.ReadToEndAsync();
                     var output = p.StandardOutput.ReadToEndAsync();
-                    // 3 s in all, the reading included (a child process holding the output open does not hold us).
+                    // Up to ms in all (and a second), the reading included (a child process holding the output open does not hold us).
                     var all = System.Threading.Tasks.Task.WhenAll(output, err);
-                    if (!p.WaitForExit(3000) || !all.Wait(1000)) { try { p.Kill(); } catch (Exception) { } return null; }
+                    if (!p.WaitForExit(ms) || !all.Wait(1000)) { try { p.Kill(); } catch (Exception) { } return null; }
                     return output.Result + "\n" + err.Result;
                 }
             }
@@ -146,7 +161,7 @@ namespace Pasttelito
             return list;
         }
 
-        static bool Contains(byte[] data, byte[] what)
+        internal static bool Contains(byte[] data, byte[] what)
         {
             for (int i = 0; i <= data.Length - what.Length; i++)
             {
@@ -189,7 +204,7 @@ namespace Pasttelito
         internal static void Test(string larpDir)
         {
             Caps c = For(larpDir);
-            Console.WriteLine("known=" + c.Known + " env=" + string.Join(",", c.Env.ToArray()));
+            Console.WriteLine("known=" + c.Known + " preload=" + c.Preload + " prepare=" + c.Prepare + (c.Balanced ? " (balanced)" : "") + " env=" + string.Join(",", c.Env.ToArray()));
             foreach (Option o in c.Options)
                 Console.WriteLine("--" + o.Name + (o.Value != null ? " <" + o.Value + ">" : "") + (o.Choices != null ? " {" + string.Join("|", o.Choices) + "}" : "")
                                   + (o.Default != null ? " default=" + o.Default : "") + (Own.Contains(o.Name) ? " [own]" : "") + " : " + o.Help);

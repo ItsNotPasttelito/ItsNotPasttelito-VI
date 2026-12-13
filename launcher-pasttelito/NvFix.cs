@@ -191,7 +191,8 @@ namespace Pasttelito
         /// NVIDIA's "device removed" (0x887A0005), why it happened and the fix.
         void GameClosedNotice(bool crashed)
         {
-            if (crashed && hw != null && hw.IsNvidia && NvFix.IsDeviceRemoved(s))
+            // (larp's fix, for larp.exe: the other engines set the driver's shader memory for their own program.)
+            if (crashed && hw != null && hw.IsNvidia && Engines.Active.IsLarp && NvFix.IsDeviceRemoved(s))
             {
                 Task.Run(() => NvGather()).ContinueWith(t =>
                 {
