@@ -40,9 +40,13 @@ namespace Pasttelito
         /// The engine in use is one whose shaders are looked for (larp since 1.3.0, or Vodka).
         public static bool Available { get { return IsVodka || Engines.Active.IsLarp && AtLeastSince(Game.LarpVersion); } }
         static bool IsVodka { get { return Engines.Active.Key == "vodka"; } }
-        /// larp's cache scoped by card and driver since 1.1.7; 1.3.0 changed its shader keys (every shader is
-        /// translated again), so only a cache of 1.3.0 or newer is offered.
+        /// larp's cache scoped by card and driver since 1.1.7; 1.3.0 and 1.3.1 changed its shader keys (every
+        /// shader is translated again): only a cache of the same side is offered (SameKeys).
         public static readonly Version Since = new Version(1, 3, 0);
+        static readonly Version NewKeys = new Version(1, 3, 1);
+
+        /// Made by a larp whose shaders the one in use can take: both before 1.3.1, or both from it on.
+        static bool SameKeys(string version) { return AtLeast(version, NewKeys) == AtLeast(Game.LarpVersion, NewKeys); }
         static readonly string[] Lists = { "created-pipelines.bin", "created-shaders.bin", "drawn-pipelines.txt", "quad-pipelines.txt" };
         public const string TmpSuffix = ".pasttelito-copy";
 
@@ -69,13 +73,15 @@ namespace Pasttelito
             public string Error;
         }
 
-        public static bool AtLeastSince(string version)
+        public static bool AtLeastSince(string version) { return AtLeast(version, Since); }
+
+        static bool AtLeast(string version, Version least)
         {
             if (string.IsNullOrEmpty(version)) return false;
             int dash = version.IndexOf('-');
             if (dash > 0) version = version.Substring(0, dash);
             Version v;
-            return Version.TryParse(version, out v) && v >= Since;
+            return Version.TryParse(version, out v) && v >= least;
         }
 
         static bool IsLink(string path)
@@ -113,7 +119,7 @@ namespace Pasttelito
             {
                 if (string.IsNullOrEmpty(dir) || !File.Exists(Path.Combine(dir, @"bin\larp.exe"))) return false;
                 if (Game.SamePath(dir, Game.LarpDir) || IsLink(dir)) return false;
-                if (!AtLeastSince(Game.LarpVersionIn(dir))) return false;
+                if (!AtLeastSince(Game.LarpVersionIn(dir)) || !SameKeys(Game.LarpVersionIn(dir))) return false;
                 string cache = Path.Combine(dir, "cache"), pipelines = Path.Combine(cache, "pipelines");
                 if (!Directory.Exists(pipelines) || IsLink(cache) || IsLink(pipelines)) return false;
                 if (Overlap(cache, ours)) return false;
@@ -496,8 +502,8 @@ namespace Pasttelito
                     info.Text = string.Format(L.T("larp v{0} en {1}: ya tienes todos sus shaders. No hace falta copiar nada.",
                                                   "larp v{0} in {1}: you already have all its shaders. Nothing to copy."), f.Version, f.Larp);
                 else
-                    info.Text = L.T("No se encontró otro larp (v1.3.0 o más nuevo) con shaders compilados. Si lo tienes en otra carpeta, búscala.",
-                                    "No other larp (v1.3.0 or newer) with made shaders was found. If you have it in another folder, look for it.");
+                    info.Text = L.T("No se encontró otro larp con shaders compilados que le sirvan al tuyo. Si lo tienes en otra carpeta, búscala.",
+                                    "No other larp with made shaders that yours can use was found. If you have it in another folder, look for it.");
             };
 
             buttons = () =>
@@ -524,8 +530,8 @@ namespace Pasttelito
                             state.Text = vodka ? L.T("En esa carpeta no hay shaders de otro Vodka (cache\\pipelines\\blobs).", "There are no shaders of another Vodka in that folder (cache\\pipelines\\blobs).")
                                 : Game.SamePath(dir, Game.LarpDir)
                                 ? L.T("Esa es la carpeta de larp de este launcher.", "That is this launcher's own larp folder.")
-                                : L.T("Esa carpeta no es un larp v1.3.0 o más nuevo con shaders compilados en cache\\pipelines.",
-                                      "That folder is not a larp v1.3.0 or newer with made shaders in cache\\pipelines.");
+                                : L.T("Esa carpeta no es un larp con shaders compilados que le sirvan al tuyo (cache\\pipelines).",
+                                      "That folder is not a larp with made shaders that yours can use (cache\\pipelines).");
                             return;
                         }
                         state.Text = L.T("Mirando qué falta…", "Looking at what is missing…");

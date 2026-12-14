@@ -264,6 +264,7 @@ namespace Pasttelito
             s.RemovePrefix("P" + id.ToString(CultureInfo.InvariantCulture) + ".");
             s.Save();
             Create(id, clean);
+            AppLog.Write("perfil creado / profile made: " + id);
         }
         internal static void Use(Settings s, int id)
         {
@@ -273,6 +274,7 @@ namespace Pasttelito
             s.RawSet("Profile", id.ToString(CultureInfo.InvariantCulture));
             Active = id;
             s.Save();
+            AppLog.Write("perfil en uso / profile in use: " + id);
         }
         internal static void Rename(int id, string name) { Closed(); var p = Read(id); p.Name = Name(name); p.Write(); }
         /// To the Recycle Bin, never the last one, nothing through a link (refused if there is one inside).
@@ -280,6 +282,7 @@ namespace Pasttelito
         {
             CanDelete(id);
             Remove(s, id);
+            AppLog.Write("perfil eliminado / profile deleted: " + id);
         }
 
         /// Where the saves of deleted profiles are kept (Delete keeping them): <home>\partidas-de-perfiles-eliminados.
@@ -288,7 +291,8 @@ namespace Pasttelito
         /// Whether the profile has saves of its own (the choice of keeping them is only offered then).
         internal static bool HasSaves(int id)
         {
-            try { return SaveTools.HasSaves(Path.Combine(DirectoryFor(id), "data")); }
+            // (An import cut short first: its saves back in place, or the profile would look as if it had none.)
+            try { string data = Path.Combine(DirectoryFor(id), "data"); if (!Game.AnyGameRunning()) SaveTools.Recover(data); return SaveTools.HasSaves(data); }
             catch (Exception) { return false; }
         }
 
@@ -301,6 +305,9 @@ namespace Pasttelito
             string zip = "";
             if (HasSaves(id))
             {
+                bool several;
+                if (SaveTools.StoryPlayer(Path.Combine(p.Dir, "data", SharedSettings.Title, "saves"), out several) == null)
+                    throw new IOException(L.T("Sus partidas están dañadas y la copia no se podría importar después: no se borra nada. Si aun así quieres eliminarlo, elige no guardarlas.", "Its saves are damaged and the copy could not be imported later: nothing is deleted. If you still want to delete it, choose not to keep them."));
                 string dir = KeptSaves;
                 Directory.CreateDirectory(dir);
                 LarpVersions.PlainPath(dir);
@@ -319,6 +326,7 @@ namespace Pasttelito
                 if (read != files) { TryDelete(zip); throw new IOException(L.T("La copia de sus partidas está incompleta: no se borra nada.", "The copy of its saves is incomplete: nothing is deleted.")); }
             }
             Remove(s, id);
+            AppLog.Write("perfil eliminado / profile deleted: " + id + (zip.Length > 0 ? " (partidas guardadas / saves kept)" : ""));
             return zip;
         }
 
@@ -333,6 +341,10 @@ namespace Pasttelito
             if (!All().Any(x => x.Id != id)) throw new IOException(L.T("Conserva al menos un perfil.", "Keep at least one profile."));
             try { LarpVersions.PlainTree(p.Dir); }
             catch (IOException e) { throw new IOException(L.T("Dentro del perfil hay una carpeta enlazada: no se borra nada. ", "There is a linked folder inside the profile: nothing is deleted. ") + e.Message); }
+            // An import cut short whose saves could not be put back: never thrown away with the profile.
+            SaveTools.Recover(Path.Combine(p.Dir, "data"));
+            if (SaveTools.Pending(Path.Combine(p.Dir, "data")))
+                throw new IOException(L.T("Una importación quedó a medias en este perfil y sus partidas no se pudieron recuperar (carpeta saves.replaced): no se borra nada.", "An import was cut short in this profile and its saves could not be put back (folder saves.replaced): nothing is deleted."));
             return p;
         }
 

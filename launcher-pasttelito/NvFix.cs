@@ -5,6 +5,9 @@
 // window offers to do it ("Fix"), elevated once, then checks it. No PowerShell: larp.exe itself, asked as
 // Administrator by Windows (UAC). The larp.exe used: the active version's if it has nv-profile, else the
 // included one's (Game.LarpDir, LarpVersions.Bundled), never one found anywhere else.
+// Vodka sets the same driver setting for its own program, always to 1024 MiB, and tries it at every start: without
+// Administrator the driver refuses (-137), and its log says so. Its fix is `vodka.exe nvprofile` as Administrator,
+// with the Vodka in use as the launcher downloaded it (checked by its SHA-256). A custom engine: never.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -69,7 +72,7 @@ namespace Pasttelito
         internal static string Arguments(int mb) { return "nv-profile --mb " + mb; }
 
         /// The line to paste in an Administrator PowerShell (the call operator: the path is quoted).
-        internal static string Command(string exe, int mb) { return "& \"" + exe + "\" " + Arguments(mb); }
+        internal static string Command(string exe, string arguments) { return "& \"" + exe + "\" " + arguments; }
 
         /// The shader heap now: its MiB, 0 when it is the driver's default (512 MiB, not set), -1 when unknown.
         internal static int Status(string exe, out string said)
@@ -108,9 +111,9 @@ namespace Pasttelito
 
         /// larp.exe nv-profile --mb N as Administrator (Windows asks: UAC), hidden; its exit code once it ends.
         /// Throws Win32Exception 1223 when the person says no.
-        internal static int RunElevated(string exe, int mb)
+        internal static int RunElevated(string exe, string arguments)
         {
-            var psi = new ProcessStartInfo(exe, Arguments(mb))
+            var psi = new ProcessStartInfo(exe, arguments)
             {
                 Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(exe)
             };
@@ -120,6 +123,62 @@ namespace Pasttelito
                 if (!p.WaitForExit(120000)) return -2;
                 return p.ExitCode;
             }
+        }
+
+        // ---- Vodka's ----
+
+        internal const string VodkaArguments = "nvprofile";
+
+        /// The program of the Vodka in use, or null when another engine is.
+        internal static string VodkaExe()
+        {
+            if (Engines.Active.Key != "vodka" || !Engines.Installed(LarpVersions.Active)) return null;
+            string exe = Path.GetFullPath(Engines.ExeIn(LarpVersions.PathFor(LarpVersions.Active)));
+            if (!File.Exists(exe) || SharedSettings.Linked(exe)) return null;
+            try { LarpVersions.PlainPath(Path.GetDirectoryName(exe)); }   // (bin\ too: nothing through a link is run as Administrator)
+            catch (Exception) { return null; }
+            return exe;
+        }
+
+        /// What the last start's log says of the setting (nothing is run): 1024 set, 0 the driver's default, -1 not said.
+        internal static int VodkaStatus(Settings s, out string said)
+        {
+            said = "";
+            int now = -1;
+            foreach (string f in new[] { Game.PlayLog(s), Game.PlayLogErr(s) })
+                try
+                {
+                    if (!File.Exists(f)) continue;
+                    using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var r = new StreamReader(fs, Encoding.UTF8))
+                    {
+                        string l;
+                        while ((l = r.ReadLine()) != null)
+                        {
+                            int n = VodkaLine(l);
+                            if (n >= 0) now = n;
+                        }
+                    }
+                }
+                catch (Exception) { }
+            return now;
+        }
+
+        /// One line of Vodka's: 1024 set or just written, 0 not set or refused, -1 about something else.
+        internal static int VodkaLine(string l)
+        {
+            if (l.IndexOf("shader heap setting", StringComparison.OrdinalIgnoreCase) < 0) return -1;
+            if (l.IndexOf("not set", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("not be written", StringComparison.OrdinalIgnoreCase) >= 0) return 0;
+            return Regex.IsMatch(l, @"setting (is set|was written|is now set|written)", RegexOptions.IgnoreCase) ? 1024 : -1;
+        }
+
+        /// After the fix: the same command without Administrator (with the setting there it reads and writes nothing).
+        internal static int VodkaCheck(string exe, out string said)
+        {
+            Run r = Start(exe, VodkaArguments, 15000);
+            said = Regex.Replace(r.Output ?? "", @"\x1b\[[0-9;]*[A-Za-z]", "").Trim();
+            if (r.Output == null) return -1;
+            return r.Code == 0 ? 1024 : 0;
         }
 
         static Run Start(string exe, string args, int ms)
@@ -175,11 +234,27 @@ namespace Pasttelito
             dialogExtra.Visibility = Visibility.Collapsed;
         }
 
-        sealed class NvCrash { internal string Exe; internal int Mb, Now; internal string Said; }
+        sealed class NvCrash
+        {
+            internal string Exe, Said;
+            internal int Mb, Now;
+            internal bool Vodka;
+            internal string Program { get { return Vodka ? "vodka.exe" : "larp.exe"; } }
+            internal string Engine { get { return Vodka ? "Vodka" : "larp"; } }
+            internal string Arguments { get { return Vodka ? NvFix.VodkaArguments : NvFix.Arguments(Mb); } }
+        }
 
         /// What is known for the notice (larp.exe run twice, at most a few seconds: called off the window's thread).
         NvCrash NvGather()
         {
+            if (Engines.Active.Key == "vodka")
+            {
+                string vodka = NvFix.VodkaExe();
+                if (vodka == null) return null;
+                var v = new NvCrash { Vodka = true, Exe = vodka, Mb = 1024 };
+                v.Now = NvFix.VodkaStatus(s, out v.Said);
+                return v;
+            }
             string exe = NvFix.Exe();
             if (exe == null) return null;
             var c = new NvCrash { Exe = exe, Mb = NvFix.MbFor(hw) };
@@ -191,8 +266,8 @@ namespace Pasttelito
         /// NVIDIA's "device removed" (0x887A0005), why it happened and the fix.
         void GameClosedNotice(bool crashed)
         {
-            // (larp's fix, for larp.exe: the other engines set the driver's shader memory for their own program.)
-            if (crashed && hw != null && hw.IsNvidia && Engines.Active.IsLarp && NvFix.IsDeviceRemoved(s))
+            // (larp's and Vodka's, each for its own program; a custom engine's program is never run as Administrator.)
+            if (crashed && hw != null && hw.IsNvidia && !Engines.Active.Custom && NvFix.IsDeviceRemoved(s))
             {
                 Task.Run(() => NvGather()).ContinueWith(t =>
                 {
@@ -231,8 +306,8 @@ namespace Pasttelito
                          + "\n\n" + L.T("Ahora en tu PC: ", "Now on your PC: ") + HeapText(c.Now) + ".";
             if (canFix)
             {
-                why += "\n\n" + string.Format(L.T("«Solucionar» lo cambia una sola vez en el driver de NVIDIA (Windows te pedirá permiso de administrador). Solo afecta a larp.exe y se nota la próxima vez que abras el juego.",
-                                                  "\"Fix\" changes it once in NVIDIA's driver (Windows will ask for Administrator permission). It only affects larp.exe and works from the next time you open the game."), c.Mb);
+                why += "\n\n" + string.Format(L.T("«Solucionar» lo cambia una sola vez en el driver de NVIDIA (Windows te pedirá permiso de administrador). Solo afecta a {0} y se nota la próxima vez que abras el juego.",
+                                                  "\"Fix\" changes it once in NVIDIA's driver (Windows will ask for Administrator permission). It only affects {0} and works from the next time you open the game."), c.Program);
                 Ask(L.T("El juego se cerró: la gráfica se reinició", "The game closed: the graphics card was reset"), why,
                     L.T("Solucionar", "Fix"), L.T("Cerrar", "Close"), () => NvApply(c), null);
                 dialogEscNothing = true;
@@ -247,7 +322,7 @@ namespace Pasttelito
             }
         }
 
-        /// "By hand": the command with this PC's real larp.exe, Copy command, and the report button.
+        /// "By hand": the command with this PC's real larp.exe or vodka.exe, Copy command, and the report button.
         void NvManual(NvCrash c, bool withReport)
         {
             StackPanel extra = DialogExtra();
@@ -255,7 +330,7 @@ namespace Pasttelito
                                                  "By hand: open PowerShell as Administrator (right-click Start > Terminal (Admin)) and paste this line:"),
                                       TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = (Brush)w.FindResource("Sub") };
             extra.Children.Add(how);
-            string command = NvFix.Command(c.Exe, c.Mb);
+            string command = NvFix.Command(c.Exe, c.Arguments);
             extra.Children.Add(new TextBox { Text = command, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12.5,
                                              Margin = new Thickness(0, 8, 0, 10), Padding = new Thickness(8, 6, 8, 6), Foreground = Brushes.White,
                                              Background = new SolidColorBrush(Color.FromRgb(0x15, 0x0E, 0x26)), BorderBrush = (Brush)w.FindResource("Line") });
@@ -271,31 +346,32 @@ namespace Pasttelito
             extra.Children.Add(row);
         }
 
-        /// "Fix": larp.exe nv-profile --mb N as Administrator, then read back without it.
-        void NvWaitDialog()
+        /// "Fix": larp.exe nv-profile --mb N (or vodka.exe nvprofile) as Administrator, then read back without it.
+        void NvWaitDialog(NvCrash c)
         {
             Ask(L.T("Aplicando el arreglo…", "Applying the fix…"),
-                L.T("Acepta el aviso de Windows (Control de cuentas de usuario) para que larp pueda cambiar el ajuste del driver de NVIDIA. Tarda unos segundos.",
-                    "Accept Windows' prompt (User Account Control) so larp can change the NVIDIA driver setting. It takes a few seconds."),
+                string.Format(L.T("Acepta el aviso de Windows (Control de cuentas de usuario) para que {0} pueda cambiar el ajuste del driver de NVIDIA. Tarda unos segundos.",
+                    "Accept Windows' prompt (User Account Control) so {0} can change the NVIDIA driver setting. It takes a few seconds."), c.Engine),
                 L.T("Espera…", "Please wait…"), null, null, null);
             dialogYes.IsEnabled = false;   // (and Esc does nothing: it waits for the answer)
         }
 
         void NvApply(NvCrash c)
         {
-            NvWaitDialog();
+            NvWaitDialog(c);
             Task.Run(() =>
             {
                 bool cancelled = false;
                 string error = null;
                 int code = -1;
-                try { code = NvFix.RunElevated(c.Exe, c.Mb); }
+                try { code = NvFix.RunElevated(c.Exe, c.Arguments); }
                 catch (Win32Exception e) { if (e.NativeErrorCode == 1223) cancelled = true; else error = e.Message; }
                 catch (Exception e) { error = e.Message; }
                 // Read back without Administrator: what the driver says now.
                 string said = c.Said;
                 int now = c.Now;
-                if (!cancelled) now = NvFix.Status(c.Exe, out said);
+                if (!cancelled) now = c.Vodka ? NvFix.VodkaCheck(c.Exe, out said) : NvFix.Status(c.Exe, out said);
+                AppLog.Write("arreglo NVIDIA / NVIDIA fix (" + c.Program + " " + c.Arguments + "): " + (cancelled ? "cancelado / cancelled" : "code " + code + ", " + now + " MB" + (error != null ? ", " + error : "")));
                 w.Dispatcher.BeginInvoke(new Action(() => NvResult(c, cancelled, error, code, now, said)));
             });
         }
@@ -322,9 +398,9 @@ namespace Pasttelito
                 return;
             }
             Ask(L.T("No se pudo comprobar el arreglo", "The fix could not be confirmed"),
-                (error != null ? L.T("No se pudo abrir larp.exe: ", "larp.exe could not be opened: ") + error
-                               : string.Format(L.T("larp.exe terminó con el código {0}.", "larp.exe ended with code {0}."), code))
-                + "\n\n" + L.T("Ahora en tu PC: ", "Now on your PC: ") + HeapText(now) + (string.IsNullOrEmpty(said) ? "" : "\n(larp: " + said + ")")
+                (error != null ? string.Format(L.T("No se pudo abrir {0}: ", "{0} could not be opened: "), c.Program) + error
+                               : string.Format(L.T("{1} terminó con el código {0}.", "{1} ended with code {0}."), code, c.Program))
+                + "\n\n" + L.T("Ahora en tu PC: ", "Now on your PC: ") + HeapText(now) + (string.IsNullOrEmpty(said) ? "" : "\n(" + c.Engine + ": " + said + ")")
                 + "\n\n" + L.T("Prueba a hacerlo a mano con la línea de abajo.", "Try doing it by hand with the line below."),
                 L.T("Intentar otra vez", "Try again"), L.T("Cerrar", "Close"), () => NvApply(c), null);
             dialogEscNothing = true;

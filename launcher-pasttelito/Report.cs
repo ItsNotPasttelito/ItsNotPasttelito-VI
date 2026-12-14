@@ -173,6 +173,14 @@ namespace Pasttelito
                 o.AppendLine();
             }
 
+            List<string> own = AppLog.Tail(60);
+            if (own.Count > 0)
+            {
+                o.AppendLine("== LAUNCHER (launcher.log) ==");
+                foreach (string l in own) o.AppendLine(l);
+                o.AppendLine();
+            }
+
             o.AppendLine("== INICIO / START ==");
             foreach (string l in first) o.AppendLine(l);
 
@@ -187,7 +195,8 @@ namespace Pasttelito
                 for (int i = Math.Max(0, v.Count - 40); i < v.Count; i++) o.AppendLine(v[i]);
             }
 
-            string text = o.ToString();
+            // (The paths larp and the launcher write hold the player's Windows name: not to be shared.)
+            string text = AppLog.Clean(o.ToString());
             if (text.Length > 60000) text = text.Substring(0, 60000) + "\n…";
             try
             {

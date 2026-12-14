@@ -29,7 +29,7 @@ English | [Español](README.es.md)
 
 ## What is this?
 
-ItsNotPasttelito VI is a portable Windows launcher. Since **1.0.10**, it runs your own Xbox Series copy of Grand Theft Auto VI with **larp (LarpCity) v1.3.0** (commit `f2d29fe`), the community fork of Marvisak's VIctory maintained by gamingwithhomie and contributors. The launcher source lives in `launcher-pasttelito/`. [larp source for this release](https://github.com/larpcity/larp/tree/v1.3.0)
+ItsNotPasttelito VI is a portable Windows launcher. It runs your own Xbox Series copy of Grand Theft Auto VI with **larp (LarpCity) v1.3.1** (commit `01a5913`), the community fork of Marvisak's VIctory maintained by gamingwithhomie and contributors. The launcher source lives in `launcher-pasttelito/`. [larp source for this release](https://github.com/larpcity/larp/tree/v1.3.1)
 
 **Version 1.0.8** adds an optional, experimental mod menu (off by default). See [Mod menu](#mod-menu).
 
@@ -78,15 +78,16 @@ The mod menu is **ACDevkit's Kerosene** on **0x000NULL's ViceHook** (with **Tsud
 
 ## Saves and folders
 
-When updating from 1.0.5, the launcher copies your saves automatically and checks them byte by byte. Only then does it delete the old ones. The launcher also keeps a backup of your saves on every launch. If there are no saves, it can copy the ones from VIctory-NVIDIA or from another larp installation, without deleting or changing those folders. To copy them by hand, with the games closed, copy `saves` and `storage` from `<source>\data\7952987A` to `%LOCALAPPDATA%\ItsNotPasttelito\larp\data\7952987A`.
+When updating from 1.0.5, the launcher copies your saves automatically and checks them byte by byte. Only then does it delete the old ones. The launcher also keeps a backup of your saves on every launch. If there are no saves, it can copy the ones from VIctory-NVIDIA or from another larp installation, without deleting or changing those folders. To copy them by hand, with the games closed, copy `saves` and `storage` from `<source>\data\7952987A` to `%LOCALAPPDATA%\ItsNotPasttelito\profiles\<n>\data\7952987A` (`<n>` is the profile's number, 1 to 5). **Settings → Folders and help → Import save** does it for you with `saves` (not `storage`).
 
 | Under `%LOCALAPPDATA%\ItsNotPasttelito\` | Contents |
 |---|---|
-| `larp\data\7952987A\` | Game saves (`saves\` and `storage\`), larp's in-game `settings.ini`, and `crashes.log` |
+| `profiles\<n>\data\7952987A\` | Game saves (`saves\` and `storage\`), larp's in-game `settings.ini`, and `crashes.log` |
 | `larp\cache\` | Shader and pipeline cache |
 | `larp\logs\` | `play.log` and `play.log.err` from the most recent run |
 | `settings.ini` | Launcher preferences |
 | `informe-para-compartir.txt` | The last report |
+| `launcher.log` | What the launcher did (its last lines go into the report) |
 | `launcher-errores.txt` | Launcher errors, if any |
 
 ## If the game closes / report a bug
@@ -101,11 +102,11 @@ On NVIDIA it is usually the driver's shader memory (512 MB by default). Fix it o
 
 Use `--mb 1024` on 8–10 GB graphics cards.
 
-To report a bug, use **Settings → Copy report** in the launcher and paste it in #bugs-report on [Discord](https://discord.gg/CtDcumvRTD) or in a [GitHub issue](https://github.com/ItsNotPasttelito/ItsNotPasttelito-VI/issues/new/choose). If needed, also attach `play.log`, `play.log.err`, `crashes.log` and `launcher-errores.txt` (paths in the table above). Say which graphics card, VRAM, driver, Windows version, launcher version, console profile (S/X) and whether the mod menu was on. [larp troubleshooting](https://github.com/larpcity/larp/blob/v1.3.0/docs/troubleshooting-and-crashes.md)
+To report a bug, use **Settings → Copy report** in the launcher and paste it in #bugs-report on [Discord](https://discord.gg/CtDcumvRTD) or in a [GitHub issue](https://github.com/ItsNotPasttelito/ItsNotPasttelito-VI/issues/new/choose). If needed, also attach `play.log`, `play.log.err`, `crashes.log`, `launcher.log` and `launcher-errores.txt` (paths in the table above). Say which graphics card, VRAM, driver, Windows version, launcher version, console profile (S/X) and whether the mod menu was on. [larp troubleshooting](https://github.com/larpcity/larp/blob/v1.3.1/docs/troubleshooting-and-crashes.md)
 
 ## Build it yourself
 
-Download `larp-v1.3.0-windows-FULL.zip` and extract it. From the root of this repository on Windows, pass the extracted `Larp` folder containing `bin\larp.exe` to the launcher build script. It uses the C# compiler included with .NET Framework on Windows. [Official larp v1.3.0 release](https://github.com/larpcity/larp/releases/tag/v1.3.0)
+Download `larp-v1.3.1-windows-FULL.zip` and extract it. From the root of this repository on Windows, pass the extracted `Larp` folder containing `bin\larp.exe` to the launcher build script. It uses the C# compiler included with .NET Framework on Windows. [Official larp v1.3.1 release](https://github.com/larpcity/larp/releases/tag/v1.3.1)
 
 Mod menu (optional; needs Visual Studio 2022 or Build Tools with C++):
 
@@ -118,15 +119,15 @@ This leaves it in `target\modmenu`.
 Launcher and ZIP:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\Larp" -ModMenu target\modmenu -Version 1.0.9 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\Larp" -ModMenu target\modmenu -Version 1.0.13 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
-The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.9.zip` contains the launcher and `larp\bin\larp.exe` alongside `D3D12\`, `dlss\`, `fsr\` and `shader-replace\` in `larp\bin\`. Without `-ModMenu` it builds without the mod menu. GitHub Releases builds the launcher and the mod menu from their source and verifies the official larp FULL ZIP against its pinned SHA-256 before packaging it. The published SHA-256 is for the finished launcher ZIP, and everything is signed with a GitHub attestation.
+The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.13.zip` contains the launcher and `larp\bin\larp.exe` alongside `D3D12\`, `dlss\`, `fsr\` and `shader-replace\` in `larp\bin\`. Without `-ModMenu` it builds without the mod menu. GitHub Releases builds the launcher and the mod menu from their source and verifies the official larp FULL ZIP against its pinned SHA-256 before packaging it. The published SHA-256 is for the finished launcher ZIP, and everything is signed with a GitHub attestation.
 
 ## Credits and license
 
 - **ItsNotPasttelito** develops the launcher. Contributions, translations and hardware reports are welcome. [Contributing](CONTRIBUTING.md)
-- **gamingwithhomie and contributors** maintain larp, based on **Marvisak's VIctory** and incorporating work from **Darner**. [larp credits and source](https://github.com/larpcity/larp/tree/v1.3.0) · [VIctory](https://github.com/Marvisak/VIctory)
+- **gamingwithhomie and contributors** maintain larp, based on **Marvisak's VIctory** and incorporating work from **Darner**. [larp credits and source](https://github.com/larpcity/larp/tree/v1.3.1) · [VIctory](https://github.com/Marvisak/VIctory)
 - Earlier launcher releases used **trustno1-coder's VIctory-NVIDIA**, based on **readmet3xt-lab's foxhound**. [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) · [foxhound](https://github.com/readmet3xt-lab/foxhound)
 - The optional mod menu is **ACDevkit's Kerosene** on **0x000NULL's ViceHook** (with **TsudaKageyu's MinHook**), all MIT, built from their source. [Kerosene](https://github.com/ACDevkit/Kerosene) · [ViceHook](https://github.com/0x000NULL/vicehook)
 - This project and larp use **GPL-3.0-or-later**. The NVIDIA, AMD and Microsoft components supplied in larp's official package retain their own licenses. The ZIP includes `LICENSE` and `THIRD-PARTY.txt`. [License](LICENSE)

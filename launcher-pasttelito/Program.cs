@@ -55,6 +55,7 @@ namespace Pasttelito
                     if (!snapshot && Array.IndexOf(args, "--larp-versions-test") < 0 && Array.IndexOf(args, "--lv") < 0) Updater.CleanUp();
                     Settings s = Settings.Load();
                     LarpVersions.Config = s;
+                    AppLog.On = !checking && !(args.Length >= 1 && args[0].EndsWith("-test"));
                     L.Init(s.Language);
                     if (args.Length > 0 && args[0] == "--larp-versions-test") { LarpVersions.Test(); return 0; }
                     StartProfiles(s);
@@ -94,6 +95,9 @@ namespace Pasttelito
                     }
                     s.Sanitize();
                     L.Init(s.Language);
+                    AppLog.Write("launcher " + BuildInfo.Version + (Array.IndexOf(args, "--updated") >= 0 ? " (recién actualizado / just updated)" : "") + " | " + Engines.ActiveLabel + " | perfil / profile " + Profiles.Active + " | "
+                                 + hw.GpuName + " " + hw.VramGb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " GB, driver " + hw.DriverVersion + " | Windows " + hw.WindowsBuild
+                                 + (Profiles.Notice.Length > 0 ? " | " + Profiles.Notice : ""));
                     if (args.Length >= 1 && args[0] == "--update-test")
                     {
                         // For checking the updater without the window: what the "Update" button does.
@@ -244,6 +248,7 @@ namespace Pasttelito
 
         static void Report(Exception e)
         {
+            AppLog.Error("fallo / failure", e);
             try
             {
                 Directory.CreateDirectory(Settings.Home);

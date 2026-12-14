@@ -2,34 +2,26 @@
 
 ### What's new
 
-#### Game engine
+#### Your story
 
-- **New in Settings > Game engine: choose which emulator opens the game. larp is still the usual one; now you can also use Vodka or add your own.**
-- Vodka: in our tests with an RTX 4060 it gave 30% to 60% more FPS than larp, and almost twice as many in one scene. The first time it makes its shaders, which may take 20 minutes or more.
-- With an NVIDIA RTX card of 6 to 16 GB, the launcher offers it to you in one click. It is your choice: nothing changes if you pick "Later".
-- Custom: paste the GitHub link of another emulator that comes from larp. The launcher checks whether it is compatible and, if not, tells you why.
-- Install, switch, go back to an earlier version or delete, the same as with larp. Every download is checked against its SHA-256.
+- **New on the main screen: a ring with how much of the story your save has completed, and the mission's name.**
+- Settings > Profiles shows each profile's, without switching to it.
 
-#### Saves and shaders
+#### Importing saves
 
-- **Your saves are the same in every engine. Before you play with another one a copy is kept, which you can restore in Settings > Folders and help.**
-- Each engine has its own folder, shaders and F10 settings: they never mix, and going back to larp takes one click.
-- Already used Vodka on this PC? The launcher offers to copy the shaders it made. Your other Vodka is not touched.
+- **You can now import saves from other PC emulators, such as Victory or Mandy, and PS5 ones already converted with GTA6 Save to Anything.**
+- The launcher tells you which profile the save goes into before importing it. When it is done it shows the mission and the percentage.
+- Your profile's game settings are kept when the imported save does not bring its own.
 
-#### Launcher updates
+#### Engines
 
-- **The launcher looks for new versions every time you open it and every few minutes while it stays open. It used to do so once a day, so the notice could come late.**
-- If the connection fails, it tries again. It does not update while the game is open, and it always checks the package before installing it.
+- **"Fix" now works with Vodka too: if the graphics card resets and the game closes ("device removed"), the launcher changes the NVIDIA driver setting for you.**
+- larp 1.3.1 included: it fixes black or flickering objects and blocky shadows. The first time it makes its shaders again.
+- With Vodka, if you bought the Ultimate Edition, you can say so in Settings > Game engine.
 
-#### Mod menu
+#### Error report
 
-- **Kerosene 0.11.0 installs correctly now: the launcher used to refuse the new package.**
-- Your keys are kept and do not clash with the game's.
-
-#### Fixes
-
-- The notices about shaders say what really happens: they are only made again if the new version changed how they are made.
-- Making shaders, the error report and the folders show the engine you are using.
+- The report now includes a log of what the launcher did, and it no longer shows your Windows user name.
 
 #### Support us
 
@@ -38,34 +30,26 @@
 <details>
 <summary><b>Novedades (español)</b></summary>
 
-#### Motor del juego
+#### Tu historia
 
-- **Nuevo en Ajustes > Motor del juego: elige qué emulador abre el juego. larp sigue siendo el de siempre; ahora también puedes usar Vodka o añadir el tuyo.**
-- Vodka: en nuestras pruebas con una RTX 4060 dio entre un 30 % y un 60 % más de FPS que larp, y en alguna escena casi el doble. La primera vez prepara sus shaders y puede tardar 20 minutos o más.
-- Si tienes una NVIDIA RTX de 6 a 16 GB, el launcher te ofrece usarlo con un clic. Tú decides: nada cambia si eliges «Después».
-- Personalizado: pega el enlace de GitHub de otro emulador derivado de larp. El launcher comprueba si es compatible y, si no lo es, te dice por qué.
-- Instala, cambia, vuelve a una versión anterior o elimina, igual que con larp. Cada descarga se comprueba con su huella SHA-256.
+- **Nuevo en la pantalla de inicio: un círculo con el porcentaje de la historia de tu partida y el nombre de la misión.**
+- En Ajustes > Perfiles se ve el de cada perfil, sin tener que cambiar a él.
 
-#### Partidas y shaders
+#### Importar partidas
 
-- **Tus partidas son las mismas en todos los motores. Antes de jugar con otro se guarda una copia, que puedes restaurar en Ajustes > Carpetas y ayuda.**
-- Cada motor tiene su carpeta, sus shaders y sus ajustes de F10: no se mezclan y puedes volver a larp con un clic.
-- ¿Ya usabas Vodka en este PC? El launcher te ofrece copiar los shaders que ya hizo. Tu otro Vodka no se toca.
+- **Ahora puedes importar partidas de otros emuladores de PC, como Victory o Mandy, y las de PS5 ya convertidas con GTA6 Save to Anything.**
+- El launcher te dice en qué perfil entra la partida antes de importarla. Al terminar te enseña la misión y el porcentaje.
+- Los ajustes del juego de tu perfil se conservan si la partida importada no trae los suyos.
 
-#### Actualizaciones del launcher
+#### Motores
 
-- **El launcher busca versiones nuevas cada vez que lo abres y cada pocos minutos mientras sigue abierto. Antes lo hacía una vez al día y el aviso podía tardar en salir.**
-- Si falla la conexión, lo intenta de nuevo. No se actualiza con el juego abierto y comprueba siempre el paquete antes de instalarlo.
+- **«Solucionar» funciona también con Vodka: si la gráfica se reinicia y el juego se cierra («device removed»), el launcher cambia el ajuste del driver de NVIDIA por ti.**
+- larp 1.3.1 incluido: arregla objetos negros o que parpadean y sombras a cuadros. La primera vez vuelve a preparar los shaders.
+- Con Vodka, si compraste la Ultimate Edition, puedes indicarlo en Ajustes > Motor del juego.
 
-#### Mod menu
+#### Informe de errores
 
-- **Kerosene 0.11.0 ya se instala bien: antes el launcher rechazaba el paquete nuevo.**
-- Tus teclas se mantienen y no chocan con las del juego.
-
-#### Arreglos
-
-- Los avisos sobre shaders dicen lo que pasa de verdad: solo se preparan otra vez si la versión nueva cambió la forma de hacerlos.
-- Compilar shaders, el informe de errores y las carpetas muestran el motor que estás usando.
+- El informe incluye ahora un registro de lo que hizo el launcher y ya no muestra tu nombre de usuario de Windows.
 
 #### Apóyanos
 
@@ -75,10 +59,10 @@
 
 ### Download
 
-`ItsNotPasttelito-VI-{TAG}.zip` (below, under *Assets*) holds:
+`ItsNotPasttelito-VI-{VERSION}.zip` (below, under *Assets*) holds:
 
 - `ItsNotPasttelito VI.exe` — the launcher (console, frame rate, full screen, shaders, the optional mod menu, updates, save copies);
-- `larp\` — larp (LarpCity) v1.3.0, the official package (it is what runs the game; Vodka and other engines are downloaded only if you choose them);
+- `larp\` — larp (LarpCity) v1.3.1, the official package (it is what runs the game; Vodka and other engines are downloaded only if you choose them);
 - `README.md`, `LICENSE` (GPL-3.0-or-later) and `THIRD-PARTY.txt`.
 
 Unzip it into a folder of its own (for example Documents — **not** `C:\Program Files`), keep the
@@ -94,7 +78,7 @@ unsigned software and does not mean the file is harmful.
 What you can check instead:
 
 - This release was **built by GitHub Actions** from this repository's public source code, with a
-  **GitHub build attestation**: `gh attestation verify ItsNotPasttelito-VI-{TAG}.zip --repo {REPO}`
+  **GitHub build attestation**: `gh attestation verify ItsNotPasttelito-VI-{VERSION}.zip --repo {REPO}`
   (or see the *Attestations* page of this repository).
 - SHA-256 of the zip: `{SHA256}`
 - Or build it yourself from the source (see the README).
@@ -107,14 +91,8 @@ dark parts in some scenes, and crashes.
 
 ### Credits
 
-[larpcity/larp](https://github.com/larpcity/larp) (the engine, GPL-3.0-or-later; source of v1.3.0 at its tag),
+[larpcity/larp](https://github.com/larpcity/larp) (the engine, GPL-3.0-or-later; source of v1.3.1 at its tag),
 Marvisak/VIctory (the original project), trustno1-coder/VIctory-NVIDIA (the base of earlier versions),
 [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) and [0x000NULL/vicehook](https://github.com/0x000NULL/vicehook) (the optional mod menu, MIT)
-[skuza-oss/vodka](https://github.com/skuza-oss/vodka) (the optional Vodka engine, downloaded from its own page),
-[skuza-oss/vodka](https://github.com/skuza-oss/vodka) (the optional Vodka engine, downloaded from its own page),
-[skuza-oss/vodka](https://github.com/skuza-oss/vodka) (the optional Vodka engine, downloaded from its own page),
-[skuza-oss/vodka](https://github.com/skuza-oss/vodka) (the optional Vodka engine, downloaded from its own page),
-[skuza-oss/vodka](https://github.com/skuza-oss/vodka) (the optional Vodka engine, downloaded from its own page),
-[skuza-oss/vodka](https://github.com/skuza-oss/vodka) (the optional Vodka engine, downloaded from its own page),
 [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (the optional Vodka engine, downloaded from its own page),
 and every contributor named in the README. The NVIDIA DLSS and AMD FSR files come inside larp's official package, under their own licences.

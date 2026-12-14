@@ -28,9 +28,9 @@ concurrency:
 
 env:
   # The engine: larp's official Windows NVIDIA package (GPL-3.0-or-later; source at the tag).
-  LARP_TAG: v1.3.0
-  LARP_ZIP: larp-v1.3.0-windows-FULL.zip
-  LARP_SHA256: 4b8e5aa91feb90ff199679624efef402dc9864d11773533fc7d075d734873be7
+  LARP_TAG: v1.3.1
+  LARP_ZIP: larp-v1.3.1-windows-FULL.zip
+  LARP_SHA256: 646510d49837cad8b7efc6adb5b48a7e1abcad36da95a07bee05cde66e6dd7a8
 
 jobs:
   release:
@@ -136,7 +136,7 @@ jobs:
         run: |
           $tag = '${{ steps.v.outputs.tag }}'
           $notes = Get-Content -Raw .github\release-notes.md
-          $notes = $notes.Replace('{TAG}', $tag).Replace('{SHA256}', $env:SHA).Replace('{REPO}', '${{ github.repository }}')
+          $notes = $notes.Replace('{TAG}', $tag).Replace('{VERSION}', $tag.TrimStart('v')).Replace('{SHA256}', $env:SHA).Replace('{REPO}', '${{ github.repository }}')
           $notes | Out-File -Encoding utf8 notes.md
           # Makes the tag at this commit if it is not there yet, and marks the release the latest.
           gh release create $tag $env:ZIP $env:MENU $env:STAMP --target '${{ steps.v.outputs.sha }}' --title "ItsNotPasttelito VI $tag" --notes-file notes.md --latest

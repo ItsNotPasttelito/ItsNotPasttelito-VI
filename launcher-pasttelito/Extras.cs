@@ -315,15 +315,23 @@ namespace Pasttelito
                     string from = Path.Combine(title, part);
                     if (Directory.Exists(from) && Directory.GetFileSystemEntries(from).Length > 0)
                         parts.Add(new KeyValuePair<string, string>(from, Path.Combine(s.DataDir, Path.GetFileName(title), part)));
+                    // Made before an import into a profile that had no saves yet: going back is having none again.
+                    else if (part == "saves" && Path.GetFileName(Path.GetFullPath(backup).TrimEnd('\\')).Contains("_antes-de-importar") && Directory.Exists(Path.Combine(s.DataDir, Path.GetFileName(title), part)))
+                        parts.Add(new KeyValuePair<string, string>("", Path.Combine(s.DataDir, Path.GetFileName(title), part)));
                 }
             }
             if (parts.Count == 0) throw new IOException(L.T("Esa copia está vacía.", "That backup is empty."));
             Keep(s, "antes-de-restaurar");
-            foreach (var kv in parts) Swap(s, kv.Value, tmp => CopyPlain(kv.Key, tmp));
+            foreach (var kv in parts) Swap(s, kv.Value, tmp => { if (kv.Key.Length == 0) Directory.CreateDirectory(tmp); else CopyPlain(kv.Key, tmp); });
         }
 
         /// A zip of the saves (not the settings in storage) to give a friend.
-        internal static int Export(Settings s, string zip) { return Export(s.DataDir, zip); }
+        internal static int Export(Settings s, string zip)
+        {
+            // (With the game open a save could be copied half before and half after it writes.)
+            if (Game.AnyGameRunning()) throw new IOException(L.T("Cierra el juego primero.", "Close the game first."));
+            return Export(s.DataDir, zip);
+        }
 
         /// Whether a data folder (the active profile's or another's) has saves to export.
         internal static bool HasSaves(string dataDir)
@@ -331,7 +339,8 @@ namespace Pasttelito
             try
             {
                 string saves = Path.Combine(dataDir, SharedSettings.Title, "saves");
-                return Directory.Exists(saves) && !SharedSettings.Linked(saves) && Directory.EnumerateFiles(saves, "*", SearchOption.AllDirectories).Any();
+                return Directory.Exists(saves) && !SharedSettings.Linked(saves)
+                    && Directory.EnumerateDirectories(saves, "SARC*", SearchOption.AllDirectories).Any(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Any());
             }
             catch (Exception) { return false; }
         }
@@ -341,8 +350,11 @@ namespace Pasttelito
         {
             int n = 0;
             string saves = Path.Combine(dataDir, SharedSettings.Title, "saves");
-            if (!Directory.Exists(saves) || SharedSettings.Linked(saves) || Directory.GetFiles(saves, "*", SearchOption.AllDirectories).Length == 0)
+            if (!HasSaves(dataDir))
                 throw new IOException(L.T("Todavía no tienes partidas guardadas.", "You have no saves yet."));
+            bool several;
+            if (StoryPlayer(saves, out several) == null)   // (what Import would refuse later: not given out as a good copy)
+                throw new IOException(L.T("Esta partida está dañada o es de un formato antiguo y la copia no se podría importar después. Abre el juego una vez, ciérralo y vuelve a exportarla.", "This save is damaged or in an old format and the copy could not be imported later. Open the game once, close it and export it again."));
             LarpVersions.PlainTree(saves);
             string tmp = zip + ".tmp";
             if (File.Exists(tmp)) File.Delete(tmp);
@@ -375,34 +387,112 @@ namespace Pasttelito
             return n;
         }
 
-        /// What a save zip holds (checked: ours, only <title>/saves/..., sizes), its date.
-        internal static string Check(string zip, out int files)
+        /// <user>/<scid>/<Name>~<hash>/v<N>/<file>: how every PC emulator of this family keeps a save (Victory, Mandy,
+        /// larp, Vodka...), with whatever folders come before it in a zip.
+        static readonly Regex Container = new Regex(@"^(?<before>(?:[^/]+/)*?)(?<rel>[0-9A-Fa-f]{16}/[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/(?<name>[A-Za-z0-9_.\-]{1,64})~[0-9A-Fa-f]{16}/v[0-9]{1,18}/(?<file>[A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+){0,2}))$");
+
+        /// The files a save zip brings, each with its place ("<title>/saves/..."): one exported with the launcher (its
+        /// manifest: nothing but saves allowed), or another emulator's or tool's (only the saves in it are taken, the
+        /// rest - notes, pictures - left out). Throws with what to tell otherwise.
+        static List<KeyValuePair<ZipArchiveEntry, string>> Plan(ZipArchive z, out string date)
         {
-            files = 0;
-            string date = "";
-            using (var z = ZipFile.OpenRead(zip))
+            date = "";
+            var list = new List<KeyValuePair<ZipArchiveEntry, string>>();
+            long total = 0;
+            var m = z.GetEntry(Manifest);
+            if (m != null)
             {
-                var m = z.GetEntry(Manifest);
-                if (m == null) throw new IOException(L.T("No es una partida exportada con el launcher.", "It is not a save exported with the launcher."));
                 using (var r = new StreamReader(m.Open()))
                 {
-                    string text = r.ReadToEnd();
+                    var head = new char[16 * 1024];   // (ours is five lines: a huge one is never unpacked whole)
+                    int got = r.ReadBlock(head, 0, head.Length);
+                    if (got == head.Length) throw new IOException(L.T("Formato de partida desconocido.", "Unknown save format."));
+                    string text = new string(head, 0, got);
                     if (!Regex.IsMatch(text, @"(?m)^format = 1\r?$")) throw new IOException(L.T("Formato de partida desconocido.", "Unknown save format."));
                     Match d = Regex.Match(text, @"(?m)^date = ([0-9: -]{10,16})\r?$");
                     if (d.Success) date = d.Groups[1].Value;
                 }
-                long total = 0;
                 foreach (var e in z.Entries)
                 {
-                    if (e.FullName == Manifest) continue;
-                    if (e.FullName.EndsWith("/")) continue;
+                    if (e.FullName == Manifest || e.FullName.EndsWith("/")) continue;
                     if (!SafeEntry(e.FullName)) throw new IOException(L.T("La partida trae un archivo que no es de partida: ", "The save holds a file that is not a save's: ") + e.FullName);
-                    total += e.Length;
-                    files++;
-                    if (files > MaxFiles || total > MaxBytes) throw new IOException(L.T("La partida es demasiado grande.", "The save is too big."));
+                    if (!e.FullName.StartsWith(SharedSettings.Title + "/", StringComparison.OrdinalIgnoreCase)) throw new IOException(L.T("Esa partida es de otro juego.", "That save is another game's."));
+                    list.Add(new KeyValuePair<ZipArchiveEntry, string>(e, SharedSettings.Title + e.FullName.Substring(8)));
                 }
-                if (files == 0) throw new IOException(L.T("La partida está vacía.", "The save is empty."));
             }
+            else
+            {
+                string from = null;
+                bool ps5 = false;
+                foreach (var e in z.Entries)
+                {
+                    string name = e.FullName.Replace('\\', '/');
+                    if (name.IndexOf("sdimg_", StringComparison.OrdinalIgnoreCase) >= 0) ps5 = true;
+                    Match c = Container.Match(name);
+                    if (name.EndsWith("/") || !c.Success) continue;
+                    string before = c.Groups["before"].Value, rel = SharedSettings.Title + "/saves/" + c.Groups["rel"].Value;
+                    Match other = Regex.Match(before, "(?:^|/)([0-9A-Fa-f]{8})/saves/$", RegexOptions.IgnoreCase);
+                    if (other.Success && !other.Groups[1].Value.Equals(SharedSettings.Title, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException(L.T("Esa partida es de otro juego.", "That save is another game's."));
+                    if (from == null) from = before;
+                    else if (!from.Equals(before, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException(L.T("Ese .zip trae varias partidas a la vez. Descomprímelo y elige la carpeta de la que quieras usar.", "That .zip holds several saves at once. Unzip it and choose the folder of the one you want."));
+                    if (!SafeEntry(rel)) throw new IOException(L.T("La partida trae un archivo que no es de partida: ", "The save holds a file that is not a save's: ") + e.FullName);
+                    list.Add(new KeyValuePair<ZipArchiveEntry, string>(e, rel));
+                }
+                if (list.Count == 0)
+                    throw new IOException(ps5 ? FromPs5
+                        : L.T("En ese .zip no hay una partida que el launcher reconozca. Valen las exportadas con el launcher y las de otros emuladores de PC (Victory, Mandy, larp, Vodka…).",
+                              "That .zip holds no save the launcher knows. Those exported with the launcher and those of other PC emulators work (Victory, Mandy, larp, Vodka…)."));
+                if (!WholeSave(list.Select(kv => kv.Value)))
+                    throw new IOException(L.T("Ese .zip no trae ninguna partida de la historia completa (puede estar cortado). Vuelve a exportarla.", "That .zip holds no whole story save (it may be cut short). Export it again."));
+            }
+            // (Twice the same place, in any case: known before anything is replaced.)
+            if (list.Select(kv => kv.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count() != list.Count)
+                throw new IOException(L.T("Ese .zip trae el mismo archivo dos veces: está mal hecho. Vuelve a exportar la partida.", "That .zip holds the same file twice: it was badly made. Export the save again."));
+            foreach (var kv in list)
+            {
+                total += kv.Key.Length;
+                if (list.Count > MaxFiles || total > MaxBytes) throw new IOException(L.T("La partida es demasiado grande.", "The save is too big."));
+            }
+            if (list.Count == 0) throw new IOException(L.T("La partida está vacía.", "The save is empty."));
+            return list;
+        }
+
+        /// Whether those files ("<title>/saves/...") hold at least one whole story save: its data, its header and its manifest.
+        static bool WholeSave(IEnumerable<string> rels)
+        {
+            return rels.Where(v => Regex.IsMatch(v, "^[0-9A-F]{8}/saves/[0-9A-F]{16}/" + Story.Scid + "/SARC[0-9]{4}~[0-9A-F]{16}/v[0-9]+/", RegexOptions.IgnoreCase))
+                       .GroupBy(v => Regex.Match(v, "^.*?/v[0-9]+(?=/)", RegexOptions.IgnoreCase).Value, StringComparer.OrdinalIgnoreCase)
+                       .Any(g => new[] { "0", "1", "manifest" }.All(f => g.Contains(g.Key + "/" + f, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        /// A zip opened to read, or a plain message when it is not one or is cut short.
+        static ZipArchive Open(string zip)
+        {
+            var st = new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try { return new ZipArchive(st, ZipArchiveMode.Read); }
+            catch (Exception)
+            {
+                st.Dispose();
+                throw new IOException(L.T("Ese archivo está dañado o no es un .zip. Vuelve a descargarlo o a exportar la partida.", "That file is damaged or is not a .zip. Download it again or export the save again."));
+            }
+        }
+
+        static string FromPs5
+        {
+            get
+            {
+                return L.T("Es una partida de PS5 sin convertir y el launcher no puede usarla así. Conviértela antes con GTA6 Save to Anything (elige Victory como destino) e importa aquí el .zip que crea.",
+                           "It is a PS5 save that has not been converted, which the launcher cannot use. Convert it first with GTA6 Save to Anything (choose Victory as the destination) and import the .zip it makes here.");
+            }
+        }
+
+        /// What a save zip holds (checked: only saves, sizes), its date when it says it.
+        internal static string Check(string zip, out int files)
+        {
+            string date;
+            using (var z = Open(zip)) files = Plan(z, out date).Count;
             return date;
         }
 
@@ -413,33 +503,77 @@ namespace Pasttelito
             return true;
         }
 
-        /// A friend's saves replace yours (yours copied first, to restore whenever). Your game settings (storage) stay.
+        /// The zip's saves replace the profile's (its own copied first, to restore whenever). The game settings (storage) stay.
         internal static void Import(Settings s, string zip)
         {
             Ready(s);
-            int files;
-            Check(zip, out files);
-            Keep(s, "antes-de-importar");
-            using (var z = ZipFile.OpenRead(zip))
+            using (var z = Open(zip))
             {
-                var titles = z.Entries.Where(e => e.FullName != Manifest && !e.FullName.EndsWith("/")).Select(e => e.FullName.Substring(0, 8)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                foreach (string title in titles)
+                string date;
+                var plan = Plan(z, out date);
+                if (!WholeSave(plan.Select(kv => kv.Value))) throw new IOException(L.T("Ese .zip no trae ninguna partida de la historia completa.", "That .zip holds no whole story save."));
+                Keep(s, "antes-de-importar");
+                foreach (string title in plan.Select(kv => kv.Value.Substring(0, 8)).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
                 {
-                    string target = Path.Combine(s.DataDir, title.ToUpperInvariant(), "saves");
+                    string target = Path.Combine(s.DataDir, title, "saves");
                     Swap(s, target, tmp =>
                     {
                         string root = Path.GetFullPath(tmp) + "\\";
-                        foreach (var e in z.Entries)
+                        foreach (var kv in plan)
                         {
-                            if (e.FullName == Manifest || e.FullName.EndsWith("/") || !e.FullName.StartsWith(title + "/saves/", StringComparison.OrdinalIgnoreCase)) continue;
-                            if (!SafeEntry(e.FullName)) throw new IOException(e.FullName);
-                            string to = Path.GetFullPath(Path.Combine(tmp, e.FullName.Substring(title.Length + 7).Replace('/', '\\')));
-                            if (!to.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException(e.FullName);
+                            if (!kv.Value.StartsWith(title + "/saves/", StringComparison.OrdinalIgnoreCase)) continue;
+                            string to = Path.GetFullPath(Path.Combine(tmp, kv.Value.Substring(title.Length + 7).Replace('/', '\\')));
+                            if (!to.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException(kv.Value);
                             Directory.CreateDirectory(Path.GetDirectoryName(to));
-                            e.ExtractToFile(to, false);
+                            kv.Key.ExtractToFile(to, false);
                         }
+                        Settle(target, tmp);
                     });
                 }
+            }
+        }
+
+        /// The player of a saves folder whose story the game could open: the one the engines use when it has one,
+        /// else the only other that does. Null: none, or several (`several` says which).
+        internal static string StoryPlayer(string saves, out bool several)
+        {
+            several = false;
+            if (!Directory.Exists(saves)) return null;
+            var with = Directory.GetDirectories(saves).Where(u =>
+            {
+                string box = Path.Combine(u, Story.Scid);
+                return Regex.IsMatch(Path.GetFileName(u), "^[0-9A-Fa-f]{16}$") && Directory.Exists(box) && Directory.GetDirectories(box, "SARC*~*").Any(Story.Whole);
+            }).ToList();
+            string ours = with.FirstOrDefault(u => Path.GetFileName(u) == Story.Player);
+            several = ours == null && with.Count > 1;
+            return ours ?? (with.Count == 1 ? with[0] : null);
+        }
+
+        /// Imported saves made ready, before they take the place of the profile's: they hold a story the game can open
+        /// (else nothing is replaced), under the player the engines use, and what the profile has beside its story
+        /// (Player, SettingsProfileSettings: the game's own settings) goes on with it when they bring no whole one.
+        static void Settle(string current, string next)
+        {
+            bool several;
+            string from = StoryPlayer(next, out several);
+            if (from == null)
+                throw new IOException(several
+                    ? L.T("Ahí hay partidas de varios jugadores. Elige la carpeta del jugador que quieras usar.", "There are saves of several players there. Choose the folder of the player you want to use.")
+                    : L.T("Esa partida está incompleta o dañada y el juego no podría abrirla: no se cambió nada. Vuelve a exportarla.", "That save is incomplete or damaged and the game could not open it: nothing was changed. Export it again."));
+            string player = Path.Combine(next, Story.Player);
+            foreach (string other in Directory.GetDirectories(next)) if (!other.Equals(from, StringComparison.OrdinalIgnoreCase)) DeletePlain(other);
+            if (!from.Equals(player, StringComparison.OrdinalIgnoreCase)) Directory.Move(from, player);
+
+            string mine = Path.Combine(current, Story.Player, Story.Scid), to = Path.Combine(player, Story.Scid);
+            if (!Directory.Exists(mine)) return;
+            LarpVersions.PlainTree(mine);
+            foreach (string box in Directory.GetDirectories(mine))
+            {
+                string name = Path.GetFileName(box), there = Path.Combine(to, name);
+                if (name.IndexOf('~') < 1 || name.StartsWith("SARC", StringComparison.OrdinalIgnoreCase) || Story.Current(box) == null) continue;
+                if (Directory.Exists(there) && Story.Current(there) != null) continue;
+                if (Directory.Exists(there)) DeletePlain(there);
+                CopyPlain(box, there);
             }
         }
 
@@ -464,6 +598,21 @@ namespace Pasttelito
                 foreach (string t in Directory.GetDirectories(dir))
                     if (isTitle(Path.GetFileName(t)) && Directory.Exists(Path.Combine(t, "saves"))) found[Path.GetFileName(t).ToUpperInvariant()] = Path.Combine(t, "saves");
                 if (found.Count == 0 && Directory.Exists(Path.Combine(dir, "saves"))) found[SharedSettings.Title] = Path.Combine(dir, "saves");
+                // Without "saves": the player's folder itself (0009000000000001), or the one holding it.
+                if (found.Count == 0 && IsPlayer(dir))
+                {
+                    string above = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(dir) ?? "") ?? "");   // (<title>\saves\<player>)
+                    found[parent.Equals("saves", StringComparison.OrdinalIgnoreCase) && isTitle(above) ? above.ToUpperInvariant() : SharedSettings.Title] = dir;
+                }
+                else if (found.Count == 0 && Directory.GetDirectories(dir).Any(IsPlayer)) found[SharedSettings.Title] = dir;
+                if (found.Count == 0 && Directory.GetFileSystemEntries(dir, "sdimg_*").Length > 0) throw new IOException(FromPs5);
+            }
+            // (Only this game's: another title's saves in the same data folder are left alone.)
+            if (found.Count > 0)
+            {
+                string only;
+                if (!found.TryGetValue(SharedSettings.Title, out only)) throw new NoSavesException(L.T("Esa partida es de otro juego.", "That save is another game's."));
+                found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { SharedSettings.Title, only } };
             }
             if (found.Count == 0)
                 throw new NoSavesException(L.T("En esa carpeta no hay partidas. Elige la carpeta de la partida (la que se llama " + SharedSettings.Title + " o la carpeta saves que tiene dentro).",
@@ -475,18 +624,57 @@ namespace Pasttelito
                 string saves = Path.GetFullPath(kv.Value).TrimEnd('\\');
                 if ((saves + "\\").StartsWith(mine, StringComparison.OrdinalIgnoreCase))
                     throw new IOException(L.T("Esas son las partidas de este mismo perfil: no hace falta importarlas.", "Those are this profile's own saves: there is no need to import them."));
-                LarpVersions.PlainTree(saves);
-                foreach (string f in Directory.GetFiles(saves, "*", SearchOption.AllDirectories))
+                int from = BaseOf(saves).Length + 1;
+                var rels = new List<string>();
+                foreach (string f in SaveFiles(saves))
                 {
-                    string rel = kv.Key + "/saves/" + f.Substring(saves.Length + 1).Replace('\\', '/');
+                    string rel = kv.Key + "/saves/" + f.Substring(from).Replace('\\', '/');
+                    rels.Add(rel);
                     if (!SafeEntry(rel)) throw new IOException(L.T("La carpeta trae un archivo que no es de partida: ", "The folder holds a file that is not a save's: ") + f);
                     total += new FileInfo(f).Length;
                     files++;
                     if (files > MaxFiles || total > MaxBytes) throw new IOException(L.T("La partida es demasiado grande.", "The save is too big."));
                 }
+                if (!WholeSave(rels))
+                    throw new IOException(L.T("Esa carpeta no trae ninguna partida de la historia completa.", "That folder holds no whole story save."));
             }
             if (files == 0) throw new IOException(L.T("La partida está vacía.", "The save is empty."));
             return found;
+        }
+
+        /// <16 digits>\<scid>\<Name>~<hash>: a player's folder of saves.
+        static bool IsPlayer(string dir)
+        {
+            return Regex.IsMatch(Path.GetFileName(dir) ?? "", "^[0-9A-Fa-f]{16}$") && !SharedSettings.Linked(dir)
+                && Directory.GetDirectories(dir).Any(d => !SharedSettings.Linked(d) && Directory.GetDirectories(d, "SARC*~*").Length > 0);
+        }
+
+        /// Where the places of a folder's saves begin: a player's own folder counts from the one it is in.
+        static string BaseOf(string saves)
+        {
+            string up = Path.GetDirectoryName(saves);
+            return (IsPlayer(saves) && up != null ? up : saves).TrimEnd('\\');
+        }
+
+        /// The files of a saves folder (never through a link). A player's own folder: only that one, not any beside it.
+        /// One with another name: only the players' folders in it. It stops as soon as there are too many
+        /// (a big folder chosen by mistake is not gone through whole).
+        static List<string> SaveFiles(string saves)
+        {
+            var dirs = new Stack<string>(IsPlayer(saves) || Path.GetFileName(saves).Equals("saves", StringComparison.OrdinalIgnoreCase) ? new[] { saves } : Directory.GetDirectories(saves).Where(IsPlayer).ToArray());
+            LarpVersions.PlainPath(saves);
+            var files = new List<string>();
+            int seen = 0;
+            while (dirs.Count > 0)
+                foreach (FileSystemInfo e in new DirectoryInfo(dirs.Pop()).EnumerateFileSystemInfos())
+                {
+                    if (++seen > 2 * MaxFiles) throw new IOException(L.T("La partida es demasiado grande.", "The save is too big."));
+                    if ((e.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException(L.T("Carpeta enlazada: ", "Linked folder: ") + e.FullName);
+                    if ((e.Attributes & FileAttributes.Directory) != 0) dirs.Push(e.FullName);
+                    else if (files.Count >= MaxFiles) throw new IOException(L.T("La partida es demasiado grande.", "The save is too big."));
+                    else files.Add(e.FullName);
+                }
+            return files;
         }
 
         /// FolderSaves found nothing there (the only error that lets PickedFolder look further up).
@@ -504,12 +692,14 @@ namespace Pasttelito
             catch (NoSavesException)
             {
                 string d = Path.GetDirectoryName(dir);
+                // (Never past the player's folder it was in: the one beside it is someone else's.)
+                if (Regex.IsMatch(Path.GetFileName(dir), "^[0-9A-Fa-f]{16}$")) throw;
                 for (int up = 0; d != null && up < 8; up++, d = Path.GetDirectoryName(d))
                 {
                     string n = Path.GetFileName(d);
-                    if (!n.Equals("saves", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(n, "^[0-9A-Fa-f]{8}$")) continue;
+                    if (!n.Equals("saves", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(n, "^([0-9A-Fa-f]{8}|[0-9A-Fa-f]{16})$")) continue;
                     try { FolderSaves(s, d, out files); return d; }
-                    catch (NoSavesException) { }   // (a folder that only looks like one: 20261209)
+                    catch (NoSavesException) { if (n.Length == 16) break; }   // (a folder that only looks like one: 20261209)
                 }
                 throw;
             }
@@ -525,28 +715,32 @@ namespace Pasttelito
             foreach (var kv in found)
             {
                 string from = Path.GetFullPath(kv.Value).TrimEnd('\\');
-                Swap(s, Path.Combine(s.DataDir, kv.Key, "saves"), tmp =>
+                string target = Path.Combine(s.DataDir, kv.Key, "saves");
+                Swap(s, target, tmp =>
                 {
-                    foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+                    foreach (string f in SaveFiles(from))
                     {
-                        string to = Path.Combine(tmp, f.Substring(from.Length + 1));
+                        string to = Path.Combine(tmp, f.Substring(BaseOf(from).Length + 1));
                         Directory.CreateDirectory(Path.GetDirectoryName(to));
                         using (var src = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                         using (var dst = new FileStream(to, FileMode.CreateNew, FileAccess.Write))
                             src.CopyTo(dst);
                     }
+                    Settle(target, tmp);
                 });
             }
         }
 
         /// A swap cut short (the PC turned off between its two moves): the previous saves back in place
         /// before the game starts. (Called before each start.)
-        internal static void Recover(Settings s)
+        internal static void Recover(Settings s) { Recover(s.DataDir); }
+
+        internal static void Recover(string dataDir)
         {
             try
             {
-                if (!Directory.Exists(s.DataDir) || SharedSettings.Linked(s.DataDir)) return;
-                foreach (string title in Directory.GetDirectories(s.DataDir))
+                if (!Directory.Exists(dataDir) || SharedSettings.Linked(dataDir)) return;
+                foreach (string title in Directory.GetDirectories(dataDir).Where(d => !SharedSettings.Linked(d)))
                     foreach (string part in new[] { "saves", "storage" })
                     {
                         string full = Path.Combine(title, part), old = full + ".replaced";
@@ -554,6 +748,12 @@ namespace Pasttelito
                     }
             }
             catch (Exception) { }
+        }
+
+        /// Whether Recover left saves out of their place.
+        internal static bool Pending(string dataDir)
+        {
+            return Directory.Exists(dataDir) && Directory.GetDirectories(dataDir).Any(t => Directory.Exists(Path.Combine(t, "saves.replaced")) && !Directory.Exists(Path.Combine(t, "saves")));
         }
 
         static void Ready(Settings s)
@@ -811,7 +1011,7 @@ namespace Pasttelito
                 L.T("Restaurar", "Restore"), L.T("Cancelar", "Cancel"),
                 () =>
                 {
-                    try { SaveTools.Restore(s, b.Dir); Message(L.T("Copia restaurada", "Backup restored"), L.T("Listo: la verás al abrir el juego.", "Done: you will see it when the game opens.")); }
+                    try { SaveTools.Restore(s, b.Dir); ShowStory(); Message(L.T("Copia restaurada", "Backup restored"), L.T("Listo: la verás al abrir el juego.", "Done: you will see it when the game opens.")); }
                     catch (Exception e) { Message(L.T("No se pudo restaurar", "It could not be restored"), e.Message); }
                     BuildSettingsLater();
                 }, null);
@@ -829,7 +1029,7 @@ namespace Pasttelito
             {
                 int n = SaveTools.Export(s, d.FileName);
                 Message(L.T("Partida exportada", "Save exported"),
-                        d.FileName + "\n\n" + string.Format(L.T("{0} archivos. Tu amigo la abre con Ajustes → Carpetas y ayuda → Importar partida. Tus ajustes del juego no van dentro.", "{0} files. Your friend opens it with Settings → Folders and help → Import save. Your game settings are not in it."), n));
+                        d.FileName + "\n\n" + string.Format(L.T("{0} archivos. Tu amigo la abre con Ajustes → Carpetas y ayuda → Importar partida.", "{0} files. Your friend opens it with Settings → Folders and help → Import save."), n));
             }
             catch (Exception e) { Message(L.T("No se pudo exportar", "It could not be exported"), e.Message); }
         }
@@ -848,7 +1048,11 @@ namespace Pasttelito
                 FileName = here, CheckFileExists = false, CheckPathExists = true, ValidateNames = false, DereferenceLinks = true,
             };
             if (d.ShowDialog(w) != true) return;
-            string picked = d.FileName;
+            ImportSave(d.FileName);
+        }
+
+        void ImportSave(string picked)
+        {
             try
             {
                 if (File.Exists(picked) && string.Equals(Path.GetExtension(picked), ".zip", StringComparison.OrdinalIgnoreCase))
@@ -867,16 +1071,35 @@ namespace Pasttelito
             catch (Exception e) { Message(L.T("No se puede importar", "It cannot be imported"), e.Message); }
         }
 
+        /// "Save imported": the profile it went into, and the story of the save now in it.
+        void ImportedCard(PlayerProfile into)
+        {
+            Message(L.T("Partida importada", "Save imported"),
+                    (into == null ? "" : string.Format(L.T("Está en el perfil «{0}». ", "It is in the profile \"{0}\". "), into.Name)) + L.T("La verás al abrir el juego.", "You will see it when the game opens."));
+            Story st = Story.Of(s.DataDir);
+            if (st != null) DialogExtra().Children.Add(StoryCard(st));
+        }
+
         void ConfirmImport(string file, string date, int files, Action import)
         {
+            // Which profile it goes into, said before and after (it is always the one in use).
+            PlayerProfile into = CurrentProfile();
+            string where = into == null ? "" : string.Format(L.T("Entra en el perfil: «{0}» (el que estás usando).", "It goes into the profile \"{0}\" (the one in use)."), into.Name)
+                + (ProfileList().Count > 1 ? L.T(" Para ponerla en otro, cancela y cambia antes de perfil.", " To put it in another one, cancel and switch profile first.") : "") + "\n\n";
             Ask(L.T("¿Usar esta partida?", "Use this save?"),
-                (Directory.Exists(file) ? L.T("Carpeta: ", "Folder: ") + file : Path.GetFileName(file)) + (date.Length > 0 ? " (" + date + ")" : "") + "\n\n"
-                + L.T("Sus partidas sustituyen a las tuyas (el juego guarda todas las ranuras juntas: no se pueden mezclar sin estropearlas). Las tuyas se guardan antes en una copia (\"antes de importar una\") que no se borra sola: para volver, Restaurar una copia.\n\nTus ajustes del juego no cambian.",
-                      "Their saves replace yours (the game keeps every slot together: they cannot be mixed without breaking them). Yours are kept first in a backup (\"before importing one\") that is never deleted by itself: to go back, Restore a backup.\n\nYour game settings do not change."),
+                where + (Directory.Exists(file) ? L.T("Carpeta: ", "Folder: ") + file : Path.GetFileName(file)) + (date.Length > 0 ? " (" + date + ")" : "") + "\n\n"
+                + L.T("Sus partidas sustituyen a las tuyas (el juego guarda todas las ranuras juntas: no se pueden mezclar sin estropearlas). Las tuyas se guardan antes en una copia (\"antes de importar una\") que no se borra sola: para volver, Restaurar una copia.\n\nSi trae sus propios ajustes del juego, se usan esos; si no, se quedan los tuyos.",
+                      "Their saves replace yours (the game keeps every slot together: they cannot be mixed without breaking them). Yours are kept first in a backup (\"before importing one\") that is never deleted by itself: to go back, Restore a backup.\n\nIf it brings its own game settings, those are used; if not, yours stay."),
                 L.T("Usar esta partida", "Use this save"), L.T("Cancelar", "Cancel"),
                 () =>
                 {
-                    try { import(); Message(L.T("Partida importada", "Save imported"), L.T("Listo: la verás al abrir el juego.", "Done: you will see it when the game opens.")); }
+                    try
+                    {
+                        import();
+                        AppLog.Write("partida importada / save imported: perfil / profile " + Profiles.Active + ", " + files + " archivos / files");
+                        ShowStory();
+                        ImportedCard(into);
+                    }
                     catch (Exception e) { Message(L.T("No se pudo importar", "It could not be imported"), e.Message); }
                     BuildSettingsLater();
                 }, null);

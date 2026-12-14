@@ -326,6 +326,7 @@ namespace Pasttelito
                     settled = true; detach();
                     if (hasSaves && !keepIt && !sure) return;   // (Enter cannot skip the box)
                     if (!CanSwitchProfile()) return;
+                    if (!hasSaves && Profiles.HasSaves(p.Id)) { DeleteProfile(p); return; }   // (an import cut short, its saves back just now: asked again, with them)
                     string zip;
                     try
                     {
@@ -467,6 +468,7 @@ namespace Pasttelito
                 var g = new Grid();
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var av = Avatar(p, 54);
                 av.Margin = new Thickness(0, 0, 16, 0);
                 g.Children.Add(av);
@@ -489,6 +491,10 @@ namespace Pasttelito
                 info.Children.Add(buttons);
                 Grid.SetColumn(info, 1);
                 g.Children.Add(info);
+                var story = new Border { Margin = new Thickness(14, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(story, 2);
+                g.Children.Add(story);
+                ProfileStory(p, story, sub);
                 settingsBody.Children.Add(new Border
                 {
                     Child = g, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 14, 16, 14), Margin = new Thickness(0, 4, 0, 10),
@@ -505,6 +511,21 @@ namespace Pasttelito
             settingsBody.Children.Add(add);
             Note(L.T("El perfil se cambia con el juego cerrado, desde aquí o desde tu nombre arriba a la derecha. Para pasar una partida de un perfil a otro: Exportar partida en uno e Importar partida en el otro (Carpetas y ayuda).",
                      "The profile is changed with the game closed, here or from your name at the top right. To move a save between profiles: Export save in one and Import save in the other (Folders and help)."), null);
+        }
+
+        /// How far that profile's story is: the ring at its right and the mission in its line. Its saves are only read.
+        void ProfileStory(PlayerProfile p, Border ring, TextBlock line)
+        {
+            string data = System.IO.Path.Combine(Profiles.DirectoryFor(p.Id), "data"), time = line.Text;
+            Action<Story> show = st =>
+            {
+                if (st == null) { line.Text = time + "  ·  " + L.T("Sin partida", "No save"); return; }
+                line.Text = time + (st.Mission.Length > 0 ? "  ·  " + L.T("Historia: ", "Story: ") + st.Mission : "");
+                ring.Child = StoryRing(st, 34, 9);
+                ring.ToolTip = StoryTip(st);
+            };
+            if (NoPresence) { show(Story.Of(data)); return; }
+            System.Threading.Tasks.Task.Run(() => Story.Of(data)).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() => show(t.IsFaulted ? null : t.Result))));
         }
 
         string ProfileMods(PlayerProfile p)

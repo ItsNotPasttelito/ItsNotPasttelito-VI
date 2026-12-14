@@ -327,7 +327,7 @@ namespace Pasttelito
                         if (exe == null) return Fail("no larp with nv-profile");
                         int mb = arg.Length > 0 ? int.Parse(arg) : NvFix.MbFor(hw);
                         Console.WriteLine("runas: \"" + exe + "\" " + NvFix.Arguments(mb));
-                        Console.WriteLine("powershell: " + NvFix.Command(exe, mb));
+                        Console.WriteLine("powershell: " + NvFix.Command(exe, NvFix.Arguments(mb)));
                         return 0;
                     }
                     case "migrate":

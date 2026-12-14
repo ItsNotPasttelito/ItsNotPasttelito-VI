@@ -279,6 +279,8 @@ namespace Pasttelito
                        "When the launcher opens it looks for its newest stable release and asks before installing it. Only while you use this engine."),
                    Engines.Auto(s, e), v => { s.Set("EngineAuto." + e.Key, v ? "1" : "0"); SaveQuietly(); });
 
+            if (e.Key == "vodka") UltimateSwitch();
+
             List<string> local = Engines.Local(e.Key);
             SubHeader(L.T("INSTALADAS", "INSTALLED"));
             if (local.Count == 0) Note(L.T("Todavía ninguna. Descarga una de la lista de abajo.", "None yet. Download one from the list below."), null);
@@ -320,6 +322,33 @@ namespace Pasttelito
             if (e.Key == "vodka") cacheRow.Children.Add(Act(L.T("Usar shaders de otro Vodka…", "Use another Vodka's shaders…"), LookForShaders, idle && Engines.Active.Key == e.Key));
             cacheRow.Children.Add(Act(L.T("Abrir carpeta", "Open folder"), () => OpenFolder(Engines.CacheDir(e.Key)), System.IO.Directory.Exists(Engines.CacheDir(e.Key))));
             settingsBody.Children.Add(cacheRow);
+        }
+
+        /// The add-on the player bought with the Ultimate Edition (Vodka's LARP_OWNED): off by default, asked when turned on.
+        void UltimateSwitch()
+        {
+            CheckBox box = null;
+            bool asking = false;
+            box = Switch(L.T("Tengo la Ultimate Edition", "I own the Ultimate Edition"),
+                         L.T("Solo si la compraste. Le dice a Vodka que tu cuenta tiene la mejora Ultimate, para que el juego te dé su contenido. Se aplica la próxima vez que juegues con Vodka; larp no tiene esta opción.",
+                             "Only if you bought it. It tells Vodka that your account has the Ultimate upgrade, so the game gives you its content. It applies the next time you play with Vodka; larp has no such option."),
+                         s.Get("VodkaUltimate", "0") == "1", v =>
+                         {
+                             if (asking) return;
+                             if (!v) { s.Set("VodkaUltimate", "0"); SaveQuietly(); return; }
+                             // (Off until it is confirmed.)
+                             asking = true; box.IsChecked = false; asking = false;
+                             AskUltimate(() => { s.Set("VodkaUltimate", "1"); SaveQuietly(); asking = true; box.IsChecked = true; asking = false; });
+                         });
+        }
+
+        void AskUltimate(Action yes)
+        {
+            Ask(L.T("¿Compraste la Ultimate Edition?", "Did you buy the Ultimate Edition?"),
+                L.T("Actívala solo si de verdad compraste la Ultimate Edition de Grand Theft Auto VI (o su mejora) en tu cuenta de Xbox.\n\nVodka no puede comprobar la compra: confía en lo que le digas. Si no la tienes, déjala apagada. Si quieres su contenido, cómprala en la tienda: así apoyas a quienes hicieron el juego.",
+                    "Turn it on only if you really bought the Ultimate Edition of Grand Theft Auto VI (or its upgrade) on your Xbox account.\n\nVodka cannot check the purchase: it trusts what you tell it. If you do not own it, leave it off. If you want its content, buy it in the store: that supports the people who made the game."),
+                L.T("Sí, la compré", "Yes, I bought it"), L.T("No la tengo", "I do not own it"), yes, null);
+            dialogNo.Focus();
         }
 
         void EngineReleases(Engine e, EngineState st, bool idle)

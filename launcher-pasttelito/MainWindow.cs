@@ -348,6 +348,7 @@ namespace Pasttelito
             BitmapSource logo = Picture(Game.Art(s, "xbs_logo_480.png"), 240);
             logoBox.Background = logo != null ? (Brush)new ImageBrush(logo) { Stretch = Stretch.UniformToFill } : new SolidColorBrush(Color.FromRgb(0x2A, 0x1D, 0x47));
 
+            ShowStory();
             BuildConsole();
             ShowShader();
             ShowPlay();
@@ -564,6 +565,8 @@ namespace Pasttelito
                 s.Sanitize();
                 SaveQuietly();
                 if (started != null) { started.Dispose(); started = null; }
+                AppLog.Write("jugar / play: " + Engines.ActiveLabel + ", " + s.Console + ", " + s.FrameRate + " FPS, perfil / profile " + Profiles.Active
+                             + (s.ModMenu && Game.HasModMenu ? ", Kerosene" : "") + (ViceX.On(s) ? ", ViceX" : ""));
                 started = Game.Start(s, false);
                 startedAt = lastSeen = DateTime.Now;
                 stoppedHere = false;
@@ -652,6 +655,8 @@ namespace Pasttelito
                 // (Settings left open while playing: their buttons were made with the game open, disabled.)
                 BuildSettingsLater();
                 bool crashed = Report.CrashedSince(s, startedAt), byPlayer = stoppedHere || Report.ClosedByPlayer(s, startedAt);
+                AppLog.Write("juego cerrado / game closed: " + (startedAt > DateTime.MinValue ? (int)(lastSeen - startedAt).TotalSeconds + " s" : "?")
+                             + (crashed ? ", error (crashes.log)" : byPlayer ? ", por el jugador / by the player" : ""));
                 // The first start with a new Kerosene that failed: the previous one is back, and that is what is said.
                 if (KeroseneAfterPlay(startedAt, lastSeen, crashed, byPlayer)) { }
                 else if (crashed || early && !byPlayer)
@@ -1705,12 +1710,14 @@ namespace Pasttelito
 
         void Message(string title, string text)
         {
+            AppLog.Notice(title, text);
             Ask(title, text, L.T("Entendido", "OK"), null, null, null);
         }
 
         /// A message after which `then` goes on (with OK or Esc alike).
         void Message(string title, string text, Action then)
         {
+            AppLog.Notice(title, text);
             Ask(title, text, L.T("Entendido", "OK"), null, then, then);
         }
 
@@ -1934,12 +1941,15 @@ namespace Pasttelito
                 if (view == "nv-crash") { if (c.Now >= c.Mb) c.Now = 0; ShowNvCrash(c); }   // (as on a PC still at the default)
                 else if (view == "nv-crash-raised") { c.Now = c.Mb; ShowNvCrash(c); }
                 else if (view == "nv-crash-real") ShowNvCrash(c);
-                else if (view == "nv-wait") NvWaitDialog();
+                else if (view == "nv-wait") NvWaitDialog(c);
                 else if (view == "nv-cancelled") NvResult(c, true, null, -1, c.Now, c.Said);
                 else if (view == "nv-done") NvResult(c, false, null, 0, c.Mb, "");
                 else if (view == "nv-failed") NvResult(c, false, null, 1, 0, "in no profile, shader heap not set (the driver's 512 MiB)");
                 else if (view == "nv-plain") PlainClosedNotice(true);
             }
+            else if (view == "imported") ImportedCard(CurrentProfile());
+            else if (view.StartsWith("import:")) ImportSave(view.Substring(7));   // (what the window would ask; nothing imported)
+            else if (view == "ultimate") { OpenSettings(); AskUltimate(() => { }); }
             else if (view == "notice") Message(NoticeTitle, NoticeText);
             else if (view == "dialog") Message(L.T("Texto de ejemplo", "Sample"), L.T("Texto de ejemplo para ver el diálogo.", "Sample text."));
             var frame = (FrameworkElement)w.Content;

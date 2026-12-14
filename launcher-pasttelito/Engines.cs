@@ -78,7 +78,12 @@ namespace Pasttelito
         /// The engine in use.
         internal static Engine Active { get { return ByKey(KeyOf(LarpVersions.Active)) ?? Larp; } }
 
-        /// "larp 1.3.0", "Vodka 0.7.0": the one in use, for texts.
+        /// The Ultimate Edition Upgrade's id in the Xbox store, as Vodka's LARP_OWNED takes it. Vodka does not check
+        /// the purchase: the player says they bought it. Only Vodka (larp and the custom engines: never set).
+        internal const string UltimateId = "9PN4LLBR8RCH";
+        internal static bool UltimateOwned(Settings s) { return Active.Key == "vodka" && s.Get("VodkaUltimate", "0") == "1"; }
+
+        /// "larp 1.3.1", "Vodka 0.7.0": the one in use, for texts.
         internal static string ActiveLabel { get { return Label(LarpVersions.Active); } }
 
         internal static string Label(string id)
