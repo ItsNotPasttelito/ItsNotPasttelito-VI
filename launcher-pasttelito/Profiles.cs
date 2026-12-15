@@ -29,7 +29,7 @@ namespace Pasttelito
 
     internal static class Profiles
     {
-        internal static readonly string[] Keys = { "ModMenu", "ModMenuPlayNotice", "ViceX", "ViceXSkip", "PlayedSeconds", "LastPlayed" };
+        internal static readonly string[] Keys = { "ModMenu", "ModMenuPlayNotice", "ViceX", "ViceXSkip", "VodkaNrSkip", "PlayedSeconds", "LastPlayed" };
         static readonly string[] Colors = { "#944567", "#346B80", "#70569C", "#39735E", "#96512E" };
         internal static string Root { get { return Path.Combine(Settings.Home, "profiles"); } }
         /// Why profiles are not in use (Active 0: the folders of before), or "".

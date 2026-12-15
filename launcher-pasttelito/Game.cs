@@ -324,7 +324,8 @@ namespace Pasttelito
             env["LARP_PROMPTS"] = "auto";
             env["LARP_TRAINER"] = "1";
             // Vodka's own option for add-ons bought on the console account (Settings > Game engine > Vodka; off by default).
-            if (!preload && Engines.UltimateOwned(s)) env["LARP_OWNED"] = Engines.UltimateId;
+            string owned = Engines.OwnedIds(s);
+            if (!preload && owned.Length > 0) env["LARP_OWNED"] = owned;
             if (s.Fullscreen && !preload) env["LARP_DISPLAY_MODE"] = "borderless";
             // Mod menu off (and always while making shaders): larp loads no mods at all, from any folder.
             // ViceX on (its loader at the top of larp\mods) counts too; Kerosene off then means ViceHook set aside (ViceX.Sync).

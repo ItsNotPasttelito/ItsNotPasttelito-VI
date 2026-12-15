@@ -279,7 +279,7 @@ namespace Pasttelito
                        "When the launcher opens it looks for its newest stable release and asks before installing it. Only while you use this engine."),
                    Engines.Auto(s, e), v => { s.Set("EngineAuto." + e.Key, v ? "1" : "0"); SaveQuietly(); });
 
-            if (e.Key == "vodka") UltimateSwitch();
+            if (e.Key == "vodka") { UltimateSwitch(); VintageSwitch(); }
 
             List<string> local = Engines.Local(e.Key);
             SubHeader(L.T("INSTALADAS", "INSTALLED"));
@@ -339,6 +339,29 @@ namespace Pasttelito
                              // (Off until it is confirmed.)
                              asking = true; box.IsChecked = false; asking = false;
                              AskUltimate(() => { s.Set("VodkaUltimate", "1"); SaveQuietly(); asking = true; box.IsChecked = true; asking = false; });
+                         });
+        }
+
+        /// The Vintage Vice City Pack, as the Ultimate Edition: off by default, asked when turned on.
+        void VintageSwitch()
+        {
+            CheckBox box = null;
+            bool asking = false;
+            box = Switch(L.T("Tengo el Vintage Vice City Pack", "I own the Vintage Vice City Pack"),
+                         L.T("Solo si lo tienes (el regalo de la reserva). Le dice a Vodka que tu cuenta tiene ese pack, para que el juego te dé su contenido. Se aplica la próxima vez que juegues con Vodka; larp no tiene esta opción.",
+                             "Only if you own it (the pre-order bonus). It tells Vodka that your account has that pack, so the game gives you its content. It applies the next time you play with Vodka; larp has no such option."),
+                         s.Get("VodkaVintage", "0") == "1", v =>
+                         {
+                             if (asking) return;
+                             if (!v) { s.Set("VodkaVintage", "0"); SaveQuietly(); return; }
+                             // (Off until it is confirmed.)
+                             asking = true; box.IsChecked = false; asking = false;
+                             Ask(L.T("¿Tienes el Vintage Vice City Pack?", "Do you own the Vintage Vice City Pack?"),
+                                 L.T("Actívalo solo si de verdad tienes el Vintage Vice City Pack de Grand Theft Auto VI en tu cuenta de Xbox (venía al reservar el juego).\n\nVodka no puede comprobarlo: confía en lo que le digas. Si no lo tienes, déjalo apagado.",
+                                     "Turn it on only if you really own the Vintage Vice City Pack of Grand Theft Auto VI on your Xbox account (it came with the pre-order).\n\nVodka cannot check it: it trusts what you tell it. If you do not own it, leave it off."),
+                                 L.T("Sí, lo tengo", "Yes, I own it"), L.T("No lo tengo", "I do not own it"),
+                                 () => { s.Set("VodkaVintage", "1"); SaveQuietly(); asking = true; box.IsChecked = true; asking = false; }, null);
+                             dialogNo.Focus();
                          });
         }
 

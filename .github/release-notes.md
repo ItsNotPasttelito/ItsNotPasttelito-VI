@@ -2,26 +2,17 @@
 
 ### What's new
 
-#### Your story
+#### DLSS 5 with Vodka
 
-- **New on the main screen: a ring with how much of the story your save has completed, and the mission's name.**
-- Settings > Profiles shows each profile's, without switching to it.
+- **If you turn on Neural Rendering (DLSS 5) in Vodka's F10 menu, the launcher offers to download and install it for you, as Vodka does.**
+- It asks before downloading (745 MB from GitHub) and checks every file. If you cancel, the game opens anyway.
+- It puts the right file for your graphics card: the one signed by NVIDIA on RTX 50, and openNR on RTX 20, 30 and 40.
+- A copy is kept: when you change Vodka's version it is put back without downloading again.
+- It needs an NVIDIA RTX and the upscaler on (DLSS, FSR or XeSS). Nothing changes with larp.
 
-#### Importing saves
+#### Vintage Vice City Pack
 
-- **You can now import saves from other PC emulators, such as Victory or Mandy, and PS5 ones already converted with GTA6 Save to Anything.**
-- The launcher tells you which profile the save goes into before importing it. When it is done it shows the mission and the percentage.
-- Your profile's game settings are kept when the imported save does not bring its own.
-
-#### Engines
-
-- **"Fix" now works with Vodka too: if the graphics card resets and the game closes ("device removed"), the launcher changes the NVIDIA driver setting for you.**
-- larp 1.3.1 included: it fixes black or flickering objects and blocky shadows. The first time it makes its shaders again.
-- With Vodka, if you bought the Ultimate Edition, you can say so in Settings > Game engine.
-
-#### Error report
-
-- The report now includes a log of what the launcher did, and it no longer shows your Windows user name.
+- **With Vodka, if you own the Vintage Vice City Pack, you can say so in Settings > Game engine, below the Ultimate Edition.**
 
 #### Support us
 
@@ -30,26 +21,17 @@
 <details>
 <summary><b>Novedades (español)</b></summary>
 
-#### Tu historia
+#### DLSS 5 con Vodka
 
-- **Nuevo en la pantalla de inicio: un círculo con el porcentaje de la historia de tu partida y el nombre de la misión.**
-- En Ajustes > Perfiles se ve el de cada perfil, sin tener que cambiar a él.
+- **Si activas Neural Rendering (DLSS 5) en el menú F10 de Vodka, el launcher te ofrece descargarlo e instalarlo por ti, como hace Vodka.**
+- Te pregunta antes de descargar (745 MB desde GitHub) y comprueba cada archivo. Si cancelas, el juego abre igual.
+- Pone el archivo correcto para tu gráfica: el firmado por NVIDIA en las RTX 50, y openNR en las RTX 20, 30 y 40.
+- Se guarda una copia: al cambiar de versión de Vodka se vuelve a poner sin descargar otra vez.
+- Necesita una NVIDIA RTX y el escalador activo (DLSS, FSR o XeSS). Con larp no cambia nada.
 
-#### Importar partidas
+#### Vintage Vice City Pack
 
-- **Ahora puedes importar partidas de otros emuladores de PC, como Victory o Mandy, y las de PS5 ya convertidas con GTA6 Save to Anything.**
-- El launcher te dice en qué perfil entra la partida antes de importarla. Al terminar te enseña la misión y el porcentaje.
-- Los ajustes del juego de tu perfil se conservan si la partida importada no trae los suyos.
-
-#### Motores
-
-- **«Solucionar» funciona también con Vodka: si la gráfica se reinicia y el juego se cierra («device removed»), el launcher cambia el ajuste del driver de NVIDIA por ti.**
-- larp 1.3.1 incluido: arregla objetos negros o que parpadean y sombras a cuadros. La primera vez vuelve a preparar los shaders.
-- Con Vodka, si compraste la Ultimate Edition, puedes indicarlo en Ajustes > Motor del juego.
-
-#### Informe de errores
-
-- El informe incluye ahora un registro de lo que hizo el launcher y ya no muestra tu nombre de usuario de Windows.
+- **Con Vodka, si tienes el Vintage Vice City Pack, puedes indicarlo en Ajustes > Motor del juego, debajo de la Ultimate Edition.**
 
 #### Apóyanos
 

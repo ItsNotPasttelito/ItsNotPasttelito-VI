@@ -558,6 +558,11 @@ namespace Pasttelito
 
         void Launch()
         {
+            CheckNeuralRendering(LaunchNow);
+        }
+
+        void LaunchNow()
+        {
             // (Looked at again: a question may have been up for a while.)
             if (running || compiling || updating || CacheInUse() || OtherGame()) return;
             try
@@ -665,10 +670,14 @@ namespace Pasttelito
                     // NVIDIA's "device removed" with its fix (NvFix.cs).
                     GameClosedNotice(crashed);
                 }
+                // Let any notice finish first. A crash report may still be opening in the background.
+                if ((!crashed || overlayDialog.IsVisible) && NeuralRendering.Applies(hw)) nrPending = Profiles.Active;
                 startedAt = DateTime.MinValue;
             }
             bool closedNow = wasRunning && !running;
             wasRunning = running;
+            if (nrPending >= 0 && nrPending != Profiles.Active) nrPending = -1;
+            if (nrPending >= 0 && !VodkaCannotAsk) CheckNeuralRendering(() => { });
             UpdateDrift();
             ShowPlay();
             if (closedNow) { RepaintSoon(); ForgetCacheSizes(); }
@@ -1802,6 +1811,7 @@ namespace Pasttelito
 
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (nrInstalling) { e.Cancel = true; nrClosing = true; larpStop.Cancel(); return; }
             if (overlaySettings.Visibility == Visibility.Visible) SaveQuietly();
             if (installingUpdate) { e.Cancel = true; return; }   // (its files are being put in place: seconds)
             if (compiling && !closingConfirmed)

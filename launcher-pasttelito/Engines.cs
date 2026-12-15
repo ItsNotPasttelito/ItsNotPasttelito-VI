@@ -32,7 +32,7 @@ namespace Pasttelito
         const string TagPattern = @"[A-Za-z0-9](?:[A-Za-z0-9._+-]{0,58}[A-Za-z0-9])?";
         static readonly Regex Id = new Regex("^eng:(vodka|c[0-9]{1,4}):(" + TagPattern + ")$");
         internal const string Receipt = ".pasttelito-engine";   // id, the .exe's name, the repository, "flat" when the launcher made its bin\
-        internal const string VodkaTested = "0.7.0";             // the Vodka played with this launcher before it was published
+        internal const string VodkaTested = "0.7.5";             // the Vodka played with this launcher before it was published
         const string Marker = ".motor";                          // in a data folder: the engine that last used it (none: larp)
         const int KeptBackups = 5;
 
@@ -82,6 +82,17 @@ namespace Pasttelito
         /// the purchase: the player says they bought it. Only Vodka (larp and the custom engines: never set).
         internal const string UltimateId = "9PN4LLBR8RCH";
         internal static bool UltimateOwned(Settings s) { return Active.Key == "vodka" && s.Get("VodkaUltimate", "0") == "1"; }
+        /// The Vintage Vice City Pack (the pre-order bonus), in the same way: its id in the Xbox store (the game asks for it).
+        internal const string VintageId = "9PLVSSH8849X";
+        internal static bool VintageOwned(Settings s) { return Active.Key == "vodka" && s.Get("VodkaVintage", "0") == "1"; }
+        /// What LARP_OWNED gets: the ids of the add-ons the player says they own, separated by commas ("" for none).
+        internal static string OwnedIds(Settings s)
+        {
+            var ids = new List<string>();
+            if (UltimateOwned(s)) ids.Add(UltimateId);
+            if (VintageOwned(s)) ids.Add(VintageId);
+            return string.Join(",", ids);
+        }
 
         /// "larp 1.3.1", "Vodka 0.7.0": the one in use, for texts.
         internal static string ActiveLabel { get { return Label(LarpVersions.Active); } }
