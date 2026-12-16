@@ -2,7 +2,7 @@ name: Release
 
 # Every push to main whose CI passes is released on its own: the version is the newest
 # release's plus one (v1.0.0, v1.0.1, v1.0.2...), or the one written in a commit message
-# as [release v1.2.0]. Pushes that change only docs (*.md, docs/, assets/) are not released.
+# as [release v1.2.0]. Pushes that change only docs (*.md, docs/, assets/) or the workflows (.github/) are not released.
 # GitHub's own Windows machine builds the launcher, puts beside it the official larp package
 # (the game's engine: downloaded from larp's own release and checked against its SHA-256),
 # packs the zip the launchers update from (they read releases/latest), gives every file a
@@ -60,7 +60,7 @@ jobs:
             $last = git tag --list 'v*' | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } |
               Sort-Object { [version]$_.TrimStart('v') } | Select-Object -Last 1
             if ($last -and '${{ github.event_name }}' -eq 'workflow_run') {
-              $changed = git diff --name-only "$last" $sha | Where-Object { $_ -notmatch '(\.md$|^docs/|^assets/)' }
+              $changed = git diff --name-only "$last" $sha | Where-Object { $_ -notmatch '(\.md$|^docs/|^assets/|^\.github/)' }
               if (-not $changed) { "Only docs changed since $last; no release."; "skip=true" >> $env:GITHUB_OUTPUT; exit 0 }
             }
             $asked = [regex]::Match((git log -1 --format=%B $sha), '\[release (v\d+\.\d+\.\d+)\]')
