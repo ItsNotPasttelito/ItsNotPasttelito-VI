@@ -29,23 +29,27 @@ English | [Español](README.es.md)
 
 ## What is this?
 
-ItsNotPasttelito VI is a portable Windows launcher. It runs your own Xbox Series copy of Grand Theft Auto VI with **larp (LarpCity) v1.3.1** (commit `01a5913`), the community fork of Marvisak's VIctory maintained by gamingwithhomie and contributors. The launcher source lives in `launcher-pasttelito/`. [larp source for this release](https://github.com/larpcity/larp/tree/v1.3.1)
+ItsNotPasttelito VI is a portable Windows launcher. It runs your own Xbox Series copy of Grand Theft Auto VI. The launcher source lives in `launcher-pasttelito/`. Download **larp** from [larp-more-better](https://github.com/larp-more-better/larp-more-better). The stable release **v0.6.3** uses the same ZIP for NVIDIA and AMD.
 
-**Version 1.0.8** adds an optional, experimental mod menu (off by default). See [Mod menu](#mods).
+**Version 1.0.16** ships without a game engine. If you upgrade, you keep your existing larp installation.
+
+The experimental [mod menu](#mods) is optional and off by default.
 
 ## Quick start
 
-1. Download the latest launcher ZIP above and extract it to a writable folder of your own (for example Documents, not `C:\Program Files`). Keep `ItsNotPasttelito VI.exe` and the entire `larp\` folder together.
+1. Download the latest launcher ZIP above and extract it to a writable folder of your own (for example Documents, not `C:\Program Files`). Keep `ItsNotPasttelito VI.exe` and the entire `engine-files\` folder together.
 2. Open `ItsNotPasttelito VI.exe` and select `game_scarlett_master.exe` from your own unpacked Xbox Series **v1.0.2.1** copy. Its `.rpf` archives and `data\ttdb\graphics\ttdb_graphics.ttpf` must be present.
-3. **Open Settings (the gear) before playing: there are new options.**
+3. In **Settings → Game engine**, choose larp, Vodka or your own GitHub repository and download the version you want. The launcher downloads it directly from the engine’s GitHub releases and checks its SHA-256. If you press **PLAY** without an engine selected, choose Vodka or larp on the card and click **Download and use**. **Another engine or repository…** opens those settings.
 4. Press **PLAY**. At the title screen, wait for shader preparation to reach 100% before using the keyboard, mouse or controller.
 
 ## Compatibility
 
-This experimental release bundles larp's **Windows NVIDIA** package (about 130 MB), with DLSS and FSR. Use Windows 10 or 11 x64, 32 GB of RAM recommended, and an SSD. You need a dedicated DirectX 12 Ultimate GPU with hardware ray tracing and Shader Model 6.6 — in this version, an NVIDIA RTX card. On a dual-GPU PC, select **High performance** for `larp\bin\larp.exe` in Windows graphics settings.
+Use Windows 10 or 11 x64, 32 GB of RAM recommended, and an SSD. You need a dedicated DirectX 12 Ultimate GPU with hardware ray tracing and Shader Model 6.6. If you use larp on a dual-GPU PC, select **High performance** for `bin\larp.exe` in the active larp folder using Windows graphics settings.
+
+Use **Settings → Game engine → Open folder** for the larp version you use. With NVIDIA selected, larp v0.6.3 installs in `%LOCALAPPDATA%\ItsNotPasttelito\larp-versions\v0.6.3-nvidia\`. If you kept larp from an earlier release, it stays in `larp\` beside the launcher.
 
 > [!NOTE]
-> Only tested on an RTX 4060 8 GB. larp also has versions for AMD and for Linux (Proton), but the launcher does not include them yet. That is being worked on.
+> The launcher was tested on an RTX 4060 with 8 GB of VRAM.
 
 | VRAM | Suggested launcher settings |
 |---|---|
@@ -57,8 +61,8 @@ This experimental release bundles larp's **Windows NVIDIA** package (about 130 M
 ## Launcher features
 
 - **Launcher settings** let you choose Series S/X, 30/40/60 FPS, the texture streaming budget, whether to play the intro, and fullscreen (on by default; if you turn it off, the game opens in a window). The launcher picks an initial console profile based on your GPU. You can also change the launcher language, check for updates, create a desktop shortcut, open folders and save backups, copy a report, and turn the mod menu on or off.
-- **In the game**, press **F10** for resolution, DLSS/FSR, frame generation and game language. **F9** opens the performance panel, **F7** toggles first person, **F5** switches to on-foot mode, **F6** captures the mouse, and **F8** auto-centers the vehicle.
-- **Key bindings** go in `larp\controls.ini` next to the launcher's `larp\controls.example.ini`. Copy the example to `controls.ini` and edit the copy.
+- In **larp v0.6.3**, **F10** opens the quick panel and **Shift+F10** opens the classic menu. **F9** cycles through performance displays and **Shift+F9** shows the detailed counter.
+- To change **key bindings**, go to **Settings → Game engine → Open folder** and edit `bindings.ini` next to `bin\`. larp reads it when the game starts.
 - **Compile shaders** is optional: you don't need it to play, but it helps performance a lot. It becomes available after you have played once and larp has recorded pipelines. It runs larp's preload for those previous sessions, shows how many pipelines remain and exits when finished. You can cancel it. Shaders that aren't ready yet are prepared while you play (that can cause stutters). Old VIctory shaders don't work with larp and are deleted.
 - **Updates** install from the launcher itself (Settings → Updates) and keep your settings and saves.
 
@@ -71,7 +75,7 @@ We ship **ACDevkit's official [Kerosene](https://github.com/ACDevkit/Kerosene) 0
 
 - Turn each one on in Settings → Mods. When you turn Kerosene on, a warning about the risks appears (cheats, possible errors, it can affect your saves if you save with something changed). When you press PLAY with the menu on, another warning appears with **Continue** / **Disable and play** and a "Don't show this warning again" checkbox.
 - With every mod off, none is loaded: the game runs exactly as without mods.
-- **F4** opens Kerosene (on a controller: RB + left on the d-pad) and **F11** turns on noclip. These keys don't clash with larp's keys (F5–F10).
+- **F4** opens Kerosene (on a controller: RB + left on the d-pad) and **F11** turns on noclip.
 - The menu is in English, and only for story mode.
 - Options include weapons, vehicles, character and clothing, NPCs, teleport (more than 1,400 places), noclip, free camera, weather and more.
 - If you send a report with the mod menu on, also include the end of its log (`ViceHook.log`).
@@ -83,7 +87,7 @@ When updating from 1.0.5, the launcher copies your saves automatically and check
 | Under `%LOCALAPPDATA%\ItsNotPasttelito\` | Contents |
 |---|---|
 | `profiles\<n>\data\7952987A\` | Game saves (`saves\` and `storage\`), larp's in-game `settings.ini`, and `crashes.log` |
-| `larp\cache\` | Shader and pipeline cache |
+| `larp\cache-v06\` | Shader and pipeline cache for larp v0.6.3. The earlier larpcity build uses `larp\cache\`. |
 | `larp\logs\` | `play.log` and `play.log.err` from the most recent run |
 | `settings.ini` | Launcher preferences |
 | `informe-para-compartir.txt` | The last report |
@@ -94,19 +98,19 @@ When updating from 1.0.5, the launcher copies your saves automatically and check
 
 On some PCs the game can close on its own (graphics error `0x887A0005`). This is being worked on.
 
-On NVIDIA it is usually the driver's shader memory (512 MB by default). Fix it once from an administrator PowerShell opened in the launcher folder:
+With larp on NVIDIA it is usually the driver's shader memory (512 MB by default). Fix it once from an administrator PowerShell opened in the active larp folder (**Settings → Game engine → Open folder**), one level above `bin\`.
 
 ```powershell
-.\larp\bin\larp.exe nv-profile --mb 2048
+.\bin\larp.exe nv-profile --mb 2048
 ```
 
 Use `--mb 1024` on 8–10 GB graphics cards.
 
-To report a bug, use **Settings → Copy report** in the launcher and paste it in #bugs-report on [Discord](https://discord.gg/CtDcumvRTD) or in a [GitHub issue](https://github.com/ItsNotPasttelito/ItsNotPasttelito-VI/issues/new/choose). If needed, also attach `play.log`, `play.log.err`, `crashes.log`, `launcher.log` and `launcher-errores.txt` (paths in the table above). Say which graphics card, VRAM, driver, Windows version, launcher version, console profile (S/X) and whether the mod menu was on. [larp troubleshooting](https://github.com/larpcity/larp/blob/v1.3.1/docs/troubleshooting-and-crashes.md)
+To report a bug, use **Settings → Copy report** in the launcher and paste it in #bugs-report on [Discord](https://discord.gg/CtDcumvRTD) or in a [GitHub issue](https://github.com/ItsNotPasttelito/ItsNotPasttelito-VI/issues/new/choose). If needed, also attach `play.log`, `play.log.err`, `crashes.log`, `launcher.log` and `launcher-errores.txt` (paths in the table above). Say which graphics card, VRAM, driver, Windows version, launcher version, console profile (S/X) and whether the mod menu was on.
 
 ## Build it yourself
 
-Download `larp-v1.3.1-windows-FULL.zip` and extract it. From the root of this repository on Windows, pass the extracted `Larp` folder containing `bin\larp.exe` to the launcher build script. It uses the C# compiler included with .NET Framework on Windows. [Official larp v1.3.1 release](https://github.com/larpcity/larp/releases/tag/v1.3.1)
+Download [`larp-more-better-v0.6.3-universal.zip`](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.3/larp-more-better-v0.6.3-universal.zip) and extract it into an empty folder. From the repository root on Windows, pass the inner `larp-more-better-v0.6.3-universal\` folder containing `bin\` and `bindings.ini` to `-Larp`. The script uses the .NET Framework C# compiler included with Windows.
 
 Mod menu (optional; needs Visual Studio 2022 or Build Tools with C++):
 
@@ -119,15 +123,17 @@ This leaves it in `target\modmenu`.
 Launcher and ZIP:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\Larp" -ModMenu target\modmenu -Version 1.0.15 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\larp-more-better-v0.6.3-universal" -ModMenu target\modmenu -Version 1.0.16 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
-The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.15.zip` contains the launcher and `larp\bin\larp.exe` alongside `D3D12\`, `dlss\`, `fsr\` and `shader-replace\` in `larp\bin\`. Without `-ModMenu` it builds without the mod menu. GitHub Releases builds the launcher and ViceHook from their source, takes the official Kerosene package (checked by SHA-256) and verifies the official larp FULL ZIP against its pinned SHA-256 before packaging it. The published SHA-256 is for the finished launcher ZIP, and everything is signed with a GitHub attestation.
+The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.16.zip` contains the launcher and `engine-files\`. Its `bin\` folder contains `dlss\`, `fsr\`, `D3D12\` and the Visual C++ DLLs. These NVIDIA, AMD and Microsoft files come unchanged from the official larp v0.6.3 package. Vodka needs them but doesn’t ship them. The ZIP includes no `larp.exe`, shaders or other larp-specific files. `engine-files\menu\` contains ViceHook and Kerosene, both off by default.
+
+Without `-ModMenu` it builds without the mod menu. GitHub Releases builds the launcher and ViceHook from their source, takes the official Kerosene package (checked by SHA-256) and verifies the official larp universal ZIP against its pinned SHA-256 before copying the support files. The published SHA-256 is for the finished launcher ZIP, and everything is signed with a GitHub attestation.
 
 ## Credits and license
 
 - **ItsNotPasttelito** develops the launcher. Contributions, translations and hardware reports are welcome. [Contributing](CONTRIBUTING.md)
-- **gamingwithhomie and contributors** maintain larp, based on **Marvisak's VIctory** and incorporating work from **Darner**. [larp credits and source](https://github.com/larpcity/larp/tree/v1.3.1) · [VIctory](https://github.com/Marvisak/VIctory)
+- The original **larpcity/larp** project by **gamingwithhomie and contributors** was based on **Marvisak's VIctory** and included work by **Darner**. [VIctory](https://github.com/Marvisak/VIctory)
 - Earlier launcher releases used **trustno1-coder's VIctory-NVIDIA**, based on **readmet3xt-lab's foxhound**. [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) · [foxhound](https://github.com/readmet3xt-lab/foxhound)
 - We ship **ACDevkit's official [Kerosene](https://github.com/ACDevkit/Kerosene) 0.13.1 package** with our build of **0x000NULL's [ViceHook](https://github.com/0x000NULL/vicehook)** (both MIT, with TsudaKageyu's MinHook). The launcher downloads [ViceX](https://git.gtahub.st/Draco/ViceX-Larp) (© Draco) and [Homestead](https://git.gtahub.st/seven/homestead) (© svnvs) from their official pages. Neither is bundled.
 - This project and larp use **GPL-3.0-or-later**. The NVIDIA, AMD and Microsoft components supplied in larp's official package retain their own licenses. The ZIP includes `LICENSE` and `THIRD-PARTY.txt`. [License](LICENSE)

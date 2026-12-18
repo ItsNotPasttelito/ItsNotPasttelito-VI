@@ -1,4 +1,4 @@
-// ItsNotPasttelito VI - the engines (emulators) the game can run on: larp (the default, LarpVersions.cs), Vodka
+// ItsNotPasttelito VI - the engines (emulators) the game can run on: larp (LarpVersions.cs), Vodka
 // (skuza-oss/vodka) and the ones of the player's, each named by its GitHub repository ("owner/name"). All of them
 // come from larp and take its command line and LARP_* variables; a package is looked at before it is used, and
 // what it lacks is said. A version's id is "eng:<engine>:<tag>", beside larp's "bundled", "dl:" and "custom:".
@@ -27,7 +27,7 @@ namespace Pasttelito
 
     internal static class Engines
     {
-        internal static readonly Engine Larp = new Engine { Key = "larp", Name = "larp", Repo = "larpcity/larp" };
+        internal static readonly Engine Larp = new Engine { Key = "larp", Name = "larp", Repo = "larp-more-better/larp-more-better" };
         internal static readonly Engine Vodka = new Engine { Key = "vodka", Name = "Vodka", Repo = "skuza-oss/vodka" };
         const string TagPattern = @"[A-Za-z0-9](?:[A-Za-z0-9._+-]{0,58}[A-Za-z0-9])?";
         static readonly Regex Id = new Regex("^eng:(vodka|c[0-9]{1,4}):(" + TagPattern + ")$");
@@ -111,7 +111,7 @@ namespace Pasttelito
         }
 
         /// A version's receipt (its lines), or null: not a folder of an engine's.
-        static string[] ReceiptOf(string dir)
+        internal static string[] ReceiptOf(string dir)
         {
             if (string.IsNullOrEmpty(dir)) return null;
             try
@@ -170,7 +170,7 @@ namespace Pasttelito
             return list;
         }
 
-        internal static string CacheDir(string key) { return key == "larp" ? Path.Combine(Game.LarpHome, "cache") : Path.Combine(Root, key, "cache"); }
+        internal static string CacheDir(string key) { return key == "larp" ? Path.Combine(Game.LarpHome, LarpVersions.CacheName) : Path.Combine(Root, key, "cache"); }
 
         /// The names (no ".exe") of every engine's program here, and of the known ones: what "the game is open" looks for.
         internal static HashSet<string> ProcessNames()
@@ -266,6 +266,7 @@ namespace Pasttelito
                 f.Bytes = Asset(best, variant).ZipSize;
             }
             catch (LarpVersions.RateLimited e) { f.Error = e.Message; }
+            catch (LarpVersions.Blocked e) { f.Error = e.Message; }
             catch (Exception e) { f.Error = L.T("No se pudo consultar GitHub: ", "GitHub could not be reached: ") + e.Message; }
             finally { LarpVersions.SaveCache(); }
             return f;
@@ -420,13 +421,13 @@ namespace Pasttelito
                 Directory.Move(from, Path.Combine(pack, "bin"));
             }
             else pack = Path.GetDirectoryName(from);
-            string bin = Path.Combine(pack, "bin"), ours = Path.Combine(LarpVersions.Bundled, "bin");
+            string bin = Path.Combine(pack, "bin"), ours = Path.Combine(LarpVersions.Support, "bin");
             // Its own launcher is not used, and it would keep its data elsewhere: left out.
             foreach (string other in Directory.GetFiles(bin, "*launcher*.exe")) File.Delete(other);
             Direct3D(Path.Combine(bin, name), bin, ours);
             foreach (string dll in new[] { "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" })
                 if (!File.Exists(Path.Combine(bin, dll)) && File.Exists(Path.Combine(ours, dll))) File.Copy(Path.Combine(ours, dll), Path.Combine(bin, dll));
-            // The mod menus as the player has them: from the version of this engine used last, else the larp in use, else the included one.
+            // The mod menus as the player has them: from the version of this engine used last, else the larp in use, else the launcher's.
             string mods = Path.Combine(pack, "mods"), had = ModsFrom(e);
             if (had != null)
             {
@@ -447,6 +448,18 @@ namespace Pasttelito
             catch (Exception) { if (Directory.Exists(old) && !Directory.Exists(dest)) Directory.Move(old, dest); throw; }
         }
 
+        /// For a new larp: the menus of the version in use (an added folder's are the player's business), else the included larp's, else the launcher's.
+        internal static string ModsForLarp()
+        {
+            foreach (string id in new[] { LarpVersions.Active, "bundled" })
+            {
+                if (id.StartsWith("custom:") || !LarpVersions.Installed(id)) continue;
+                string mods = Path.Combine(LarpVersions.PathFor(id), "mods");
+                if (Directory.Exists(mods)) return mods;
+            }
+            return LarpVersions.FreshMods;
+        }
+
         static string ModsFrom(Engine e)
         {
             var ids = new List<string> { LarpVersions.Config == null ? "" : LarpVersions.Config.Get("EngineLast." + e.Key, "") };
@@ -459,7 +472,8 @@ namespace Pasttelito
                 string mods = Path.Combine(LarpVersions.PathFor(id), "mods");
                 if (Directory.Exists(mods)) return mods;
             }
-            return null;
+            string fresh = LarpVersions.FreshMods;
+            return Directory.Exists(fresh) ? fresh : null;
         }
 
         /// The emulator's .exe in an unpacked package: x64, with larp's data and cache variables in it; never a launcher or installer.
@@ -487,7 +501,7 @@ namespace Pasttelito
             return fit[0];
         }
 
-        /// Microsoft's Direct3D 12 runtime the program asks for (its D3D12SDKVersion): its own, else the included larp's when it is the same one.
+        /// Microsoft's Direct3D 12 runtime the program asks for (its D3D12SDKVersion): its own, else the launcher's when it is the same one.
         static void Direct3D(string exe, string bin, string ours)
         {
             long want = Pe.Dword(exe, "D3D12SDKVersion");
@@ -515,7 +529,7 @@ namespace Pasttelito
         {
             string[] r = ReceiptOf(dir);
             if (r == null) return;
-            string bin = Path.Combine(dir, "bin"), ours = Path.Combine(LarpVersions.Bundled, "bin");
+            string bin = Path.Combine(dir, "bin"), ours = Path.Combine(LarpVersions.Support, "bin");
             if (!Directory.Exists(Path.Combine(bin, "dlss"))) env["LARP_DLSS_PATH"] = Path.Combine(ours, "dlss");
             if (!Directory.Exists(Path.Combine(bin, "fsr"))) env["LARP_FSR_PATH"] = Path.Combine(ours, "fsr");
             // larp looks for mods\ above bin\; an engine whose program was at the top of its package, beside it.

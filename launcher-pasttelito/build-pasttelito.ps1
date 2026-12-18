@@ -1,11 +1,12 @@
 # Builds "ItsNotPasttelito VI.exe" with the C# compiler of the .NET Framework that every Windows 10/11
 # has (no SDK, nothing downloaded). Output: target\pasttelito\ beside this folder's repository root.
 #   powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 [-Larp <Larp folder>] [-Version 1.0.0] [-Repo owner/name] [-Package]
-# -Larp: the "Larp" folder of larp's official FULL package (bin\larp.exe, bin\dlss, bin\fsr, README.txt...),
-#   copied to target\pasttelito\larp\ without data, cache, logs, game-dir.txt, options.ini nor the .cmd files.
+# -Larp: the unpacked folder of larp's official package (larp-more-better, the one with bin\). larp itself is not copied (the player downloads the engine
+#   in the launcher): only the NVIDIA, AMD and Microsoft files of its bin\ that other engines need and do not bring
+#   (dlss, fsr, D3D12 and the C++ runtime), to target\pasttelito\engine-files\bin\.
 # -Version: the launcher's version (the GitHub release's tag must be the same, e.g. v1.0.1).
 # -Repo: the GitHub repository the launcher looks for updates in ("owner/name"; empty: no updates).
-# -ModMenu: the folder build-modmenu.ps1 made (ViceHook.dll, plugins\, licenses\), copied to larp\mods\.
+# -ModMenu: the folder build-modmenu.ps1 made (ViceHook.dll, plugins\, licenses\), copied to engine-files\menu\.
 # -Package: also the zip to attach to the GitHub release (target\pasttelito-release\ItsNotPasttelito-VI-<version>.zip).
 param([string]$Larp = '', [string]$ModMenu = '', [string]$Version = '1.0.0', [string]$Repo = '', [switch]$Package)
 $ErrorActionPreference = 'Stop'
@@ -90,28 +91,27 @@ if (Test-Path -LiteralPath $avatars) {
 $cscArgs += "/resource:$(Join-Path $here 'legacy-sha256.txt'),Pasttelito.legacy"
 & $csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
-$larpOut = Join-Path $out 'larp'
+$filesOut = Join-Path $out 'engine-files'
+$needed = 'dlss\nvngx_dlss.dll', 'dlss\nvngx_dlssd.dll', 'dlss\nvngx_dlssg.dll',
+    'fsr\amd_fidelityfx_loader_dx12.dll', 'fsr\amd_fidelityfx_upscaler_dx12.dll', 'fsr\amd_fidelityfx_framegeneration_dx12.dll',
+    'D3D12\D3D12Core.dll', 'D3D12\d3d12SDKLayers.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'
 if ($Larp) {
-    # larp's package as it comes, without what each user's own run makes or sets (the launcher gives
-    # larp its own data, cache and logs folders, and its choices, at every start).
-    $from = (Resolve-Path -LiteralPath $Larp).Path.TrimEnd('\')
-    if (-not (Test-Path (Join-Path $from 'bin\larp.exe'))) { throw "-Larp: no bin\larp.exe in $from" }
-    if (Test-Path $larpOut) { Remove-Item -Recurse -Force $larpOut }
-    New-Item -ItemType Directory -Force $larpOut | Out-Null
-    $skipDirs = 'data', 'cache', 'logs'
-    $skipFiles = 'game-dir.txt', 'options.ini'
-    foreach ($item in Get-ChildItem -LiteralPath $from -Force) {
-        if ($item.PSIsContainer -and $skipDirs -contains $item.Name.ToLowerInvariant()) { continue }
-        if (-not $item.PSIsContainer -and ($skipFiles -contains $item.Name.ToLowerInvariant() -or $item.Extension -ieq '.cmd')) { continue }
-        Copy-Item -LiteralPath $item.FullName -Destination $larpOut -Recurse -Force
+    $from = Join-Path (Resolve-Path -LiteralPath $Larp).Path.TrimEnd('\') 'bin'
+    if (Test-Path $filesOut) { Remove-Item -Recurse -Force $filesOut }
+    foreach ($f in $needed) {
+        $file = Join-Path $from $f
+        if (-not (Test-Path -LiteralPath $file)) { throw "-Larp: no $f in $from" }
+        $to = Join-Path $filesOut "bin\$f"
+        New-Item -ItemType Directory -Force (Split-Path $to -Parent) | Out-Null
+        Copy-Item -LiteralPath $file -Destination $to
     }
-    Write-Host "larp copied beside it: $larpOut"
+    Write-Host "engine files copied beside it: $filesOut"
 }
 if ($ModMenu) {
-    # The optional mod menu: larp loads mods\ViceHook.dll itself, ViceHook loads mods\plugins\*.asi.
+    # The optional mod menu, copied into each engine the player installs: the engine loads mods\ViceHook.dll itself, ViceHook loads mods\plugins\*.asi.
     $mfrom = (Resolve-Path -LiteralPath $ModMenu).Path.TrimEnd('\')
     if (-not (Test-Path (Join-Path $mfrom 'ViceHook.dll')) -or -not (Test-Path (Join-Path $mfrom 'plugins\Kerosene.asi'))) { throw "-ModMenu: no ViceHook.dll or plugins\Kerosene.asi in $mfrom" }
-    $modsOut = Join-Path $larpOut 'mods'
+    $modsOut = Join-Path $filesOut 'menu'
     if (Test-Path $modsOut) { Remove-Item -Recurse -Force $modsOut }
     New-Item -ItemType Directory -Force $modsOut | Out-Null
     Copy-Item -Path (Join-Path $mfrom '*') -Destination $modsOut -Recurse -Force
@@ -120,35 +120,35 @@ if ($ModMenu) {
 Write-Host "Built: $exe (version $Version, updates: $(if ($Repo) { $Repo } else { 'none' }))"
 
 if ($Package) {
-    # The zip for the GitHub release: the launcher, larp\, the readme, the licence and THIRD-PARTY.txt.
-    if (-not (Test-Path (Join-Path $larpOut 'bin\larp.exe'))) { throw "-Package needs larp\bin\larp.exe beside the launcher (give -Larp)" }
+    # The zip for the GitHub release: the launcher, engine-files\, the readme, the licence and THIRD-PARTY.txt.
+    foreach ($f in $needed) { if (-not (Test-Path (Join-Path $filesOut "bin\$f"))) { throw "-Package needs engine-files\bin\$f beside the launcher (give -Larp)" } }
     $rel = Join-Path $root 'target\pasttelito-release'
     $stage = Join-Path $rel "ItsNotPasttelito-VI-$Version"
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     New-Item -ItemType Directory -Force $stage | Out-Null
     Copy-Item -LiteralPath $exe, (Join-Path $here 'README.md') -Destination $stage
-    Copy-Item -LiteralPath $larpOut -Destination $stage -Recurse
+    Copy-Item -LiteralPath $filesOut -Destination $stage -Recurse
     $license = Join-Path $root 'LICENSE'
     if (-not (Test-Path $license)) { throw "No LICENSE at $license" }
     Copy-Item -LiteralPath $license -Destination $stage
     $third = @(
-        'ItsNotPasttelito VI includes larp in its larp\ folder.',
+        'ItsNotPasttelito VI does not include an engine: larp, Vodka or another is downloaded by the launcher when you choose it.',
         '',
-        'larp (LarpCity) v1.3.1 (commit 01a5913), GPL-3.0-or-later.',
-        'Source code: https://github.com/larpcity/larp/tree/v1.3.1',
-        '',
-        'The NVIDIA (DLSS), AMD (FSR) and Microsoft (D3D12, Visual C++ runtime) DLLs in larp\bin come',
-        "unchanged from larp's official package, each under its own licence."
+        'The NVIDIA (DLSS), AMD (FSR) and Microsoft (D3D12, Visual C++ runtime) DLLs in engine-files\bin come',
+        "unchanged from larp's official package (larp-more-better v0.6.3: https://github.com/larp-more-better/larp-more-better),",
+        'each under its own licence.'
     )
-    if (Test-Path (Join-Path $larpOut 'mods\ViceHook.dll')) {
-        $third += @('', 'The optional mod menu in larp\mods (off by default) is built from source by build-modmenu.ps1:',
-            '  ViceHook (MIT) - https://github.com/0x000NULL/vicehook (larp-support branch of https://github.com/ACDevkit/vicehook),',
-            '  Kerosene (MIT) - https://github.com/ACDevkit/Kerosene, MinHook (BSD-2-Clause) - https://github.com/TsudaKageyu/minhook.',
-            '  Their licences and third-party notes: larp\mods\licenses\.')
+    if (Test-Path (Join-Path $filesOut 'menu\ViceHook.dll')) {
+        $third += @('', 'The optional mod menu in engine-files\menu (off by default), put together by build-modmenu.ps1:',
+            '  ViceHook (MIT) - https://github.com/0x000NULL/vicehook (larp-support branch of https://github.com/ACDevkit/vicehook), built from source,',
+            '  Kerosene (MIT) - https://github.com/ACDevkit/Kerosene, its official release unchanged, MinHook (BSD-2-Clause) - https://github.com/TsudaKageyu/minhook.',
+            '  Their licences and third-party notes: engine-files\menu\licenses\.')
     }
     $third = $third -join "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage 'THIRD-PARTY.txt'), $third + "`r`n")
     $zip = Join-Path $rel "ItsNotPasttelito-VI-$Version.zip"
+    # (The updater up to 1.0.15 leaves out everything under a folder called mods: none may be in the package.)
+    if (Get-ChildItem -Recurse -Directory $stage | Where-Object { $_.Name -eq 'mods' }) { throw 'a folder called mods is in the package' }
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)

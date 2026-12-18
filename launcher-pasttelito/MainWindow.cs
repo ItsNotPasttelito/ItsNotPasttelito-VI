@@ -315,33 +315,25 @@ namespace Pasttelito
 
         bool GameReady
         {
-            get { string why; return Game.IsGameFolder(s.GameDir, out why) && Game.HasLarp; }
+            get { return GameFound && Game.HasLarp; }
+        }
+
+        bool GameFound
+        {
+            get { string why; return Game.IsGameFolder(s.GameDir, out why); }
         }
 
         void Refresh()
         {
             string why;
             bool gameOk = Game.IsGameFolder(s.GameDir, out why);
-            if (!gameOk || !Game.HasLarp)
-            {
-                overlaySetup.Visibility = Visibility.Visible;
-                if (gameOk)
-                {
-                    setupError.Text = L.T("Falta larp junto al launcher (" + Game.LarpExe + "). Descarga el paquete completo de ItsNotPasttelito VI y descomprímelo entero, con su carpeta larp.",
-                                          "larp is missing beside the launcher (" + Game.LarpExe + "). Get the whole ItsNotPasttelito VI package and unpack all of it, with its larp folder.");
-                    setupError.Visibility = Visibility.Visible;
-                }
-            }
-            else
-            {
-                overlaySetup.Visibility = Visibility.Collapsed;
-                setupError.Visibility = Visibility.Collapsed;
-            }
+            overlaySetup.Visibility = gameOk ? Visibility.Collapsed : Visibility.Visible;
+            if (gameOk) setupError.Visibility = Visibility.Collapsed;
 
             var info = TitleInfo.Read(s.GameDir);
             gameName.Text = info.Name.Length > 0 ? info.Name : L.T("Tu juego", "Your game");
             string larp = Game.LarpVersion;
-            gameSub.Text = "Xbox Series" + (info.Version.Length > 0 ? "  ·  v" + info.Version : "") + "  ·  " + Engines.Active.Name + (larp.Length > 0 ? " v" + larp : "")
+            gameSub.Text = "Xbox Series" + (info.Version.Length > 0 ? "  ·  v" + info.Version : "") + "  ·  " + (Game.HasLarp ? Engines.Active.Name + (larp.Length > 0 ? " v" + larp : "") : L.T("sin motor", "no engine"))
                          + (PlayTimeText().Length > 0 ? "  ·  " + PlayTimeText() : "");
             gameSub.ToolTip = LastPlayedText().Length > 0 ? LastPlayedText() : null;
             artBg.Source = Picture(Game.Art(s, "xbs_splash.png"), 1920) ?? Resource("Pasttelito.icon.png");
@@ -436,7 +428,7 @@ namespace Pasttelito
             if (compiling) { btnPlay.Content = L.T("COMPILANDO…", "MAKING SHADERS…"); btnPlay.IsEnabled = false; }
             else if (running) { btnPlay.Content = L.T("EN JUEGO", "PLAYING"); btnPlay.IsEnabled = false; }
             else if (Starting) { btnPlay.Content = L.T("ABRIENDO…", "STARTING…"); btnPlay.IsEnabled = false; }
-            else { btnPlay.Content = L.T("JUGAR", "PLAY"); btnPlay.IsEnabled = GameReady && !Migration.Busy; }
+            else { btnPlay.Content = L.T("JUGAR", "PLAY"); btnPlay.IsEnabled = GameFound && !Migration.Busy; }
             linkStop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -507,7 +499,9 @@ namespace Pasttelito
 
         void Play()
         {
-            if (versionBusy || running || compiling || !GameReady || Migration.Busy || CacheInUse() || OtherGame()) return;
+            if (WelcomeShown || versionBusy || running || compiling || !GameFound || Migration.Busy || CacheInUse()) return;
+            if (!Game.HasLarp) { AskForEngine(); return; }
+            if (OtherGame()) return;
             if (s.Get("FirstPlayNotice", "") != "1")
             {
                 // Once: what to expect, and where the settings are now.
@@ -541,11 +535,11 @@ namespace Pasttelito
         static string NoticeText { get { return
                 L.T("• La primera vez el juego compila sus shaders: larp lo prepara en el menú y las cargas son lentas. Las siguientes veces va mucho más rápido.\n\n" +
                     "• Dentro del juego: F10 abre los ajustes (resolución, DLSS o FSR, frame gen, idioma del juego…), F9 el panel de rendimiento y F7 la primera persona.\n\n" +
-                    "• Teclado y ratón funcionan solos. Para cambiar teclas, copia controls.example.ini como controls.ini en la carpeta larp del launcher.\n\n" +
+                    "• Teclado y ratón funcionan solos. Para cambiar teclas, edita bindings.ini (controls.ini en el larp 1.3.1 y anteriores) en la carpeta del motor (Ajustes > Motor del juego).\n\n" +
                     "• Algunas escenas pueden ir lentas o verse mal un momento, según tus componentes. El launcher te avisa de cada actualización; ayuda en nuestro Discord (Ajustes → Comunidad).",
                     "• The first time, the game makes its shaders: larp prepares them at the menu and loads are slow. Later starts are much faster.\n\n" +
                     "• In the game: F10 opens the settings (resolution, DLSS or FSR, frame gen, the game's language…), F9 the performance panel and F7 first person.\n\n" +
-                    "• Keyboard and mouse work out of the box. To change keys, copy controls.example.ini as controls.ini in the launcher's larp folder.\n\n" +
+                    "• Keyboard and mouse work out of the box. To change keys, edit bindings.ini (controls.ini in larp 1.3.1 and earlier) in the engine's folder (Settings > Game engine).\n\n" +
                     "• Some scenes may be slow or look wrong for a moment, depending on your parts. The launcher tells you of every update; help on our Discord (Settings → Community).");
             } }
 
@@ -1529,8 +1523,8 @@ namespace Pasttelito
             Note(L.T("F10 abre los ajustes de larp: resolución, DLSS o FSR y su modo, frame gen, Reflex, idioma del juego y más. Se aplican al momento y larp los guarda en su carpeta de datos (data\\7952987A\\settings.ini); el launcher solo los cambia si importas ajustes o los restableces.",
                      "F10 opens larp's settings: resolution, DLSS or FSR and its mode, frame gen, Reflex, the game's language and more. They apply at once and larp keeps them in its data folder (data\\7952987A\\settings.ini); the launcher only changes them if you import or reset settings."), null);
             Note(L.T("F9: panel de rendimiento.  F7: vista en primera persona.", "F9: performance panel.  F7: first-person view."), null);
-            Note(L.T("Teclado y ratón funcionan solos. Para cambiar las teclas: copia controls.example.ini como controls.ini en la carpeta de la versión de larp que usas y edítalo:\n",
-                     "Keyboard and mouse work out of the box. To change keys: copy controls.example.ini as controls.ini in the folder of the larp version you use and edit it:\n") + Game.LarpDir, null);
+            Note(L.T("Teclado y ratón funcionan solos. Para cambiar las teclas, edita bindings.ini (controls.ini en el larp 1.3.1 y anteriores) en la carpeta del motor que usas (en larp 1.x: copia controls.example.ini como controls.ini):\n",
+                     "Keyboard and mouse work out of the box. To change keys, edit bindings.ini (controls.ini in larp 1.3.1 and earlier) in the folder of the engine you use (larp 1.x: copy controls.example.ini as controls.ini):\n") + Game.LarpDir, null);
             var larpRow = new WrapPanel();
             larpRow.Children.Add(SmallButton(L.T("Abrir la carpeta del motor", "Open the engine's folder"), () => OpenFolder(Game.LarpDir, false)));
             settingsBody.Children.Add(larpRow);
@@ -1539,10 +1533,10 @@ namespace Pasttelito
         void Folders()
         {
             PathRow(L.T("Juego", "Game"), s.GameDir, L.T("Cambiar", "Change"), () => { PickGame(); BuildSettingsLater(); });
-            PathRow(L.T("Motor en uso", "Engine in use") + " (" + Engines.ActiveLabel + ")", Game.HasLarp ? Game.LarpDir : L.T("Falta: ", "Missing: ") + Game.LarpExe, L.T("Abrir", "Open"), () => OpenFolder(Game.LarpDir, false));
+            PathRow(L.T("Motor en uso", "Engine in use") + " (" + Engines.ActiveLabel + ")", Game.HasLarp ? Game.LarpDir : L.T("Ninguno todavía", "None yet"), L.T("Abrir", "Open"), () => OpenFolder(Game.LarpDir, false));
             PathRow(L.T("Partidas y ajustes del juego", "Saves and game settings"), s.DataDir, L.T("Abrir", "Open"), () => OpenFolder(s.DataDir, true));
             var copyRow = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
-            copyRow.Children.Add(SmallButton(L.T("Copiar partidas de VIctory-NVIDIA o larp…", "Copy saves from VIctory-NVIDIA or larp…"), CopySavesFromSettings));            settingsBody.Children.Add(copyRow);
+            copyRow.Children.Add(SmallButton(L.T("Copiar partidas de Vodka, VIctory-NVIDIA o larp…", "Copy saves from Vodka, VIctory-NVIDIA or larp…"), CopySavesFromSettings));            settingsBody.Children.Add(copyRow);
             // The engine in use first, then the others that have made some.
             var engines = new List<Engine> { Engines.Active, Engines.Larp, Engines.Vodka };
             engines.AddRange(Engines.Custom(s));
@@ -1593,11 +1587,10 @@ namespace Pasttelito
 
         void About()
         {
-            string larp = Game.LarpVersionIn(LarpVersions.Bundled);
             settingsBody.Children.Add(new TextBlock { Text = "ItsNotPasttelito VI", FontSize = 22, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 0, 2) });
-            Note(L.T("Versión ", "Version ") + Version + "  ·  larp " + (larp.Length > 0 ? "v" + larp : "?") + "  ·  GPL-3.0", null);
-            Note(L.T("Un launcher gratuito y de código abierto para jugar a GTA VI en PC con larp (larpcity/larp): lo instala, lo configura, lo mantiene al día y cuida de tus partidas, para que solo tengas que pulsar Jugar.",
-                     "A free, open-source launcher to play GTA VI on PC with larp (larpcity/larp): it installs it, sets it up, keeps it up to date and looks after your saves, so all you do is press Play."), null);
+            Note(L.T("Versión ", "Version ") + Version + (Game.HasLarp ? "  ·  " + Engines.ActiveLabel : "") + "  ·  GPL-3.0", null);
+            Note(L.T("Un launcher gratuito y de código abierto para jugar a GTA VI en PC con el motor que elijas (larp, Vodka u otro): lo descarga, lo configura, lo mantiene al día y cuida de tus partidas, para que solo tengas que pulsar Jugar.",
+                     "A free, open-source launcher to play GTA VI on PC with the engine you choose (larp, Vodka or another): it downloads it, sets it up, keeps it up to date and looks after your saves, so all you do is press Play."), null);
 
             Header(L.T("Apóyanos", "Support us"));
             Note(L.T("Lo mejor que puedes hacer por el proyecto es darle una estrella en GitHub: es gratis, tarda un segundo y ayuda a que más gente lo encuentre. Si encuentras un fallo, cuéntanoslo en Discord.",
@@ -1611,8 +1604,8 @@ namespace Pasttelito
             settingsBody.Children.Add(support);
 
             Header(L.T("Aviso legal", "Legal"));
-            Note(L.T("No incluye el juego ni nada suyo: usa tu propia copia. Los archivos de NVIDIA (DLSS), AMD (FSR) y Microsoft que hay en la carpeta larp vienen tal cual del paquete oficial de larp, cada uno con su licencia.",
-                     "It includes no game and nothing of it: it uses your own copy. The NVIDIA (DLSS), AMD (FSR) and Microsoft files in the larp folder come as they are from larp's official package, each under its licence."), null);
+            Note(L.T("No incluye el juego ni nada suyo: usa tu propia copia. Los archivos de NVIDIA (DLSS), AMD (FSR) y Microsoft que hay en la carpeta engine-files vienen tal cual del paquete oficial de larp, cada uno con su licencia.",
+                     "It includes no game and nothing of it: it uses your own copy. The NVIDIA (DLSS), AMD (FSR) and Microsoft files in the engine-files folder come as they are from larp's official package, each under its licence."), null);
         }
 
         string BudgetCheck()
@@ -1861,6 +1854,7 @@ namespace Pasttelito
         {
             if (view == "settings") OpenSettings();
             else if (view == "profiles") ShowProfilePicker();
+            else if (view == "no-engine") Play();
             else if (view == "editor") ShowProfileEditor(CurrentProfile(), true);
             else if (view.StartsWith("settings:"))
             {
@@ -1915,7 +1909,7 @@ namespace Pasttelito
             else if (view == "vodka-offer") AskVodka(() => { });
             else if (view == "language") AskLanguage();
             else if (view == "copy-saves")
-                AskCopySaves(new Migration.Source { Data = Path.Combine(Game.VictoryNvidiaHome, "data") },
+                AskCopySaves(new Migration.Source { Data = @"C:\Users\Player\AppData\Roaming\app.skuza.vodka\data", IsVodka = true }, new Migration.Source { Data = Path.Combine(Game.VictoryNvidiaHome, "data") },
                              new Migration.Source { Data = @"C:\Users\you\Downloads\Larp\data", IsLarp = true }, () => { });
             else if (view == "notes" || view == "notes-end")
             {

@@ -127,6 +127,13 @@ namespace Pasttelito
         /// larp's version, from the package's BUILD.txt ("larp v1.1.8 [...]" up to 1.1.8, "Larp Community Enhanced Fork v1.1.12 [...]", "LarpCity v1.3.0 [...]" since 1.3.0), or "".
         public static string LarpVersion { get { return LarpVersionIn(LarpDir); } }
 
+        /// A larp package's BUILD.txt: at its top, or in bin\ (larp-more-better since 0.7.0).
+        internal static string BuildFile(string dir)
+        {
+            string top = Path.Combine(dir, "BUILD.txt");
+            return File.Exists(top) ? top : Path.Combine(dir, "bin", "BUILD.txt");
+        }
+
         /// The same, of the larp package in `dir` (its BUILD.txt), or "".
         public static string LarpVersionIn(string dir)
         {
@@ -134,7 +141,10 @@ namespace Pasttelito
             if (engine != null) return engine;
             try
             {
-                string f = Path.Combine(dir, "BUILD.txt");
+                // larp-more-better says it in a line of its own ("version=v0.6.3").
+                string line = LarpVersions.BuildLine(dir, "version").TrimStart('v', 'V');
+                if (Regex.IsMatch(line, @"^[0-9]+\.[0-9][0-9A-Za-z.\-]{0,40}$")) return line;
+                string f = BuildFile(dir);
                 if (!File.Exists(f) || new FileInfo(f).Length > 65536) return "";
                 // "LarpCity v1.3.0 - Windows NVIDIA (FULL)" since 1.3.0 (larpcity/larp).
                 Match m = Regex.Match(File.ReadAllText(f), @"\blarp(?:city)?\b[^\r\n]*?\bv([0-9]+\.[0-9][0-9A-Za-z.\-]*)", RegexOptions.IgnoreCase);
@@ -331,6 +341,7 @@ namespace Pasttelito
             }
             string bin = Path.Combine(LarpDir, "bin");
             Engines.Vars(env, LarpDir);
+            LarpDefaults.Vars(env, LarpDir, s.Console == "series-s", s.CacheDir, Engines.F10In(Path.Combine(s.DataDir, "7952987A")));
             env["LARP_CACHE_DIR"] = s.CacheDir;
             env["LARP_DATA_DIR"] = s.DataDir;
             env["LARP_FRAME_RATE"] = s.FrameRate.ToString();
@@ -357,7 +368,7 @@ namespace Pasttelito
             s.Sanitize();
             string title = TitlePath(s);
             if (!File.Exists(title)) throw new InvalidOperationException(L.T("No se encuentra el juego: ", "The game is not found: ") + title);
-            if (!HasLarp) throw new InvalidOperationException(L.T("Falta larp junto al launcher: ", "larp is missing beside the launcher: ") + LarpExe);
+            if (!HasLarp) throw new InvalidOperationException(L.T("No hay ningún motor instalado. Elige uno en Ajustes > Motor del juego.", "No engine is installed. Choose one in Settings > Game engine."));
             string problem = LarpHomeProblem();
             if (problem != null) throw new InvalidOperationException(problem);
             MergeLogs(s);

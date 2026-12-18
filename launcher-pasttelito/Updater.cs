@@ -1,6 +1,6 @@
 // ItsNotPasttelito VI - updates from the repository's GitHub releases.
 // The newest release (api.github.com/repos/<repo>/releases/latest) has a zip with the program
-// files (the launcher, its larp folder, ...). Updating: download it (checked against the SHA-256
+// files (the launcher, its engine-files folder, ...). Updating: download it (checked against the SHA-256
 // GitHub publishes for it), unpack it beside, put the running launcher aside (Windows lets a
 // running exe be renamed), copy the new files over the program's folder, start the new launcher
 // and close. Settings, saves, shaders and logs live outside the program's folder

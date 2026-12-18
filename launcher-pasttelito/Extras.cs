@@ -866,7 +866,7 @@ namespace Pasttelito
         {
             string text = NotesText(e.Notes);
             if (text.Length == 0) text = L.T("Esta versión no trae notas.", "This release has no notes.");
-            string url = e.Url != null && e.Url.StartsWith("https://github.com/larpcity/", StringComparison.Ordinal) ? e.Url : null;
+            string url = e.Url != null && e.Url.StartsWith("https://github.com/larp-more-better/", StringComparison.Ordinal) ? e.Url : null;
             Ask(L.T("Novedades de larp ", "What's new in larp ") + e.Tag.TrimStart('v', 'V'),
                 L.T("(Escritas por larp, en inglés)\n\n", "") + text,
                 L.T("Cerrar", "Close"), url != null ? L.T("Ver en GitHub", "Open on GitHub") : null,

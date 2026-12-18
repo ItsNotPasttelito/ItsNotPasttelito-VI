@@ -49,15 +49,15 @@ namespace Pasttelito
                      "The engine is the emulator that opens the game. Change it whenever you want: your saves are the same in all of them, and a copy is kept before you play with another one."), null);
             var picks = new WrapPanel { Margin = new Thickness(0, 8, 0, 2) };
             foreach (string[] p in new[] {
-                new[] { "larp", "larp", "El de siempre, incluido", "The usual one, included" },
+                new[] { "larp", "larp", "larp-more-better", "larp-more-better" },
                 new[] { "vodka", "Vodka", "Derivado de larp, se descarga", "Comes from larp, downloaded" },
                 new[] { "custom", L.T("Personalizado", "Custom"), "Cualquier repo de GitHub", "Any GitHub repository" } })
             {
                 string id = p[0];
-                bool on = id == (active.Custom ? "custom" : active.Key);
+                bool on = Game.HasLarp && id == (active.Custom ? "custom" : active.Key);
                 var content = new StackPanel { MinWidth = 150 };
                 content.Children.Add(new TextBlock { Text = p[1] + (on ? "  ✓" : ""), FontSize = 17, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center });
-                content.Children.Add(new TextBlock { Text = on ? L.T("En uso", "In use") : L.T(p[2], p[3]), FontSize = 11.5, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center });
+                content.Children.Add(new TextBlock { Text = on ? L.T("En uso", "In use") + (id == "larp" && !LarpVersions.Earlier(Game.LarpDir) ? " · larp-more-better" : "") : L.T(p[2], p[3]), FontSize = 11.5, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center });
                 var rb = new RadioButton { Content = content, GroupName = "engine", IsChecked = id == EngineView, Padding = new Thickness(12, 8, 12, 8) };
                 System.Windows.Automation.AutomationProperties.SetName(rb, p[1]);
                 rb.Style = (Style)w.FindResource("Pill");
@@ -66,11 +66,14 @@ namespace Pasttelito
             }
             settingsBody.Children.Add(picks);
             var now = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
-            now.Children.Add(new TextBlock { Text = L.T("Juegas con: ", "You play with: ") + Engines.ActiveLabel, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) });
+            now.Children.Add(new TextBlock { Text = Game.HasLarp ? L.T("Juegas con: ", "You play with: ") + Engines.ActiveLabel : L.T("Todavía no hay ningún motor: elige uno y descarga su versión recomendada.", "There is no engine yet: choose one and download its recommended version."), FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) });
             if (!active.IsLarp) now.Children.Add(Act(L.T("Volver a larp", "Back to larp"), BackToLarp, VersionIdle()));
             settingsBody.Children.Add(now);
 
-            if (EngineView == "larp") { SubHeader(L.T("VERSIONES DE LARP", "LARP VERSIONS")); VersionSettings(); }
+            if (EngineView == "larp") { SubHeader(L.T("VERSIONES DE LARP (LARP-MORE-BETTER)", "LARP VERSIONS (LARP-MORE-BETTER)"));
+                Note(L.T("larp se descarga de larp-more-better, tal como lo publica su autor. Hay un solo paquete para Windows, que sirve para NVIDIA y AMD.",
+                         "larp is downloaded from larp-more-better, as its author publishes it. There is one package for Windows, for NVIDIA and AMD."), null);
+                VersionSettings(); }
             else if (EngineView == "vodka") EnginePage(Engines.Vodka);
             else CustomPage();
         }
@@ -78,7 +81,10 @@ namespace Pasttelito
         void BackToLarp()
         {
             string last = s.Get("EngineLast.larp", "bundled");
-            UseVersion(LarpVersions.Installed(last) && !Engines.IsId(last) ? last : "bundled");
+            if (!LarpVersions.Installed(last) || Engines.IsId(last)) last = LarpVersions.Local().FirstOrDefault(LarpVersions.Installed);
+            if (last != null) { UseVersion(last); return; }
+            engineView = "larp";   // none on this PC: its page, to download one
+            BuildSettingsLater();
         }
 
         void CustomPage()
@@ -202,8 +208,9 @@ namespace Pasttelito
                 {
                     Exception x = t.Exception.GetBaseException();
                     st.Failed = manual;
+                    if (x is LarpVersions.Blocked) st.List = new List<LarpVersions.Entry>();   // (none of them can be downloaded)
                     if (!manual) st.Asked = false;   // (its page asks again by itself)
-                    if (manual) st.Status = x is LarpVersions.RateLimited ? x.Message
+                    if (manual) st.Status = x is LarpVersions.RateLimited || x is LarpVersions.Blocked ? x.Message
                         : string.Format(L.T("No se pudo consultar GitHub ({0}). Comprueba tu conexión y vuelve a intentarlo.\nDetalle: ", "GitHub ({0}) could not be reached. Check your connection and try again.\nDetails: "), e.Repo) + x.Message;
                 }
                 else
@@ -252,10 +259,10 @@ namespace Pasttelito
             bool idle = VersionIdle();
             SubHeader(string.Format(L.T("VERSIONES DE {0}", "{0} VERSIONS"), e.Name.ToUpperInvariant()));
             if (!e.Custom)
-                Note(L.T("Vodka es un proyecto aparte, hecho a partir de larp (skuza-oss/vodka). Puede dar más FPS según tu PC, pero es más nuevo y saca versiones muy seguido: si algo va mal, vuelve a larp con un clic.",
-                         "Vodka is a separate project made from larp (skuza-oss/vodka). It may give more FPS depending on your PC, but it is newer and releases very often: if something goes wrong, go back to larp with one click."), null);
+                Note(L.T("Vodka es un proyecto aparte, hecho a partir de larp (skuza-oss/vodka). Puede dar más FPS según tu PC, pero es más nuevo y saca versiones muy seguido: si algo va mal, aquí mismo puedes cambiar a larp.",
+                         "Vodka is a separate project made from larp (skuza-oss/vodka). It may give more FPS depending on your PC, but it is newer and releases very often: if something goes wrong, you can change to larp right here."), null);
             if (LarpVersions.Requested != LarpVersions.Active && Engines.KeyOf(LarpVersions.Requested) == e.Key)
-                Note(L.T("⚠ La versión elegida ya no está (se borró o se movió su carpeta): se usa la de larp incluida.", "⚠ The chosen version is gone (its folder was deleted or moved): the included larp is used."), null).Foreground = new SolidColorBrush(Orange);
+                Note(L.T("⚠ La versión elegida ya no está (se borró o se movió su carpeta): elige otra.", "⚠ The chosen version is gone (its folder was deleted or moved): choose another."), null).Foreground = new SolidColorBrush(Orange);
 
             var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
             Button find = SmallButton(st.Busy ? L.T("Buscando…", "Looking…") : L.T("Buscar versiones", "Find releases"), () => SearchEngine(e, true));
@@ -506,6 +513,7 @@ namespace Pasttelito
         void ForgetCacheSizes()
         {
             foreach (EngineState st in engineStates.Values) st.CacheBytes = -1;
+            cacheGen++; cacheBytes = -1;
             if (overlaySettings.IsVisible) BuildSettingsLater();
         }
 

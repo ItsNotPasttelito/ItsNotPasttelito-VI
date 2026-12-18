@@ -17,6 +17,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -192,6 +193,8 @@ namespace Pasttelito
                 }
                 if (stillClosed != null && !stillClosed()) throw new GameOpenException();
                 string tmp = to + ".copying";
+                // (Through a link a part of the origin could be this very folder: then nothing is cleared.)
+                if (Directory.Exists(tmp) && Parts(fromData).Any(p => (LinkOnTheWay(Path.GetFullPath(p)) ?? LinkInside(p)) != null)) throw new IOException("a copy cut short is there and the origin has a link: " + tmp);
                 if (Directory.Exists(tmp) && !SafeDelete(tmp, true, null)) throw new IOException("a copy cut short could not be cleared: " + tmp);
                 CopyTree(from, tmp);
                 if (!Same(from, tmp)) throw new IOException("the copy of " + from + " does not match it (a game writing?)");
@@ -518,7 +521,8 @@ namespace Pasttelito
         public sealed class Source
         {
             public string Data;      // <origin>\data
-            public bool IsLarp;      // a larp (else VIctory-NVIDIA)
+            public bool IsLarp;      // a larp
+            public bool IsVodka;     // a Vodka (neither: VIctory-NVIDIA)
         }
 
         /// VIctory-NVIDIA's saves (%LOCALAPPDATA%\victory\data, and VICTORY_HOME's if set), or null.
@@ -543,11 +547,77 @@ namespace Pasttelito
             catch (Exception) { return false; }
         }
 
+        /// The saves beside a vodka.exe (data next to it: a portable one, or one unzipped with its data), or null.
+        public static string VodkaDataIn(string dir)
+        {
+            string best = null;
+            foreach (string sub in new[] { "", "bin" })
+                try
+                {
+                    string at = Path.Combine(dir, sub), data = Path.Combine(at, "data");
+                    if (!File.Exists(Path.Combine(at, "vodka.exe"))) continue;
+                    foreach (string d in new[] { data, Path.Combine(dir, "data") })
+                        if (Elsewhere(d) && HasSaves(d) && (best == null || SavedAt(d) > SavedAt(best))) best = d;
+                }
+                catch (Exception) { }
+            return best;
+        }
+
+        /// Not a folder of this launcher's own.
+        static bool Elsewhere(string data)
+        {
+            try
+            {
+                return !(Path.GetFullPath(data).TrimEnd((char)92) + (char)92).StartsWith(Path.GetFullPath(Settings.Home).TrimEnd((char)92) + (char)92, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// Where Vodka's own launcher keeps the saves: the folder chosen there (paths.dataDir), or its own.
+        static IEnumerable<string> VodkaDataPlaces()
+        {
+            string roaming = Environment.GetEnvironmentVariable("APPDATA");
+            if (string.IsNullOrEmpty(roaming)) roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string own = Path.Combine(roaming, "app.skuza.vodka"), chosen = null;
+            try
+            {
+                string f = Path.Combine(own, "launcher-config.json");
+                if (File.Exists(f) && new FileInfo(f).Length < 1 << 20)
+                {
+                    var config = LarpVersions.Read(File.ReadAllText(f)) as Dictionary<string, object>;
+                    object paths;
+                    if (config != null && config.TryGetValue("paths", out paths) && paths is Dictionary<string, object>) chosen = Updater.Str((Dictionary<string, object>)paths, "dataDir");
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(chosen ?? "", @"^([A-Za-z]:[\\/]|\\\\[^\\/?.])")) chosen = null;   // (a whole path only)
+                }
+            }
+            catch (Exception) { chosen = null; }
+            if (!string.IsNullOrEmpty(chosen)) yield return chosen;
+            yield return Path.Combine(own, "data");
+        }
+
+        static string Newest(List<string> datas, string but)
+        {
+            string best = null;
+            foreach (string d in datas)
+                if ((but == null || !Game.SamePath(d, but)) && (best == null || SavedAt(d) > SavedAt(best))) best = d;
+            return best;
+        }
+
+        /// What step 4 offers: Vodka's newest saves, VIctory-NVIDIA's and larp's (each null if none), in that order.
+        public static Source[] FindAll(double seconds)
+        {
+            var vodkas = new List<string>();
+            foreach (string d in VodkaDataPlaces()) if (Elsewhere(d) && HasSaves(d)) vodkas.Add(d);
+            Source larp = FindLarp(seconds, vodkas);
+            string vodka = Newest(vodkas, null);
+            return new[] { vodka == null ? null : new Source { Data = vodka, IsVodka = true }, FindVictoryNvidia(), larp };
+        }
+
         /// The larp install with the newest saves: larp's own default folder (%LOCALAPPDATA%\larp\data,
         /// where it keeps them without LARP_DATA_DIR), and folders with bin\larp.exe in Downloads,
         /// Desktop, Documents and the launcher's parent folder, three levels down at most, for
-        /// `seconds` at most. Null if none.
-        public static Source FindLarp(double seconds)
+        /// `seconds` at most. Null if none. (The Vodkas with saves met on the way go to `vodkas`.)
+        public static Source FindLarp(double seconds, List<string> vodkas)
         {
             var until = DateTime.UtcNow.AddSeconds(seconds);
             var found = new List<string>();
@@ -568,19 +638,23 @@ namespace Pasttelito
             }
             try { roots.Add(Path.GetDirectoryName(Game.LauncherDir)); } catch (Exception) { }
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string r in roots) Walk(r, 0, until, found, seen);
-            string best = null;
-            foreach (string d in found) if (best == null || SavedAt(d) > SavedAt(best)) best = d;
+            foreach (string r in roots) Walk(r, 0, until, found, seen, vodkas);
+            string best = Newest(found, Newest(vodkas, null));   // (Vodka may be set to larp's folder: offered once, as Vodka's)
             return best == null ? null : new Source { Data = best, IsLarp = true };
         }
 
-        static void Walk(string dir, int depth, DateTime until, List<string> found, HashSet<string> seen)
+        static void Walk(string dir, int depth, DateTime until, List<string> found, HashSet<string> seen, List<string> vodkas)
         {
             if (string.IsNullOrEmpty(dir) || DateTime.UtcNow > until || !seen.Add(dir)) return;
             try
             {
                 if (!Directory.Exists(dir)) return;
                 if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) return;
+                if (File.Exists(Path.Combine(dir, "vodka.exe")) || File.Exists(Path.Combine(dir, @"bin\vodka.exe")))
+                {
+                    string data = VodkaDataIn(dir);
+                    if (data != null) { vodkas.Add(data); return; }
+                }
                 if (IsLarpWithSaves(dir)) { found.Add(Path.Combine(dir, "data")); return; }
                 if (depth >= 3) return;
                 foreach (string d in Directory.EnumerateDirectories(dir))
@@ -588,7 +662,7 @@ namespace Pasttelito
                     if (DateTime.UtcNow > until) return;
                     string name = Path.GetFileName(d);
                     if (name.StartsWith(".") || name.StartsWith("$")) continue;
-                    Walk(d, depth + 1, until, found, seen);
+                    Walk(d, depth + 1, until, found, seen, vodkas);
                 }
             }
             catch (Exception) { }
@@ -726,18 +800,18 @@ namespace Pasttelito
             run();
         }
 
-        /// Step 4 at the start, once, and only if a VIctory-NVIDIA or larp with saves is found.
+        /// Step 4 at the start, once, and only if a Vodka, VIctory-NVIDIA or larp with saves is found.
         void OfferSavesOnce(Action then)
         {
             if (s.Has(Migration.AskedFlag) || Migration.HasSaves(s.DataDir)) { then(); return; }
             s.Set(Migration.AskedFlag, "1");
             SaveQuietly();
             Dispatcher ui = w.Dispatcher;
-            Task.Factory.StartNew(() => new[] { Migration.FindVictoryNvidia(), Migration.FindLarp(6) }).ContinueWith(t => ui.BeginInvoke(new Action(() =>
+            Task.Factory.StartNew(() => Migration.FindAll(6)).ContinueWith(t => ui.BeginInvoke(new Action(() =>
             {
-                Migration.Source[] found = t.Exception == null ? t.Result : new Migration.Source[2];
-                if (found[0] == null && found[1] == null) { then(); return; }
-                AskCopySaves(found[0], found[1], then);
+                Migration.Source[] found = t.Exception == null ? t.Result : new Migration.Source[3];
+                if (found[0] == null && found[1] == null && found[2] == null) { then(); return; }
+                AskCopySaves(found[0], found[1], found[2], then);
             })));
         }
 
@@ -747,32 +821,33 @@ namespace Pasttelito
             Message(L.T("Buscando partidas…", "Looking for saves…"), L.T("Unos segundos.", "A few seconds."));
             dialogYes.IsEnabled = false;
             Dispatcher ui = w.Dispatcher;
-            Task.Factory.StartNew(() => new[] { Migration.FindVictoryNvidia(), Migration.FindLarp(6) }).ContinueWith(t => ui.BeginInvoke(new Action(() =>
+            Task.Factory.StartNew(() => Migration.FindAll(6)).ContinueWith(t => ui.BeginInvoke(new Action(() =>
             {
                 dialogYes.IsEnabled = true;
                 CloseDialog(false);
-                Migration.Source[] found = t.Exception == null ? t.Result : new Migration.Source[2];
-                AskCopySaves(found[0], found[1], () => { Refresh(); BuildSettingsLater(); });
+                Migration.Source[] found = t.Exception == null ? t.Result : new Migration.Source[3];
+                AskCopySaves(found[0], found[1], found[2], () => { Refresh(); BuildSettingsLater(); });
             })));
         }
 
-        /// The card: copy from VIctory-NVIDIA, from larp, look for a larp folder, or not now; how to
+        /// The card: copy from Vodka (first), from VIctory-NVIDIA, from larp, look for another folder, or not now; how to
         /// do it by hand. Only copies: the origin is never changed.
-        void AskCopySaves(Migration.Source victory, Migration.Source larp, Action then)
+        void AskCopySaves(Migration.Source vodka, Migration.Source victory, Migration.Source larp, Action then)
         {
             Migration.Busy = true;
             var card = WelcomeCard(640);
             var panel = new StackPanel();
             panel.Children.Add(new TextBlock { Text = L.T("¿Copiar tus partidas?", "Copy your saves?"), FontSize = 20, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap });
             var found = new List<string>();
+            if (vodka != null) found.Add("Vodka: " + vodka.Data);
             if (victory != null) found.Add("VIctory-NVIDIA: " + victory.Data);
-            if (larp != null) found.Add("larp: " + larp.Data);
+            if (larp != null) found.Add((Game.SamePath(larp.Data, Path.Combine(Game.LarpDefaultHome, "data")) ? L.T("larp (o Vodka): ", "larp (or Vodka): ") : "larp: ") + larp.Data)   /* (vodka.exe run alone saves there too) */;
             panel.Children.Add(new TextBlock
             {
                 Text = (found.Count > 0
                         ? L.T("Aún no tienes partidas aquí, y hay partidas en:\n", "You have no saves here yet, and there are saves in:\n") + string.Join("\n", found.ToArray()) + "\n\n"
-                        : L.T("Aún no tienes partidas aquí, y no se encontraron otras. Si tienes larp en otra carpeta, búscala.\n\n",
-                              "You have no saves here yet, and none were found elsewhere. If you have larp in another folder, look for it.\n\n"))
+                        : L.T("Aún no tienes partidas aquí, y no se encontraron otras. Si tienes Vodka o larp en otra carpeta, búscala.\n\n",
+                              "You have no saves here yet, and none were found elsewhere. If you have Vodka or larp in another folder, look for it.\n\n"))
                        + L.T("Solo se copian: el origen no se mueve, no se borra ni se cambia. Tarda unos segundos.",
                              "They are only copied: the origin is not moved, deleted or changed. It takes a few seconds."),
                 Style = (Style)w.FindResource("Note"), FontSize = 13.5, Margin = new Thickness(0, 12, 0, 0),
@@ -798,14 +873,18 @@ namespace Pasttelito
                 row.Children.Clear();
                 row.Children.Add(CardButton(L.T("Ahora no", "Not now"), "Ghost", finish));
                 searchRow.Children.Clear();
-                searchRow.Children.Add(CardButton(L.T("Buscar carpeta de larp…", "Find a larp folder…"), "Ghost", () =>
+                searchRow.Children.Add(CardButton(L.T("Buscar carpeta de Vodka o larp…", "Find a Vodka or larp folder…"), "Ghost", () =>
                 {
                     using (var d = new System.Windows.Forms.FolderBrowserDialog())
                     {
-                        d.Description = L.T("Elige la carpeta de larp (la que tiene bin\\larp.exe y data).", "Pick the larp folder (the one with bin\\larp.exe and data).");
+                        d.Description = L.T("Elige la carpeta de Vodka (la que tiene vodka.exe y data) o la de larp (la que tiene bin\\larp.exe y data).", "Pick the Vodka folder (the one with vodka.exe and data) or the larp one (with bin\\larp.exe and data).");
                         d.ShowNewFolderButton = false;
                         if (d.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
                         string dir = d.SelectedPath;
+                        // (The Vodka folder, or its bin or data folder.)
+                        string name = Path.GetFileName(dir.TrimEnd((char)92)).ToLowerInvariant(), vodkaData = Migration.VodkaDataIn(dir);
+                        if (vodkaData == null && (name == "bin" || name == "data") && !Migration.IsLarpWithSaves(dir)) vodkaData = Migration.VodkaDataIn(Path.GetDirectoryName(dir.TrimEnd((char)92)));
+                        if (vodkaData != null) { copy(vodkaData); return; }
                         // (The Larp folder, or its bin or data folder.)
                         if (!Migration.IsLarpWithSaves(dir))
                         {
@@ -816,14 +895,15 @@ namespace Pasttelito
                         {
                             state.Text = Game.SamePath(dir, Game.LarpDir)
                                 ? L.T("Esa es la carpeta de larp de este launcher.", "That is this launcher's own larp folder.")
-                                : L.T("Esa carpeta no tiene bin\\larp.exe con partidas en data\\.", "That folder has no bin\\larp.exe with saves in data\\.");
+                                : L.T("Esa carpeta no tiene vodka.exe ni bin\\larp.exe con partidas en data\\.", "That folder has no vodka.exe or bin\\larp.exe with saves in data\\.");
                             return;
                         }
                         copy(Path.Combine(dir, "data"));
                     }
                 }));
-                if (larp != null) row.Children.Add(CardButton(L.T("Copiar de larp", "Copy from larp"), victory == null ? "Primary" : "Ghost", () => copy(larp.Data)));
-                if (victory != null) row.Children.Add(CardButton(L.T("Copiar de VIctory-NVIDIA", "Copy from VIctory-NVIDIA"), "Primary", () => copy(victory.Data)));
+                if (larp != null) row.Children.Add(CardButton(L.T("Copiar de larp", "Copy from larp"), victory == null && vodka == null ? "Primary" : "Ghost", () => copy(larp.Data)));
+                if (victory != null) row.Children.Add(CardButton(L.T("Copiar de VIctory-NVIDIA", "Copy from VIctory-NVIDIA"), vodka == null ? "Primary" : "Ghost", () => copy(victory.Data)));
+                if (vodka != null) row.Children.Add(CardButton(L.T("Copiar de Vodka", "Copy from Vodka"), "Primary", () => copy(vodka.Data)));
             };
             Dispatcher ui = w.Dispatcher;
             copy = from =>
@@ -833,7 +913,7 @@ namespace Pasttelito
                 if (Game.AnyGameRunning())
                 {
                     // Its saves may be being written: the copy waits for the games to close.
-                    state.Text = L.T("Cierra el juego (victory.exe / larp.exe) para copiar…", "Close the game (victory.exe / larp.exe) to copy…");
+                    state.Text = L.T("Cierra el juego (vodka.exe, victory.exe o larp.exe) para copiar…", "Close the game (vodka.exe, victory.exe or larp.exe) to copy…");
                     var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
                     t.Tick += (o, e) => { t.Stop(); copy(from); };
                     t.Start();
@@ -842,7 +922,7 @@ namespace Pasttelito
                 state.Text = L.T("Copiando…", "Copying…");
                 string to = s.DataDir;
                 Migration.Log("copy asked from " + from);
-                Task.Factory.StartNew(() => { Directory.CreateDirectory(to); return Migration.CopySaves(from, to, () => !Game.AnyGameRunning()); }).ContinueWith(t => ui.BeginInvoke(new Action(() =>
+                Task.Factory.StartNew(() => { if (!Migration.HasSaves(from)) throw new IOException(L.T("ya no hay partidas en ", "there are no saves any more in ") + from); Directory.CreateDirectory(to); return Migration.CopySaves(from, to, () => !Game.AnyGameRunning()); }).ContinueWith(t => ui.BeginInvoke(new Action(() =>
                 {
                     if (t.Exception != null)
                     {
@@ -853,6 +933,13 @@ namespace Pasttelito
                         return;
                     }
                     Migration.CopyResult n = t.Result;
+                    if (n.Copied + n.Different + n.AlreadyThere == 0)
+                    {
+                        // (A drive taken out just now.)
+                        state.Text = L.T("No se copió nada: ya no hay partidas en ", "Nothing was copied: there are no saves any more in ") + from;
+                        buttons();
+                        return;
+                    }
                     state.Text = n.Different > 0
                         ? L.T("Ya tenías partidas distintas aquí: se dejaron como estaban (no se copió encima)." + (n.Copied > 0 ? " El resto se copió." : ""),
                               "You already had other saves here: left as they were (nothing copied over them)." + (n.Copied > 0 ? " The rest was copied." : ""))

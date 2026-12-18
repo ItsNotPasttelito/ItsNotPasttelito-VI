@@ -105,7 +105,7 @@ namespace Pasttelito
                             Console.WriteLine("installed " + id + " v" + Game.LarpVersionIn(LarpVersions.PathFor(id)) + (id == LarpVersions.Active ? " [in use]" : "")
                                               + (LarpVersions.HasExe(LarpVersions.PathFor(id)) ? "" : " [missing]") + " at " + LarpVersions.PathFor(id));
                         LarpVersions.Entry latest = LarpVersions.Latest();
-                        string tested = Game.LarpVersionIn(LarpVersions.Bundled);
+                        string tested = LarpVersions.Tested;
                         foreach (var e in LarpVersions.Catalogue(variant))
                         {
                             string v = e.Tag.TrimStart('v', 'V');
@@ -116,8 +116,8 @@ namespace Pasttelito
                             }
                             Console.WriteLine("release " + e.Tag + (e.Preview ? " [pre-release]" : " [stable]")
                                 + (latest != null && latest.Tag == e.Tag && !e.Preview ? " [recommended]" : "")
-                                + (v == tested ? " [tested]" : "") + (LarpVersions.IdFor(e.Tag, variant) == LarpVersions.Active || (LarpVersions.IsBundledRelease(e, variant) && LarpVersions.Active == "bundled") ? " [in use]" : "")
-                                + (LarpVersions.Installed(LarpVersions.IdFor(e.Tag, variant)) ? " [installed]" : "")
+                                + (v == tested ? " [tested]" : "") + (LarpVersions.IdFor(e, variant) == LarpVersions.Active || (LarpVersions.IsBundledRelease(e, variant) && LarpVersions.Active == "bundled") ? " [in use]" : "")
+                                + (LarpVersions.Installed(LarpVersions.IdFor(e, variant)) ? " [installed]" : "")
                                 + (e.Asset(variant) == null ? " [no " + variant + " package]" : " " + e.Asset(variant).ZipSize / 1048576 + " MB"));
                         }
                         return 0;
@@ -136,8 +136,8 @@ namespace Pasttelito
                             return 0;
                         }
                         int last = -10;
-                        LarpVersions.Install(e, variant, CancellationToken.None, n => { if (n >= last + 10) { last = n; Console.WriteLine("  " + n + " %"); } });
-                        string error = LarpVersions.Use(s, LarpVersions.IdFor(e.Tag, variant));
+                        if (!LarpVersions.Installed(LarpVersions.IdFor(e, variant))) LarpVersions.Install(e, variant, CancellationToken.None, n => { if (n >= last + 10) { last = n; Console.WriteLine("  " + n + " %"); } });
+                        string error = LarpVersions.Use(s, LarpVersions.IdFor(e, variant));
                         if (error != null) return Fail(error);
                         Console.WriteLine("installed and in use: " + LarpVersions.Active + " at " + Game.LarpDir);
                         return 0;
@@ -152,7 +152,7 @@ namespace Pasttelito
                     case "previous":
                     {
                         string prev = s.Get("LarpPrevious", "");
-                        if (prev.Length == 0 || prev == LarpVersions.Active || (prev != "bundled" && !LarpVersions.Installed(prev))) return Fail("no previous version");
+                        if (prev.Length == 0 || prev == LarpVersions.Active || !LarpVersions.Installed(prev)) return Fail("no previous version");
                         string error = LarpVersions.Use(s, prev);
                         if (error != null) return Fail(error);
                         Console.WriteLine("back to: " + LarpVersions.Active + " v" + Game.LarpVersion);

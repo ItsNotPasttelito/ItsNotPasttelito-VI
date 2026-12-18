@@ -13,11 +13,32 @@ namespace Pasttelito
     internal static class LarpVersions
     {
         internal static Settings Config;
+        /// The larp that came beside the launcher up to 1.0.15 (id "bundled"): kept by those who update. Since 1.0.16 none comes:
+        /// with no bin\larp.exe there, "bundled" means that no engine has been chosen yet (Game.HasLarp is false).
         internal static string Bundled { get { return Path.Combine(Game.LauncherDir, "larp"); } }
+        internal const string Tested = "";        // the larp played with this launcher before it was published ("": none yet of the new source)
+        /// What the engines need and may not bring (Vodka): bin\dlss, bin\fsr, bin\D3D12 and the C++ runtime; and menu\ (FreshMods).
+        internal static string Support
+        {
+            get
+            {
+                string dir = Path.Combine(Game.LauncherDir, "engine-files");
+                return Directory.Exists(Path.Combine(dir, "bin")) ? dir : Bundled;
+            }
+        }
+        /// The menus as they come, copied into each new engine. (In a folder not called "mods": the updater up to 1.0.15 skips any of that name.)
+        internal static string FreshMods
+        {
+            get
+            {
+                string menu = Path.Combine(Game.LauncherDir, "engine-files", "menu");
+                return Directory.Exists(menu) ? menu : Path.Combine(Support, "mods");
+            }
+        }
         internal static string Library { get { return Path.Combine(Settings.Home, "larp-versions"); } }
         internal static string Staging { get { return Path.Combine(Library, ".staging"); } }
-        const string Releases = "https://api.github.com/repos/larpcity/larp/releases";
-        const string Tags = "https://api.github.com/repos/larpcity/larp/tags";
+        const string Releases = "https://api.github.com/repos/larp-more-better/larp-more-better/releases";
+        const string Tags = "https://api.github.com/repos/larp-more-better/larp-more-better/tags";
         const string TagPattern = @"[vV]?[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?";
         internal static bool HasExe(string dir) { return !string.IsNullOrEmpty(dir) && File.Exists(Engines.ExeIn(dir)); }
         internal static string PathFor(string id)
@@ -51,12 +72,12 @@ namespace Pasttelito
             get
             {
                 string id = Active;
-                return id == "bundled" ? L.T("incluida", "included") : id.StartsWith("dl:") || Engines.IsId(id) ? L.T("descargada", "downloaded") : L.T("personalizada", "custom");
+                return id == "bundled" ? (Installed(id) ? L.T("incluida", "included") : L.T("ninguna", "none")) : id.StartsWith("dl:") || Engines.IsId(id) ? L.T("descargada", "downloaded") : L.T("personalizada", "custom");
             }
         }
         internal static IEnumerable<string> Local()
         {
-            yield return "bundled";
+            if (Installed("bundled")) yield return "bundled";
             if (Directory.Exists(Library))
                 foreach (string dir in Directory.GetDirectories(Library))
                 {
@@ -85,6 +106,8 @@ namespace Pasttelito
                 foreach (var kv in Assets.OrderBy(a => a.Key, StringComparer.Ordinal))
                 {
                     string n = kv.Key.ToLowerInvariant();
+                    // larp-more-better: one package, whatever the card (larp-more-better-v0.6.3-universal.zip, LarpMoreBetter-0.7.0-experimental.zip).
+                    if (Regex.IsMatch(n, @"^larp-?more-?better-v?[0-9].*\.zip$") && !Regex.IsMatch(n, "source|src|symbols|linux|proton|arm64")) return kv.Value;
                     if (!n.StartsWith("larp-") || !n.EndsWith("-full.zip") || !n.Contains("windows") || n.Contains("linux") || n.Contains("proton") || n.Contains("arc")) continue;
                     bool amd = Regex.IsMatch(n, @"(^|-)amd(-|.|$)");
                     if (amd == (variant == "amd")) return kv.Value;
@@ -121,6 +144,12 @@ namespace Pasttelito
         // older one is asked again with If-None-Match, and a "not modified" (304) does not count against the 60.
 
         /// GitHub said no more questions until Reset (local time).
+        /// GitHub answered 451: it took the repository's page down (a legal claim). What was kept of it is not offered: nothing can be downloaded.
+        internal sealed class Blocked : Exception
+        {
+            internal Blocked() : base(L.T("GitHub ha bloqueado la página de este motor por una reclamación legal (HTTP 451), así que no se puede descargar. No es un problema de tu conexión. Elige otro motor; las versiones que ya tengas en tu PC siguen en la lista.",
+                                          "GitHub has blocked this engine's page over a legal claim (HTTP 451), so it cannot be downloaded. It is not your connection. Choose another engine; the versions already on your PC are still in the list.")) { }
+        }
         internal sealed class RateLimited : Exception
         {
             internal readonly DateTime Reset;
@@ -273,6 +302,7 @@ namespace Pasttelito
                 if (status == 200)
                     using (var reader = new StreamReader(response.GetResponseStream(), System.Text.Encoding.UTF8))
                         body = reader.ReadToEnd();
+                else if (status == 451) throw new Blocked();
                 else if (status != 404)
                     throw new WebException(string.Format(L.T("GitHub respondió HTTP {0} ({1}).", "GitHub answered HTTP {0} ({1})."), status, response.StatusDescription));
                 etag = response.Headers["ETag"] ?? "";
@@ -306,7 +336,7 @@ namespace Pasttelito
         /// tags of the repository (v2026.12.05-enhanced-v5, -ps-dualsense, -linux, -arc, -stock-original...).
         internal static bool VersionTag(string tag)
         {
-            return Regex.IsMatch(tag ?? "", @"^v\d{1,2}\.\d+\.\d+(-(amd|nvidia)(\.\d+)?|-(rc|beta|alpha)\.\d+)*$");
+            return Regex.IsMatch(tag ?? "", @"^v\d{1,2}\.\d+\.\d+(-(amd|nvidia)(\.\d+)?|-(rc|beta|alpha)\.\d+|-experimental(\.\d+)?)*$");
         }
 
         /// A test build by its name (rc/beta/alpha, and larp's own AMD/NVIDIA builds, published as [Test]).
@@ -345,7 +375,7 @@ namespace Pasttelito
 
         static Version Order(string tag) { return Numeric(tag) ?? new Version(0, 0); }
 
-        const string Site = "https://github.com/larpcity/larp/releases";
+        const string Site = "https://github.com/larp-more-better/larp-more-better/releases";
         const int PagesPerSearch = 40;   // release pages asked per search (github.com, not the API's 60 an hour)
 
         /// A tag's release as github.com shows it (its "assets" part): the packages' names, links and sizes,
@@ -356,7 +386,7 @@ namespace Pasttelito
             string body = Get(Site + "/expanded_assets/" + Uri.EscapeDataString(tag), TimeSpan.FromHours(24), TimeSpan.FromHours(6));
             var e = new Entry { Tag = tag, Preview = PreviewTag(tag), Url = Site + "/tag/" + Uri.EscapeDataString(tag), Notes = "" };
             if (body == null) { e.TagOnly = true; return e; }
-            var links = Regex.Matches(body, "href=\"/larpcity/larp/releases/download/([^/\"]+)/([^\"/]+)\"");
+            var links = Regex.Matches(body, "href=\"/larp-more-better/larp-more-better/releases/download/([^/\"]+)/([^\"/]+)\"");
             for (int i = 0; i < links.Count; i++)
             {
                 Match m = links[i];
@@ -394,7 +424,7 @@ namespace Pasttelito
             return full;
         }
 
-        /// larp's releases. As always, GitHub's list of releases; only when it comes back empty (as larpcity/larp's
+        /// larp's releases. As always, GitHub's list of releases; only when it comes back empty (as larp-more-better/larp-more-better's
         /// did in December 2026, while its releases were there), plan B: the tags that are larp versions, newest
         /// first, each read from its github.com page (not the API). The ones beyond PagesPerSearch wait for the
         /// next search (they are not listed). `variant`: whose tags are read first.
@@ -616,7 +646,7 @@ namespace Pasttelito
                     .Select(f => Path.GetDirectoryName(Path.GetDirectoryName(f))).Distinct().Where(HasExe).ToList();
                 if (roots.Count != 1 || !SameRelease(Game.LarpVersionIn(roots[0]), e.Tag))
                     throw new InvalidDataException(L.T("BUILD.txt no coincide con ", "BUILD.txt does not match ") + e.Tag);
-                string mods = Path.Combine(Bundled, "mods");
+                string mods = Engines.ModsForLarp();
                 if (Directory.Exists(mods)) CopyTree(mods, Path.Combine(roots[0], "mods"));
                 stop.ThrowIfCancellationRequested();
                 File.WriteAllText(Path.Combine(roots[0], Receipt), "dl:" + e.Tag + "-" + variant);
@@ -629,6 +659,12 @@ namespace Pasttelito
         // ---- What the buttons (VersionSettings.cs) and the console's --lv commands do -----------------
 
         internal static string IdFor(string tag, string variant) { return "dl:" + tag + "-" + variant; }
+        /// The same, or the other card's when that one is installed and the package is one for both.
+        internal static string IdFor(Entry e, string variant)
+        {
+            string id = IdFor(e.Tag, variant), other = IdFor(e.Tag, variant == "amd" ? "nvidia" : "amd");
+            return !Installed(id) && Installed(other) && e.Asset("amd") != null && e.Asset("amd") == e.Asset("nvidia") ? other : id;
+        }
 
         /// "auto", "nvidia" or "amd" as set (anything else read as "auto").
         internal static string VariantChoice(Settings s)
@@ -658,22 +694,59 @@ namespace Pasttelito
         /// skipped, not installed, with a package for this card; else null.
         internal static Entry ToOffer(Settings s, Entry latest, string variant)
         {
-            if (latest == null || latest.Preview || s.Get("LarpAutoUpdates", "1") == "0" || !Engines.Active.IsLarp) return null;
+            if (latest == null || latest.Preview || !Game.HasLarp || s.Get("LarpAutoUpdates", "1") == "0" || !Engines.Active.IsLarp) return null;
             if (latest.Tag == s.Get("LarpSkip", "") || latest.Asset(variant) == null) return null;
-            if (Installed(IdFor(latest.Tag, variant))) return null;
+            if (Installed(IdFor(latest, variant))) return null;
             Version next = Numeric(latest.Tag), now = Numeric(Game.LarpVersion);
             if (next == null) return null;
+            // The earlier larp (larpcity/larp, 1.x) gets no more versions, and the numbers of the new one start again at 0.x.
+            if (Earlier(Game.LarpDir)) return latest;
             // The same version is offered only when the package in use is the other card's (an AMD card on the included NVIDIA one).
-            bool otherCard = ActiveVariant.Length > 0 && ActiveVariant != variant;
+            bool otherCard = ActiveVariant.Length > 0 && ActiveVariant != variant && latest.Asset("amd") != latest.Asset("nvidia");   // (not when one package is for both)
             if (now != null && (now > next || (now == next && !otherCard))) return null;
             if (IsBundledRelease(latest, variant) && Active == "bundled") return null;
             return latest;
         }
 
-        /// The release the launcher comes with: the same stable version, NVIDIA package (larp-<tag>-windows-FULL.zip).
+        /// A larp of the earlier project (larpcity/larp, taken down by GitHub in December 2026), by its BUILD.txt.
+        internal static bool Earlier(string dir)
+        {
+            string v = Game.LarpVersionIn(dir);
+            Version n = Numeric(v);
+            return n != null && n.Major >= 1 && BuildLine(dir, "version").Length == 0;
+        }
+
+        /// "name=value" of a larp package's BUILD.txt, or "".
+        internal static string BuildLine(string dir, string name)
+        {
+            try
+            {
+                string f = Game.BuildFile(dir);
+                if (!File.Exists(f) || new FileInfo(f).Length > 65536) return "";
+                Match m = Regex.Match(File.ReadAllText(f), "(?m)^" + Regex.Escape(name) + @"=([^\r\n]*)");
+                return m.Success ? m.Groups[1].Value.Trim() : "";
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// larp's shader cache: the folder its package asks for (BUILD.txt's cache_dir, e.g. cache-v06; cache-lmb when a larp-more-better one names none), so that it is never mixed
+        /// with the earlier larp's; without one, "cache", as always. With another engine in use: the one of the larp used last.
+        internal static string CacheName
+        {
+            get
+            {
+                string id = Active;
+                if (Engines.IsId(id)) id = Config == null ? "bundled" : Config.Get("EngineLast.larp", "bundled");
+                if (Engines.IsId(id)) return "cache";
+                string name = BuildLine(PathFor(id), "cache_dir");
+                return Regex.IsMatch(name, "^cache-[A-Za-z0-9-]{1,20}$") ? name : BuildLine(PathFor(id), "version").Length > 0 ? "cache-lmb" : "cache";
+            }
+        }
+
+        /// The release the launcher came with (up to 1.0.15), when it is still there: the same stable version, NVIDIA package (larp-<tag>-windows-FULL.zip).
         internal static bool IsBundledRelease(Entry e, string variant)
         {
-            return e != null && !e.Preview && variant == "nvidia" && Game.LarpVersionIn(Bundled) == e.Tag.TrimStart('v', 'V');
+            return Installed("bundled") && e != null && !e.Preview && variant == "nvidia" && Game.LarpVersionIn(Bundled) == e.Tag.TrimStart('v', 'V');
         }
 
         /// The package of the version in use: "nvidia" (the included one too), "amd", or "" (a custom folder).
@@ -693,7 +766,7 @@ namespace Pasttelito
         /// Use an installed version (the one in use becomes the previous one). An error to show, or null.
         internal static string Use(Settings s, string id)
         {
-            if (id != "bundled" && !Installed(id))
+            if (!Installed(id))
                 return L.T("Esa versión ya no está instalada.", "That version is no longer installed.");
             string old = Active, requested = Requested, previous = s.Get("LarpPrevious", "");
             if (!id.StartsWith("custom:"))
@@ -777,7 +850,7 @@ namespace Pasttelito
             if (File.Exists(Path.Combine(dir, Receipt)))
                 return L.T("Esa carpeta es una versión descargada por el launcher: ya está en la lista.", "That folder is a version the launcher downloaded: it is already in the list.");
             if (Game.IsInside(dir, Library) || Game.IsInside(dir, Settings.Home) || Game.IsInside(Settings.Home, dir) ||
-                Game.IsInside(dir, Bundled) || Game.IsInside(Bundled, dir))
+                Game.IsInside(dir, Bundled) || Game.IsInside(Bundled, dir) || Game.IsInside(dir, Support) || Game.IsInside(Support, dir))
                 return L.T("Esa carpeta es del launcher. Elige una carpeta de larp tuya, fuera de la del launcher.",
                            "That folder is the launcher's. Choose a larp folder of yours, outside the launcher's.");
             int n = 1;

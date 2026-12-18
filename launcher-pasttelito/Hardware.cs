@@ -48,6 +48,7 @@ namespace Pasttelito
         // size as a 64-bit value (WMI's AdapterRAM stops at 4 GB).
         static void ReadGpu(Hardware hw)
         {
+            string device = "";
             const string cls = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
             using (var root = Registry.LocalMachine.OpenSubKey(cls))
             {
@@ -75,6 +76,7 @@ namespace Pasttelito
                         if (gb > hw.VramGb || hw.GpuName.Length == 0)
                         {
                             hw.GpuName = name.Trim();
+                            device = Convert.ToString(k.GetValue("MatchingDeviceId") ?? "").ToUpperInvariant();
                             hw.VramGb = gb;
                             hw.DriverVersion = Convert.ToString(k.GetValue("DriverVersion") ?? "");
                         }
@@ -85,6 +87,13 @@ namespace Pasttelito
             hw.IsNvidia = n.Contains("NVIDIA") || n.Contains("GEFORCE") || n.Contains("RTX");
             hw.IsAmd = n.Contains("AMD") || n.Contains("RADEON");
             hw.IsIntel = n.Contains("INTEL") && !hw.IsNvidia && !hw.IsAmd;
+            // A driver with a name of no maker (Windows' basic one): by the card's own id.
+            if (!hw.IsNvidia && !hw.IsAmd && !hw.IsIntel)
+            {
+                hw.IsNvidia = device.Contains("VEN_10DE");
+                hw.IsAmd = device.Contains("VEN_1002");
+                hw.IsIntel = device.Contains("VEN_8086");
+            }
             Match m = Regex.Match(n, @"RTX\s*(?:A)?\s*(\d)(\d)\d{2}");
             if (m.Success) hw.RtxSeries = int.Parse(m.Groups[1].Value + "0");
             if (hw.RtxSeries == 10 || hw.RtxSeries == 0)

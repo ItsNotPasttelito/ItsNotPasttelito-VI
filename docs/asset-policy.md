@@ -6,7 +6,7 @@
 
 The public tree contains the launcher source and build script, project artwork, GitHub configuration, documentation and license. The banner and muffin icons are project artwork. Game art displayed by the launcher comes from the user’s own installation.
 
-Keep game files, saves, shader caches, logs and built packages outside version control. The launcher stores runtime data under `%LOCALAPPDATA%\ItsNotPasttelito\larp\` in `data`, `cache` and `logs`. The release workflow downloads the official larp FULL package, checks its SHA-256 and bundles its runtime with the launcher in the release ZIP. Engine binaries and vendor DLLs belong in that ZIP.
+Keep game files, saves, shader caches, logs and built packages outside version control. larp v0.6.3 uses `%LOCALAPPDATA%\ItsNotPasttelito\larp\cache-v06\` for shaders, separate from the earlier `cache\` folder. The release workflow checks the SHA-256 of [`larp-more-better-v0.6.3-universal.zip`](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.3/larp-more-better-v0.6.3-universal.zip) and copies only the unchanged NVIDIA, AMD and Microsoft support files into `engine-files\bin\` in the release ZIP. The ZIP also contains `engine-files\menu\` (ViceHook and Kerosene, disabled by default). It contains no `larp.exe`, shaders or other larp-specific files.
 
 ## How CI checks tracked files
 

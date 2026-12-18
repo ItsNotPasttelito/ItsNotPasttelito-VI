@@ -23,7 +23,7 @@ namespace Pasttelito
         const string Dll = "nvngx_dlssnr.dll", BaseDll = "nvngx_dlss.dll";
         const string Dlss = "dlss", OpenNr = "dlss-nr-compat";
         static string Cache { get { return Path.Combine(Engines.Root, "runtimes", "dlss-nr-0.10.11"); } }
-        static string Bundled { get { return Path.Combine(LarpVersions.Bundled, "bin", Dlss); } }
+        static string Bundled { get { return Path.Combine(LarpVersions.Support, "bin", Dlss); } }
 
         readonly string bin, folder, hash, game;
         bool reuseInstalled;
@@ -231,7 +231,7 @@ namespace Pasttelito
                 Destination(Cache);
                 bool replaceDir = !Directory.Exists(dest) || Native && !HasBase(dest);
                 if (Native && replaceDir && !HasBase(Bundled))
-                    throw new FileNotFoundException(L.T("Falta nvngx_dlss.dll en el larp incluido.", "The included larp is missing nvngx_dlss.dll."));
+                    throw new FileNotFoundException(L.T("Falta nvngx_dlss.dll junto al launcher. Descarga de nuevo el paquete completo de ItsNotPasttelito VI.", "nvngx_dlss.dll is missing beside the launcher. Get the whole ItsNotPasttelito VI package again."));
                 if (download) Fetch(cache, stop, progress);
                 stop.ThrowIfCancellationRequested();
                 string source = reuseInstalled ? Path.Combine(dest, Dll) : Path.Combine(download ? cache : Cache, folder, Dll);

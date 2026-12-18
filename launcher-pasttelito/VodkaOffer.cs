@@ -17,7 +17,7 @@ namespace Pasttelito
 
         bool VodkaWanted()
         {
-            if (hw == null || !hw.SuitsVodka || !GameReady || !Engines.Active.IsLarp || s.Has("EngineLast.vodka")) return false;
+            if (hw == null || !hw.SuitsVodka || !GameFound || !Engines.Active.IsLarp || s.Has("EngineLast.vodka")) return false;
             string said = s.Get(VodkaAnswer, "");
             if (said.Length == 0) return true;
             DateTime again;
@@ -93,8 +93,8 @@ namespace Pasttelito
             });
             panel.Children.Add(new TextBlock
             {
-                Text = L.T("Vodka es otro motor para abrir el juego. En nuestras pruebas con una RTX 4060 dio entre un 30 % y un 60 % más de FPS que larp con los mismos ajustes, y en alguna escena casi el doble.",
-                           "Vodka is another engine that opens the game. In our tests with an RTX 4060 it gave 30% to 60% more FPS than larp with the same settings, and almost twice as many in one scene."),
+                Text = L.T("Vodka es otro motor para abrir el juego. En nuestras pruebas con una RTX 4060 dio entre un 30 % y un 60 % más de FPS que larp 1.3.1 con los mismos ajustes, y en alguna escena casi el doble.",
+                           "Vodka is another engine that opens the game. In our tests with an RTX 4060 it gave 30% to 60% more FPS than larp 1.3.1 with the same settings, and almost twice as many in one scene."),
                 FontSize = 14.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
             });
             foreach (string line in new[] {
@@ -102,7 +102,7 @@ namespace Pasttelito
                 L.T("La primera vez prepara sus shaders: puede tardar unos 20 minutos o más. Después carga rápido.", "The first time it makes its shaders: that may take 20 minutes or more. After that it loads fast."),
                 L.T("Vodka añade su programa a un perfil del driver de NVIDIA para reservar más memoria para shaders. Solo afecta a ese programa.",
                     "Vodka adds its program to a profile of the NVIDIA driver to set aside more memory for shaders. It only affects that program."),
-                L.T("Puedes volver a larp con un clic en Ajustes > Motor del juego.", "You can go back to larp with one click in Settings > Game engine.") })
+                L.T("Puedes cambiar de motor cuando quieras en Ajustes > Motor del juego.", "You can change the engine any time in Settings > Game engine.") })
             {
                 var row = new Grid { Margin = new Thickness(0, 0, 0, 5) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });

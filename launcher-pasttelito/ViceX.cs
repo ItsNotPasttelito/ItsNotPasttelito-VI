@@ -43,7 +43,7 @@ namespace Pasttelito
             try { string f = Path.Combine(Folder(mods), Stamp); return File.Exists(f) ? File.ReadAllText(f).Trim() : ""; }
             catch (Exception) { return ""; }
         }
-        internal static bool Writable { get { return !LarpVersions.Active.StartsWith("custom:"); } }
+        internal static bool Writable { get { return Game.HasLarp && !LarpVersions.Active.StartsWith("custom:"); } }
         /// On and in place for the larp in use (a custom larp is never written to: there it is not loaded).
         internal static bool On(Settings s) { return s.Get("ViceX", "0") == "1" && Writable && Installed(Game.ModsDir); }
 
@@ -485,7 +485,7 @@ namespace Pasttelito
                     Description = L.T("Cambia vehículos, armas y clima.", "Change vehicles, weapons and weather."),
                     Info = L.T("Menú en inglés con teletransporte, personaje y más. Mando: RB + cruceta izquierda. F11: noclip.",
                                "English menu with teleport, character options and more. Pad: RB + d-pad left. F11: noclip."),
-                    Installed = Game.HasModMenu, Available = ViceX.Writable || Game.HasModMenu, Version = Kerosene.InstalledTag(mods),
+                    Installed = Game.HasModMenu, Available = Game.HasLarp && (ViceX.Writable || Game.HasModMenu), Version = Kerosene.InstalledTag(mods),
                     Notice = Game.HasModMenu ? L.T("Recomendado · Incluido", "Recommended · Included") :
                         L.T("Falta ViceHook.dll o plugins\\Kerosene.asi. No se cargará Kerosene.", "Missing ViceHook.dll or plugins\\Kerosene.asi. Kerosene will not load."),
                     Key = KeyBox(ViceX.KeroseneKey(mods), k => PickKey("kerosene", k)),
@@ -532,7 +532,8 @@ namespace Pasttelito
             if (entry.Key != null) entry.Key.IsEnabled = can && entry.Installed;
             StackPanel body = MenuCard(entry.Name, new[] { state, version }, entry.Description, entry.Key, sw);
             if (entry.Notice != null) Muted(body, entry.Notice);
-            if (!entry.Available) Muted(body, L.T("No disponible en versiones personalizadas.", "Unavailable with custom versions."));
+            if (!entry.Available) Muted(body, Game.HasLarp ? L.T("No disponible en versiones personalizadas.", "Unavailable with custom versions.")
+                                                              : L.T("Primero elige y descarga un motor en Ajustes > Motor del juego.", "First choose and download an engine in Settings > Game engine."));
             else if (!entry.Installed && entry.Setting != "ModMenu")
                 Muted(body, selected ? L.T("Pendiente de instalación al jugar.", "Installation pending on play.") :
                                        L.T("Se descarga al activarlo.", "Downloaded when enabled."));

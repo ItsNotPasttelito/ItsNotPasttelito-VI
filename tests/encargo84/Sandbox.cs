@@ -81,7 +81,46 @@ partial class Sandbox {
  Console.WriteLine("OK simulated open game rejects sync and install");return 0;}
  Profiles.Initialize(s); Check(Profiles.Active==1,Profiles.Notice);
  Put(Path.Combine(s.DataDir,@"title\saves\story"),"save");
+ // 1.0.16: no engine comes with the launcher, only the files the engines need.
+ Check(!Game.HasLarp&&!LarpVersions.Local().Any()&&!ViceX.Writable&&LarpVersions.Use(s,"bundled")!=null,"no engine");
+ Check(Game.SamePath(LarpVersions.Support,LarpVersions.Bundled),"support of an older install");
+ string files=Path.Combine(Game.LauncherDir,"engine-files");
+ Put(Path.Combine(files,@"bin\dlss\nvngx_dlss.dll"),"dlss");Put(Path.Combine(files,@"menu\ViceHook.dll"),"hook");
+ string bare=Path.Combine(Game.LauncherDir,"bare");
+ Put(Path.Combine(bare,Engines.Receipt),"eng:vodka:0.7.7\nvodka.exe\nskuza-oss/vodka\nflat");
+ var vars=new SortedDictionary<string,string>();Engines.Vars(vars,bare);
+ Check(vars["LARP_DLSS_PATH"]==Path.Combine(files,@"bin\dlss")&&vars["LARP_FSR_PATH"]==Path.Combine(files,@"bin\fsr"),"support files");
+ Check((string)typeof(Engines).GetMethod("ModsFrom",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{Engines.Vodka})==Path.Combine(files,"menu"),"fresh mods");
+ // larp-more-better's own starting values, read from its package.
+ var script=LarpDefaults.FromScript("$env:LARP_OUT = '1'\n$runtimeDefaults = [ordered]@{\n    LARP_A = '1'\n    LARP_B = $null\n    LARP_C = 'auto'\n}\n$env:LARP_D = '95'\n$env:LARP_E = Join-Path $bin 'x'\nif (-not $env:LARP_F) { $env:LARP_F = '0' }\n    $env:LARP_G = '1'\n");
+ Check(string.Join(",",script.OrderBy(v=>v.Key,StringComparer.Ordinal).Select(v=>v.Key+"="+v.Value))=="LARP_A=1,LARP_C=auto,LARP_D=95,LARP_F=0","script values");
+ var program=LarpDefaults.FromProgram(System.Text.Encoding.ASCII.GetBytes("\0MZ\"defaults\": {\"LARP_X\": \"9\"} {\"protocol\": \"run-v1\", \"paths\": {\"LARP_P\": \"p\"}, \"defaults\": {\n \"LARP_A\": \"1\", \"LARP_C\": \"auto\"\n}, \"LARP_Z\": \"1\""));
+ Check(program.Count==2&&program["LARP_A"]=="1"&&program["LARP_C"]=="auto","program values");
+ script["LARP_RT_OWN_COMPACTION"]="1";LarpDefaults.Adjust(script,new Hardware{GpuName="AMD Radeon RX 7800 XT",IsAmd=true,RamGb=64,VramGb=16},false,16,30.5);
+ Check(script["LARP_RT_OWN_COMPACTION"]=="0"&&script["LARP_STREAM_POOL_12G"]=="1"&&script["LARP_DSTORAGE_CACHE_GB"]=="20"&&script["LARP_SUBRENDER_WORKERS"]=="8"&&!script.ContainsKey("LARP_INFLATE_CACHE_MB"),"values for an AMD card");
+ LarpDefaults.Adjust(script,new Hardware{RamGb=16,VramGb=0},true,8,500);
+ Check(!script.ContainsKey("LARP_RT_OWN_COMPACTION")&&script["LARP_STREAM_POOL_12G"]=="0"&&script["MIMALLOC_PURGE_DELAY"]=="10","values for an unknown card");
+ LarpDefaults.FrameGeneration(script,"NVIDIA GeForce RTX 3060","frame_generation = 4x ; x\r\nframe_generator = default\r\n","",false,false,true);
+ Check(script["LARP_FRAME_GENERATOR"]=="mvfg"&&script["LARP_FG_BACKEND"]=="streamline","frame generation");
+ Func<string,string,string,bool,bool,string> fg=(gpu,ini,style,dll,folder)=>{var v=new Dictionary<string,string>();LarpDefaults.FrameGeneration(v,gpu,ini,style,dll,folder,true);return string.Join(",",v.OrderBy(kv=>kv.Key,StringComparer.Ordinal).Select(kv=>kv.Key.Substring(5)+"="+kv.Value));};
+ Check(fg("NVIDIA GeForce RTX 4070","frame_generation = 3x","",false,false)=="FG_BACKEND=streamline,MFG_UNLOCKER=1"&&fg("NVIDIA GeForce RTX 4070","frame_generation = 3x","mfg_unlocker = 1\r\nmfg_unlocker = 0",true,false)=="FG_BACKEND=streamline"
+  &&fg("NVIDIA GeForce RTX 4070","frame_generation = 2x","",false,false)=="FG_BACKEND=streamline"&&fg("NVIDIA GeForce RTX 3080","frame_generation = 3x","",false,true)=="FG_BACKEND=streamline"
+  &&fg("AMD Radeon RX 7800 XT","","",false,false)=="FG_BACKEND=streamline","frame generation by card");
+ Console.WriteLine("OK larp-more-better starting values");
+ // Saves copied from elsewhere: a whole copy; and with a link in the origin to a copy cut short here, nothing is cleared.
+ string from=Path.Combine(Game.LauncherDir,"vodka-data"),into=Path.Combine(s.DataDir,"");
+ Put(Path.Combine(from,@"t1\saves\a"),"one");Put(Path.Combine(from,@"t1\storage\b"),"two");
+ Check(Pasttelito.Migration.CopySaves(from,into,null).Copied==2&&File.ReadAllText(Path.Combine(into,@"t1\saves\a"))=="one"&&File.ReadAllText(Path.Combine(from,@"t1\saves\a"))=="one","saves copied");
+ string cut=Path.Combine(into,@"t2\saves.copying");Put(Path.Combine(cut,"a"),"only");Put(Path.Combine(from,@"t2\saves\a"),"other");
+ using(var link=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe","/c mklink /J \""+Path.Combine(from,@"t2\storage")+"\" \""+cut+"\""){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true}))link.WaitForExit();
+ Check(Directory.Exists(Path.Combine(from,@"t2\storage")),"junction made");
+ Reject<IOException>(()=>Pasttelito.Migration.CopySaves(from,into,null));
+ Check(File.ReadAllText(Path.Combine(cut,"a"))=="only","linked origin kept");
+ Directory.Delete(Path.Combine(from,@"t2\storage"));Directory.Delete(Path.Combine(into,"t1"),true);Directory.Delete(Path.Combine(into,"t2"),true);
+ Console.WriteLine("OK saves from elsewhere / a linked origin is never cleared");
+ Console.WriteLine("OK no engine included / support files / mods for a new engine");
  Put(Path.Combine(Game.LarpDir,@"bin\larp.exe"),"larp");
+ Check(Game.HasLarp&&LarpVersions.Local().Single()=="bundled"&&ViceX.Writable,"larp of an older install kept");
  Migration(s);
  Put(P("ViceHook.dll"),"ours");
  Put(P("modmenu-version.txt"),"kerosene="+new string('a',40)+" vicehook="+new string('b',40));

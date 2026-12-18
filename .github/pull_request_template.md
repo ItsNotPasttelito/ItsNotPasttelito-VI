@@ -7,7 +7,7 @@
 - GPU:
 - VRAM:
 - Windows: 10 / 11
-- Launcher version and bundled larp version:
+- Launcher version, engine tested and engine version:
 - Steps tested (include Series S/X if relevant):
 
 ## Checklist

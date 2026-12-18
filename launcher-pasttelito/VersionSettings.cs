@@ -1,5 +1,5 @@
-// ItsNotPasttelito VI - Settings > larp versions: the version in use, larp's releases (larpcity/larp) to
-// download, the installed ones (included, downloaded, custom folders), going back, and the shader cache.
+// ItsNotPasttelito VI - Settings > larp versions: the version in use, larp's releases (larp-more-better/larp-more-better) to
+// download, the installed ones (the included one of 1.0.15 and earlier, downloaded, custom folders), going back, and the shader cache.
 // The work itself (catalogue, install, choosing, deleting, the cache) is LarpVersions'; the console's
 // --lv commands (Program.cs) call the same.
 using System;
@@ -38,7 +38,7 @@ namespace Pasttelito
             if (catalogueBusy) { manualPending |= manual; return; }
             catalogueBusy = true;
             catalogueFailed = false;
-            if (manual) { catalogueStatus = L.T("Buscando versiones en larpcity/larp…", "Looking for releases in larpcity/larp…"); BuildSettingsLater(); }
+            if (manual) { catalogueStatus = L.T("Buscando versiones en larp-more-better/larp-more-better…", "Looking for releases in larp-more-better/larp-more-better…"); BuildSettingsLater(); }
             string variant = Variant;
             Task.Factory.StartNew(() =>
             {
@@ -72,9 +72,10 @@ namespace Pasttelito
             if (error != null)
             {
                 catalogueFailed = true;
-                catalogueStatus = error is LarpVersions.RateLimited ? error.Message
-                    : L.T("No se pudo consultar GitHub (larpcity/larp). Comprueba tu conexión a internet y vuelve a intentarlo.\nDetalle: ",
-                          "GitHub (larpcity/larp) could not be reached. Check your internet connection and try again.\nDetails: ") + error.Message;
+                if (error is LarpVersions.Blocked) { catalogue = new List<LarpVersions.Entry>(); latestLarp = null; }   // (none of them can be downloaded)
+                catalogueStatus = error is LarpVersions.RateLimited || error is LarpVersions.Blocked ? error.Message
+                    : L.T("No se pudo consultar GitHub (larp-more-better/larp-more-better). Comprueba tu conexión a internet y vuelve a intentarlo.\nDetalle: ",
+                          "GitHub (larp-more-better/larp-more-better) could not be reached. Check your internet connection and try again.\nDetails: ") + error.Message;
                 return;
             }
             catalogue = list ?? new List<LarpVersions.Entry>();
@@ -84,7 +85,7 @@ namespace Pasttelito
             if (catalogue.Count == 0)
             {
                 catalogueFailed = true;
-                catalogueStatus = L.T("larpcity/larp no tiene ahora mismo ninguna versión de larp publicada.", "larpcity/larp has no larp release published right now.");
+                catalogueStatus = L.T("larp-more-better/larp-more-better no tiene ahora mismo ninguna versión de larp publicada.", "larp-more-better/larp-more-better has no larp release published right now.");
                 return;
             }
             catalogueFailed = limited;
@@ -117,16 +118,18 @@ namespace Pasttelito
             if (offer == null) return;
             bool sameVersion = offer.Tag.TrimStart('v', 'V') == Game.LarpVersion;
             bool included = LarpVersions.IsBundledRelease(offer, Variant);
+            bool earlier = LarpVersions.Earlier(Game.LarpDir);
             Ask(string.Format(sameVersion ? L.T("larp {0} para tu gráfica (recomendado)", "larp {0} for your card (recommended)")
                                           : L.T("Nuevo larp {0} (recomendado)", "New larp {0} (recommended)"), offer.Tag),
                 string.Format((sameVersion ? string.Format(L.T("Usas el paquete de larp para {0}, pero tu gráfica es {1}: larp publica uno hecho para ella. ", "You use larp's package for {0}, but your card is {1}: larp publishes one made for it. "),
                                                            LarpVersions.ActiveVariant == "amd" ? "AMD" : "NVIDIA", Variant == "amd" ? "AMD" : "NVIDIA") : "")
-                            + (sameVersion ? "" : L.T("Hay una versión estable más nueva de larp que la que usas ({0}). ", "There is a stable larp newer than the one you use ({0}). "))
+                            + (sameVersion ? "" : earlier ? L.T("larp se descarga ahora de otro proyecto, larp-more-better, que empieza su propia numeración. El que usas ({0}) ya no recibe versiones nuevas. ", "larp now comes from another project, larp-more-better, which has its own numbering. The one you use ({0}) gets no more versions. ")
+                                : L.T("Hay una versión estable más nueva de larp que la que usas ({0}). ", "There is a stable larp newer than the one you use ({0}). "))
                             + (included
                                 ? L.T("Ya viene incluida con el launcher: no se descarga nada, solo se cambia a ella. La que usas se queda instalada: puedes volver a ella cuando quieras.",
                                       "It comes with the launcher: nothing is downloaded, it is only switched to. The one you use stays installed: you can go back to it any time.")
-                                : L.T("Se descarga de larpcity/larp, se comprueba con su SHA-256 y la que tienes se queda instalada: puedes volver a ella cuando quieras.",
-                                      "It is downloaded from larpcity/larp, checked against its SHA-256, and the one you have stays installed: you can go back to it any time."))
+                                : L.T("Se descarga de larp-more-better/larp-more-better, se comprueba con su SHA-256 y la que tienes se queda instalada: puedes volver a ella cuando quieras.",
+                                      "It is downloaded from larp-more-better/larp-more-better, checked against its SHA-256, and the one you have stays installed: you can go back to it any time."))
                             + "\n\n" + ShadersOnce + L.T(" Tus partidas y ajustes no se tocan.", " Your saves and settings are not touched."),
                               Game.LarpVersion),
                 included ? L.T("Usar", "Use") : L.T("Instalar", "Install"), L.T("Ahora no", "Not now"),
@@ -177,7 +180,7 @@ namespace Pasttelito
         void InstallLarp(LarpVersions.Entry entry)
         {
             if (!CanChangeVersion()) return;
-            string variant = Variant, id = LarpVersions.IdFor(entry.Tag, variant);
+            string variant = Variant, id = LarpVersions.IdFor(entry, variant);
             if (LarpVersions.Installed(id)) { UseVersion(id); return; }
             // The one that comes with the launcher: no download.
             if (LarpVersions.IsBundledRelease(entry, variant)) { UseVersion("bundled"); return; }
@@ -210,7 +213,7 @@ namespace Pasttelito
                     if (t.IsFaulted && !cancelled)
                         Message(L.T("No se pudo instalar larp ", "larp could not be installed: ") + entry.Tag,
                                 t.Exception.GetBaseException().Message + L.T("\n\nNo se ha cambiado nada.", "\n\nNothing was changed."));
-                    else if (!t.IsFaulted) UseVersion(id);
+                    else if (!t.IsFaulted && !cancelled) UseVersion(id);
                     BuildSettingsLater();
                 })));
         }
@@ -232,6 +235,7 @@ namespace Pasttelito
             if (error != null) { Message("larp", error); return; }
             if (Engines.Active.Key == "vodka" && s.Get(VodkaAnswer, "") != "yes") { s.Set(VodkaAnswer, "yes"); SaveQuietly(); }   // (not offered again)
             shaderImportTried.Clear();
+            cacheGen++; cacheBytes = -1;   // (another version may have a cache of its own)
             LarpOptions.Warm();
             Refresh();
             BuildSettingsLater();
@@ -343,7 +347,7 @@ namespace Pasttelito
             Task.Factory.StartNew(() => LarpVersions.ShaderCacheSize(dir)).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>
             {
                 measuring = false;
-                if (gen != cacheGen) return;
+                if (gen != cacheGen) { BuildSettingsLater(); return; }   // (another folder, or another content, by now: measured again)
                 long v = t.IsFaulted ? -2 : t.Result;   // -2: could not be measured
                 if (v != cacheBytes) { cacheBytes = v; BuildSettingsLater(); }
             })));
@@ -353,12 +357,12 @@ namespace Pasttelito
         {
             if (!CanChangeVersion()) return;
             Ask(L.T("¿Borrar la caché de shaders?", "Clear the shader cache?"),
-                L.T("Se borran los shaders traducidos y los compilados de todas las versiones de larp (la caché es compartida).\n\n" +
+                L.T("Se borran los shaders traducidos y los compilados de la versión de larp que usas y de las que comparten su caché.\n\n" +
                     "• Se conserva la lista de lo que usa el juego: con Compilar shaders se rehace todo antes de jugar.\n" +
                     "• Tus partidas y ajustes no se tocan.\n" +
                     "• La próxima vez los shaders se vuelven a compilar (puede tardar entre 10 y 30 min).\n\n" +
                     "Úsalo para liberar espacio o si los gráficos van mal después de cambiar de versión.",
-                    "The translated and the made shaders of every larp version are deleted (the cache is shared).\n\n" +
+                    "The translated and the made shaders of the larp version you use, and of those that share its cache, are deleted.\n\n" +
                     "• The list of what the game uses is kept: Make shaders makes everything again before you play.\n" +
                     "• Your saves and settings are not touched.\n" +
                     "• Next time the shaders are made again (it can take 10 to 30 min).\n\n" +
@@ -394,7 +398,7 @@ namespace Pasttelito
 
         // ---- The section --------------------------------------------------------------------------------
 
-        /// A stable release (not a test build) newer than `tested` (larp: the included one; Vodka: Engines.VodkaTested), out for 15 minutes or more.
+        /// A stable release (not a test build) newer than `tested` (larp: LarpVersions.Tested; Vodka: Engines.VodkaTested), out for 15 minutes or more.
         static bool NewStableOut(LarpVersions.Entry e, string ver, string tested)
         {
             if (e == null || e.Preview || e.TagOnly || e.Published == DateTime.MinValue) return false;
@@ -416,10 +420,17 @@ namespace Pasttelito
         }
 
         /// The package's platform: "Windows · NVIDIA" (green), "Windows · AMD" (red), or "Windows" alone.
+        /// The card a version's package is for ("both": larp-more-better's only one).
+        static string CardOf(string id)
+        {
+            return id == "bundled" ? "nvidia" : !id.StartsWith("dl:") ? "" : !LarpVersions.Earlier(LarpVersions.PathFor(id)) ? "both" : id.EndsWith("-amd") ? "amd" : "nvidia";
+        }
+
         Border Platform(string variant)
         {
             if (variant == "nvidia") return Badge("  Windows · NVIDIA", Color.FromRgb(0x8E, 0xD1, 0x2B));
             if (variant == "amd") return Badge("  Windows · AMD", Color.FromRgb(0xFF, 0x6B, 0x6B));
+            if (variant == "both") return Badge("  Windows · NVIDIA / AMD", Color.FromRgb(0x8E, 0xD1, 0x2B));
             return Badge("  Windows", Grey);
         }
 
@@ -475,14 +486,18 @@ namespace Pasttelito
             return t;
         }
 
+        bool larpAsked;
+
         void VersionSettings()
         {
             bool idle = VersionIdle();
+            // Nothing to play with yet: its releases are looked up without asking for it.
+            if (!Game.HasLarp && !larpAsked && catalogue.Count == 0) { larpAsked = true; SearchLarp(true); }
             Note(L.T("Puedes instalar las versiones nuevas de larp sin esperar a una actualización del launcher, volver a una anterior o usar una tuya. Tus partidas, ajustes y caché no son afectados al instalar, cambiar o eliminar versiones.",
                      "You can install larp's new releases without waiting for a launcher update, go back to an earlier one, or use your own. Your saves, settings and cache are not affected when you install, change or delete versions."), null);
             if (LarpVersions.Requested != LarpVersions.Active)
-                Note(L.T("⚠ La versión elegida ya no está (se borró o se movió su carpeta): se usa la incluida.",
-                         "⚠ The chosen version is gone (its folder was deleted or moved): the included one is used."), null).Foreground = new SolidColorBrush(Orange);
+                Note(L.T("⚠ La versión elegida ya no está (se borró o se movió su carpeta): elige otra.",
+                         "⚠ The chosen version is gone (its folder was deleted or moved): choose another."), null).Foreground = new SolidColorBrush(Orange);
 
             // First what is done most: look for releases, add one of your own.
             var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -517,13 +532,14 @@ namespace Pasttelito
                 new[] { "nvidia", "NVIDIA", "NVIDIA" }, new[] { "amd", "AMD", "AMD" } }, LarpVersions.VariantChoice(s),
                 v => { s.Set("LarpVariant", v); SaveQuietly(); BuildSettingsLater(); }).Children.OfType<RadioButton>().ToList()
                 .ForEach(rb => { rb.FontSize = 13; rb.Padding = new Thickness(12, 5, 12, 5); });
-            Note(string.Format(L.T("Automático detecta tu gráfica ({0}). La lista de versiones y las descargas siguen al paquete elegido.",
-                                   "Automatic detects your card ({0}). The list of releases and the downloads follow the chosen package."), hw.GpuName), null);
+            Note(string.Format(L.T("Automático detecta tu gráfica ({0}). Cuenta para los motores con un paquete por gráfica; larp-more-better solo tiene uno.",
+                                   "Automatic detects your card ({0}). It counts for engines with a package for each card; larp-more-better has only one."), hw.GpuName), null);
 
 
             // Installed.
             SubHeader(L.T("INSTALADAS", "INSTALLED"));
-            string tested = Game.LarpVersionIn(LarpVersions.Bundled);
+            string tested = LarpVersions.Tested;
+            if (!LarpVersions.Local().Any()) Note(L.T("Ninguna todavía. Descarga una de la lista de abajo.", "None yet. Download one from the list below."), null);
             foreach (string id in LarpVersions.Local().ToList())
             {
                 string dir = LarpVersions.PathFor(id), ver = Game.LarpVersionIn(dir);
@@ -532,7 +548,7 @@ namespace Pasttelito
                 if (active) badges.Add(Badge(L.T("En uso", "In use"), Green));
                 badges.Add(id == "bundled" ? Badge(L.T("Incluida", "Included"), Blue)
                          : id.StartsWith("dl:") ? Badge(L.T("Descargada", "Downloaded"), Violet) : Badge(L.T("Personalizada", "Custom"), Orange));
-                badges.Add(Platform(id == "bundled" ? "nvidia" : id.StartsWith("dl:") ? (id.EndsWith("-amd") ? "amd" : "nvidia") : ""));
+                badges.Add(Platform(CardOf(id)));
                 if (!there) badges.Add(Badge(L.T("No encontrada", "Not found"), Orange));
                 var buttons = new List<Button>();
                 if (!active && there) buttons.Add(Act(L.T("Usar", "Use"), () => UseVersion(id), idle));
@@ -555,9 +571,9 @@ namespace Pasttelito
             var forCard = catalogue.Where(e => e.Asset(Variant) != null || (e.TagOnly && LarpVersions.Relevant(e.Tag, Variant))).ToList();
             if (catalogue.Count > 0)
             {
-                SubHeader(L.T("VERSIONES PUBLICADAS (larpcity/larp)", "RELEASES (larpcity/larp)"));
-                Note(string.Format(L.T("Se muestran solo las de Windows para {0} (cambia el paquete arriba para ver las otras). Las de Linux e Intel Arc no se muestran. Las pre-releases son de prueba: pueden tener fallos y nunca se instalan solas.",
-                                       "Only the Windows ones for {0} are shown (change the package above to see the others). Linux and Intel Arc ones are not shown. Pre-releases are test builds: they may have bugs and are never installed by themselves."),
+                SubHeader(L.T("VERSIONES PUBLICADAS (larp-more-better/larp-more-better)", "RELEASES (larp-more-better/larp-more-better)"));
+                Note(string.Format(L.T("Se muestran solo las de Windows. Las pre-releases son de prueba: pueden tener fallos y nunca se instalan solas.",
+                                       "Only the Windows ones are shown. Pre-releases are test builds: they may have bugs and are never installed by themselves."),
                                    Variant == "amd" ? "AMD" : "NVIDIA"), null);
                 // Only when everything was looked up: not for GitHub's limit or the versions still to look up.
                 if (!forCard.Any(e => e.Asset(Variant) != null) && catalogueSummary.Pending == 0 && catalogueSummary.LimitedUntil == DateTime.MinValue)
@@ -575,7 +591,7 @@ namespace Pasttelito
                         string tagSub = L.T("Esta versión no tiene paquete de larp para descargar (en GitHub solo está su código fuente).",
                                             "This version has no larp package to download (GitHub only has its source code).");
                         string tagName = e.Tag;
-                        var tagButtons = new List<Button> { Act(L.T("Ver en GitHub", "View on GitHub"), () => OpenUrl("https://github.com/larpcity/larp/tree/" + Uri.EscapeDataString(tagName)), true) };
+                        var tagButtons = new List<Button> { Act(L.T("Ver en GitHub", "View on GitHub"), () => OpenUrl("https://github.com/larp-more-better/larp-more-better/tree/" + Uri.EscapeDataString(tagName)), true) };
                         Card("larp " + ver, tagBadges, tagSub, tagButtons, null).Opacity = 0.75;
                         continue;
                     }
@@ -583,12 +599,12 @@ namespace Pasttelito
                     bool recommended = latestLarp != null && e.Tag == latestLarp.Tag && !e.Preview;
                     if (recommended) badges.Add(Badge(L.T("Recomendada", "Recommended"), Green));
                     badges.Add(e.Preview ? Badge("Pre-release", Orange) : Badge(L.T("Estable", "Stable"), Blue));
-                    badges.Add(Platform(Variant));
-                    // The included one, and (by the owner's decision, until the automatic check exists) each stable
+                    badges.Add(Platform(e.Asset("amd") == e.Asset("nvidia") ? "both" : Variant));   // (one package: larp-more-better's)
+                    // The tested one, and (by the owner's decision, until the automatic check exists) each stable
                     // release newer than it, once it has been out 15 minutes.
                     if (ver == tested || NewStableOut(e, ver, tested)) badges.Add(Badge(L.T("Probada con el launcher", "Tested with the launcher"), Violet));
                     // The same version AND the same package (the included one is the NVIDIA package).
-                    string id = LarpVersions.IdFor(e.Tag, Variant);
+                    string id = LarpVersions.IdFor(e, Variant);
                     bool bundledOne = LarpVersions.IsBundledRelease(e, Variant);
                     bool inUse = id == LarpVersions.Active || (bundledOne && LarpVersions.Active == "bundled");
                     if (inUse) badges.Add(Badge(L.T("En uso", "In use"), Green));
@@ -623,8 +639,8 @@ namespace Pasttelito
             Note(cacheBusy ? L.T("Borrando la caché…", "Clearing the cache…")
                  : cacheBytes == -2 ? L.T("No se pudo medir la caché.", "The cache could not be measured.")
                  : cacheBytes < 0 ? L.T("Midiendo la caché…", "Measuring the cache…")
-                 : string.Format(L.T("Ocupa {0} (todas las versiones). Borrarla libera espacio; se vuelve a compilar al jugar o con Compilar shaders.",
-                                     "It takes {0} (every version). Clearing it frees space; it is made again when you play or with Make shaders."), LarpVersions.Size(cacheBytes)), null);
+                 : string.Format(L.T("Ocupa {0} (la versión que usas y las que comparten su caché). Borrarla libera espacio; se vuelve a compilar al jugar o con Compilar shaders.",
+                                     "It takes {0} (the version you use and those that share its cache). Clearing it frees space; it is made again when you play or with Make shaders."), LarpVersions.Size(cacheBytes)), null);
             cacheRow.Children.Add(Act(L.T("Borrar caché de shaders", "Clear shader cache"), AskClearCache, idle && cacheBytes > 0));
             cacheRow.Children.Add(Act(L.T("Abrir carpeta", "Open folder"), () => OpenFolder(Engines.CacheDir("larp")), true));
             settingsBody.Children.Add(cacheRow);

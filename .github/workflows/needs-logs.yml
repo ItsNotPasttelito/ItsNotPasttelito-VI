@@ -15,7 +15,7 @@ jobs:
           REPLY: |
             Before launching again, please attach the logs from the failed run. Paste `%LOCALAPPDATA%\ItsNotPasttelito\larp\logs` into the File Explorer address bar and attach `play.log` and `play.log.err`.
 
-            For a game crash, include `%LOCALAPPDATA%\ItsNotPasttelito\larp\data\7952987A\crashes.log` if present. If the launcher failed before the game started, attach `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt` if available.
+            For a game crash, include `%LOCALAPPDATA%\ItsNotPasttelito\profiles\<number>\data\7952987A\crashes.log` if present (without profiles: `larp\data\7952987A\crashes.log`). If the launcher failed before the game started, attach `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt` if available.
 
             Include the launcher version, Windows version, GPU, VRAM, driver and Series S/X profile.
         with:

@@ -185,7 +185,9 @@ namespace Pasttelito
                         Migration.Result r = Migration.Move(oldData, s.DataDir, s.GameDir, oldLauncher);
                         Console.WriteLine("ok=" + r.Ok + " game-open=" + r.GameOpen + " copied=" + r.Copied + " different=" + r.Different + " error=" + r.Error);
                         if (r.Ok) { Migration.CleanSettings(s); s.Set(Migration.Flag, "1"); TrySave(s); }
-                        Migration.Source v = Migration.FindVictoryNvidia(), l = Migration.FindLarp(6);
+                        Migration.Source[] all = Migration.FindAll(6);
+                        Migration.Source v = all[1], l = all[2];
+                        Console.WriteLine("Vodka saves: " + (all[0] == null ? "-" : all[0].Data));
                         Console.WriteLine("victory-nvidia=" + (v == null ? "-" : v.Data) + " larp=" + (l == null ? "-" : l.Data));
                         return 0;
                     }

@@ -17,9 +17,10 @@ namespace Pasttelito
             Header(L.T("Motores en este PC", "Engines on this PC"));
             List<string> ids;
             try { ids = LarpVersions.Local().ToList(); }
-            catch (Exception) { ids = new List<string> { "bundled" }; }
+            catch (Exception) { ids = new List<string>(); }
             foreach (string key in new[] { "vodka" }.Concat(Engines.Custom(s).Select(e => e.Key))) ids.AddRange(Engines.Local(key));
             string active = LarpVersions.Active;
+            if (ids.Count == 0) Note(L.T("Todavía no hay ninguno.", "There is none yet."), null);
             foreach (string id in ids.OrderBy(x => x == active ? 0 : x == "bundled" ? 1 : !Engines.IsId(x) ? 2 : Engines.KeyOf(x) == "vodka" ? 3 : 4))
             {
                 string dir = LarpVersions.PathFor(id), ver = "";
@@ -41,9 +42,9 @@ namespace Pasttelito
                 if (id == active) badges.Add(Badge(L.T("En uso", "In use"), Green));
                 badges.Add(id == "bundled" ? Badge(L.T("Incluida", "Included"), Blue)
                          : id.StartsWith("dl:") || Engines.IsId(id) ? Badge(L.T("Descargada", "Downloaded"), Violet) : Badge(L.T("Personalizada", "Custom"), Orange));
-                Border platform = Platform(id == "bundled" ? "nvidia" : id.StartsWith("dl:") ? (id.EndsWith("-amd") ? "amd" : "nvidia") : "");
+                Border platform = Platform(CardOf(id));
                 if (platform != null) badges.Add(platform);
-                if (!there) badges.Add(Badge(id == active ? L.T("No encontrada: se usará la incluida", "Not found: the included one will be used") : L.T("No encontrada", "Not found"), Orange));
+                if (!there) badges.Add(Badge(L.T("No encontrada", "Not found"), Orange));
                 foreach (Border b in badges) { b.Margin = new Thickness(0, 0, 6, 0); b.VerticalAlignment = VerticalAlignment.Center; title.Children.Add(b); }
                 left.Children.Add(title);
                 left.Children.Add(new TextBlock { Text = string.IsNullOrEmpty(dir) ? "-" : dir, FontSize = 12, Foreground = (Brush)w.FindResource("Muted"),

@@ -3,8 +3,8 @@ name: Release
 # Every push to main whose CI passes is released on its own: the version is the newest
 # release's plus one (v1.0.0, v1.0.1, v1.0.2...), or the one written in a commit message
 # as [release v1.2.0]. Pushes that change only docs (*.md, docs/, assets/) or the workflows (.github/) are not released.
-# GitHub's own Windows machine builds the launcher, puts beside it the official larp package
-# (the game's engine: downloaded from larp's own release and checked against its SHA-256),
+# GitHub's own Windows machine builds the launcher, puts beside it the DLSS, FSR and Direct3D files of the official larp package
+# (downloaded from larp's own release and checked against its SHA-256; larp itself is not included),
 # packs the zip the launchers update from (they read releases/latest), gives every file a
 # GitHub build attestation and publishes the release with its notes. Pushing a tag v* by hand still works.
 
@@ -27,10 +27,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The engine: larp's official Windows NVIDIA package (GPL-3.0-or-later; source at the tag).
-  LARP_TAG: v1.3.1
-  LARP_ZIP: larp-v1.3.1-windows-FULL.zip
-  LARP_SHA256: 646510d49837cad8b7efc6adb5b48a7e1abcad36da95a07bee05cde66e6dd7a8
+  # larp's official Windows package (larp-more-better): only its NVIDIA, AMD and Microsoft DLLs are taken (build-pasttelito.ps1 -Larp).
+  LARP_TAG: v0.6.3
+  LARP_ZIP: larp-more-better-v0.6.3-universal.zip
+  LARP_SHA256: eee480e0a40017ea2a8523c6638ce36a11c5576791c55975e8ad9da1ddc24048
 
 jobs:
   release:
@@ -78,13 +78,13 @@ jobs:
         if: steps.v.outputs.skip != 'true'
         shell: pwsh
         run: |
-          $url = "https://github.com/larpcity/larp/releases/download/$env:LARP_TAG/$env:LARP_ZIP"
+          $url = "https://github.com/larp-more-better/larp-more-better/releases/download/$env:LARP_TAG/$env:LARP_ZIP"
           New-Item -ItemType Directory -Force target\larp-full | Out-Null
           Invoke-WebRequest -Uri $url -OutFile "target\$env:LARP_ZIP" -TimeoutSec 900
           $got = (Get-FileHash -Algorithm SHA256 "target\$env:LARP_ZIP").Hash.ToLowerInvariant()
           if ($got -ne $env:LARP_SHA256) { throw "larp package SHA-256 $got, expected $env:LARP_SHA256" }
           Expand-Archive -Path "target\$env:LARP_ZIP" -DestinationPath target\larp-full -Force
-          if (-not (Test-Path target\larp-full\Larp\bin\larp.exe)) { throw 'no Larp\bin\larp.exe in the package' }
+          if (-not (Test-Path target\larp-full\larp-more-better-v0.6.3-universal\bin\dlss)) { throw 'no bin\dlss in the package' }
 
       # The optional mod menu (off by default in the launcher): ViceHook + Kerosene + MinHook, each
       # cloned at a pinned commit and built from source with MSVC (launcher-pasttelito\build-modmenu.ps1).
@@ -101,7 +101,7 @@ jobs:
         run: |
           $version = '${{ steps.v.outputs.tag }}'.TrimStart('v')
           powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 `
-            -Larp target\larp-full\Larp -ModMenu target\modmenu -Version $version -Repo '${{ github.repository }}' -Package
+            -Larp target\larp-full\larp-more-better-v0.6.3-universal -ModMenu target\modmenu -Version $version -Repo '${{ github.repository }}' -Package
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $zip = "target\pasttelito-release\ItsNotPasttelito-VI-$version.zip"
           if (-not (Test-Path $zip)) { throw "no zip at $zip" }
@@ -124,9 +124,8 @@ jobs:
             ${{ env.ZIP }}
             ${{ env.MENU }}
             target/pasttelito/ItsNotPasttelito VI.exe
-            target/pasttelito/larp/bin/larp.exe
-            target/pasttelito/larp/mods/ViceHook.dll
-            target/pasttelito/larp/mods/plugins/Kerosene.asi
+            target/pasttelito/engine-files/menu/ViceHook.dll
+            target/pasttelito/engine-files/menu/plugins/Kerosene.asi
 
       - name: Publish the release
         if: steps.v.outputs.skip != 'true'

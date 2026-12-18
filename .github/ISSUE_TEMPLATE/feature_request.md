@@ -8,7 +8,7 @@ assignees: ''
 
 ## What do you want?
 
-<!-- Describe what you would like to do in the launcher. For changes to larp itself, see https://github.com/larpcity/larp. -->
+<!-- Describe what you would like to do in the launcher. For changes to larp itself, see https://github.com/larp-more-better/larp-more-better. -->
 
 ## Why?
 

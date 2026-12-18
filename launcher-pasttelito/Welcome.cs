@@ -54,6 +54,10 @@ namespace Pasttelito
             };
             overlayWelcome = new Grid { Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x0B, 0x07, 0x14)) };
             overlayWelcome.Children.Add(card);
+            // (The keyboard stays in the card: what is behind it is not for now.)
+            System.Windows.Input.KeyboardNavigation.SetTabNavigation(overlayWelcome, System.Windows.Input.KeyboardNavigationMode.Cycle);
+            System.Windows.Input.KeyboardNavigation.SetControlTabNavigation(overlayWelcome, System.Windows.Input.KeyboardNavigationMode.Cycle);
+            System.Windows.Input.KeyboardNavigation.SetDirectionalNavigation(overlayWelcome, System.Windows.Input.KeyboardNavigationMode.Contained);
             Panel.SetZIndex(overlayWelcome, 30);
             ((Panel)overlayDialog.Parent).Children.Add(overlayWelcome);
             return card;

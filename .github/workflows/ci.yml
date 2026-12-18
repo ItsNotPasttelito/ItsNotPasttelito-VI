@@ -41,8 +41,8 @@ jobs:
             if ((Get-Item -LiteralPath $f).Length -gt 1MB) { $bad += "too big: $f" }
           }
           if ($bad) { $bad; throw 'the repository holds files the asset policy does not allow' }
-      # The launcher, with the C# compiler of the .NET Framework every Windows has. The engine
-      # (larp) is its project's own official build: Release fetches and checks it.
+      # The launcher, with the C# compiler of the .NET Framework every Windows has. No engine
+      # comes with it: the launcher downloads the one the player chooses.
       - name: Build the launcher
         shell: pwsh
         run: |

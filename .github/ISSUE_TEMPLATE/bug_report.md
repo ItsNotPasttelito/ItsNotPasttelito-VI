@@ -25,7 +25,7 @@ assignees: ''
 Before starting again, attach the files available for the failed run:
 
 - `%LOCALAPPDATA%\ItsNotPasttelito\larp\logs\play.log` and the adjacent `play.log.err` (both are rewritten on launch).
-- For a game crash, `%LOCALAPPDATA%\ItsNotPasttelito\larp\data\7952987A\crashes.log` if present.
+- For a game crash, attach `%LOCALAPPDATA%\ItsNotPasttelito\profiles\<n>\data\7952987A\crashes.log` if present. Replace `<n>` with the active profile number.
 - For launcher errors, `%LOCALAPPDATA%\ItsNotPasttelito\launcher-errores.txt` if present.
 
 Tip: paste `%LOCALAPPDATA%` in the File Explorer address bar to jump to that folder.
@@ -39,6 +39,7 @@ Tip: paste `%LOCALAPPDATA%` in the File Explorer address bar to jump to that fol
 - Console profile (Series S/X):
 - Windows: 10 / 11
 - Launcher version (Settings → Updates):
+- Engine and version (Settings → Game engine, e.g. larp v0.6.3), or none:
 
 ## Checklist
 
