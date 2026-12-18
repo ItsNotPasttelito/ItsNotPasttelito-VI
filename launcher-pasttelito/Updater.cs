@@ -12,6 +12,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 
@@ -254,11 +255,14 @@ namespace Pasttelito
 
             // Files in use get set aside first (.old, deleted at the next start); then the new ones go in.
             var placed = new List<KeyValuePair<string, string>>(); // (target, its .old)
+            File.WriteAllText(KeepMods, "");
+            if (File.Exists(AsideList)) File.Delete(AsideList); // an older update's
             try
             {
                 foreach (string from in Directory.GetFiles(top, "*", SearchOption.AllDirectories))
                 {
                     string rel = from.Substring(top.Length).TrimStart('\\', '/');
+                    if (IsModPath(rel)) continue;
                     string to = Path.Combine(here, rel);
                     Directory.CreateDirectory(Path.GetDirectoryName(to));
                     if (File.Exists(to))
@@ -293,22 +297,80 @@ namespace Pasttelito
             Process.Start(new ProcessStartInfo(Path.Combine(here, exeName), "--updated") { UseShellExecute = false, WorkingDirectory = here });
         }
 
+        internal static bool IsModPath(string relative)
+        {
+            return relative.Split('\\', '/').Any(part => part.Equals("mods", StringComparison.OrdinalIgnoreCase));
+        }
+
         static string AsideList { get { return Path.Combine(Settings.Home, "update-aside.txt"); } }
+
+        /// An update cut short (a power cut): the new .exe goes in first and the list is written last, so this is the new
+        /// launcher, over a half-updated folder, with no whole list. Its checked package is still unpacked: the same
+        /// pass is finished. Files go in one by one in the same order, so all before the cut are the package's.
+        static void FinishCut()
+        {
+            string unpacked = Path.Combine(UpdateDir, "new"), here = Game.LauncherDir;
+            const string exeName = "ItsNotPasttelito VI.exe";
+            if (!Directory.Exists(unpacked)) return;
+            string top = File.Exists(Path.Combine(unpacked, exeName)) ? unpacked :
+                Directory.GetDirectories(unpacked).FirstOrDefault(d => File.Exists(Path.Combine(d, exeName)));
+            string exe = Path.Combine(here, exeName);
+            if (top == null || !File.Exists(exe) || Sha256Of(exe) != Sha256Of(Path.Combine(top, exeName))) return;
+            if (File.Exists(AsideList))
+            {
+                // Whole only if it has every .old beside a file of the package.
+                var listed = new HashSet<string>(File.ReadAllLines(AsideList), StringComparer.OrdinalIgnoreCase);
+                if (Directory.GetFiles(top, "*", SearchOption.AllDirectories)
+                    .Select(f => Path.Combine(here, f.Substring(top.Length).TrimStart('\\', '/')) + ".old")
+                    .All(old => listed.Contains(old) || !File.Exists(old))) return;
+            }
+            if (Game.AnyGameRunning()) throw new IOException(L.T("Cierra el juego primero.", "Close the game first."));
+            var aside = new List<string>();
+            bool cut = false;
+            foreach (string from in Directory.GetFiles(top, "*", SearchOption.AllDirectories))
+            {
+                string rel = from.Substring(top.Length).TrimStart('\\', '/');
+                if (IsModPath(rel) && File.Exists(KeepMods)) continue;
+                string to = Path.Combine(here, rel), old = to + ".old";
+                if (!File.Exists(to) || Sha256Of(to) != Sha256Of(from))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    // Where it stopped: the player's copy is already the .old, and what is there is a part of the new one.
+                    if (!cut && File.Exists(old)) { if (File.Exists(to)) File.Delete(to); }
+                    else if (File.Exists(to))
+                    {
+                        if (File.Exists(old)) File.Delete(old);
+                        File.Move(to, old);
+                    }
+                    File.Copy(from, to, false);
+                    cut = true;
+                }
+                if (File.Exists(old)) aside.Add(old);
+            }
+            File.WriteAllLines(AsideList, aside.ToArray());
+            AppLog.Write(L.T("Se terminó una actualización que se había cortado.", "Finished an update that had been cut short."));
+        }
+
+        /// Beside the unpacked package: its update leaves the mods to MenuUpdate (1.0.14 and earlier put them in too).
+        static string KeepMods { get { return Path.Combine(UpdateDir, "keep-mods"); } }
 
         /// At start: the files the last update set aside (and only those), and its download.
         public static void CleanUp()
         {
             try
             {
+                FinishCut();
                 if (File.Exists(AsideList))
                 {
-                    KeepMenuLocations();
+                    if (Game.AnyGameRunning()) return;
+                    PreserveOldMods(File.ReadAllLines(AsideList));
                     var left = new List<string>();
                     foreach (string f in File.ReadAllLines(AsideList))
                     {
                         if (!f.EndsWith(".old", StringComparison.OrdinalIgnoreCase)) continue;
                         // Only what an update of ours set aside: in the launcher's folder, nowhere else.
                         if (!Game.IsInside(f, Game.LauncherDir)) continue;
+                        if (IsModPath(Path.GetFullPath(f).Substring(Game.LauncherDir.Length))) continue;
                         try { if (File.Exists(f)) File.Delete(f); }
                         catch (Exception) { left.Add(f); } // still in use: next time
                     }
@@ -316,7 +378,7 @@ namespace Pasttelito
                 }
                 if (Directory.Exists(UpdateDir)) Directory.Delete(UpdateDir, true);
             }
-            catch (Exception) { }
+            catch (Exception e) { AppLog.Write(e.Message); }
             PruneShaderReplace();
         }
 
@@ -354,18 +416,32 @@ namespace Pasttelito
             catch (Exception) { }
         }
 
-        /// Kerosene asks players to add their own places to its locations.txt, and an update sets the
-        /// player's copy aside (.old, deleted below) for the package's: the player's copy goes back.
-        static void KeepMenuLocations()
+        // The 1.0.14 updater may already have displaced player files before this process starts.
+        internal static void PreserveOldMods(IEnumerable<string> aside)
         {
-            try
+            string dir = LarpVersions.Bundled, mods = Path.Combine(dir, "mods");
+            if (Game.AnyGameRunning() || !Directory.Exists(mods)) return;
+            ChangeSet.Run(dir, changes =>
             {
-                string f = Path.Combine(LarpVersions.Bundled, @"mods\plugins\Kerosene\locations.txt"), old = f + ".old";
-                if (!File.Exists(old)) return;
-                if (File.Exists(f) && File.ReadAllText(f) == File.ReadAllText(old)) return;
-                File.Copy(old, f, true);
-            }
-            catch (Exception) { }
+                foreach (string old in aside)
+                {
+                    if (!old.EndsWith(".old", StringComparison.OrdinalIgnoreCase) ||
+                        !Game.IsInside(old, mods) || !File.Exists(old)) continue;
+                    string path = Path.GetFullPath(old.Substring(0, old.Length - 4));
+                    string key = path.Substring(mods.Length + 1);
+                    string hash = ModFiles.Hash(old);
+                    if (key.Equals(@"plugins\Kerosene\locations.txt", StringComparison.OrdinalIgnoreCase) ||
+                        (key.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && !Kerosene.Factory(key)) || !File.Exists(path))
+                    {
+                        if (File.Exists(path)) changes.Stash(path, ModFiles.Hash(path));
+                        changes.Move(old, path, hash);
+                    }
+                    else changes.Stash(old, hash);
+                }
+                var menu = new ModFiles(mods, ModFiles.Menu);
+                LegacyMods.Reconcile(changes, mods, "ViceHook.dll", menu);
+                LegacyMods.Reconcile(changes, mods, ModFiles.Asi, menu);
+            });
         }
     }
 }

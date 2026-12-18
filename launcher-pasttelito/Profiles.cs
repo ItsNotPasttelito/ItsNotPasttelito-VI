@@ -29,7 +29,7 @@ namespace Pasttelito
 
     internal static class Profiles
     {
-        internal static readonly string[] Keys = { "ModMenu", "ModMenuPlayNotice", "ViceX", "ViceXSkip", "VodkaNrSkip", "PlayedSeconds", "LastPlayed" };
+        internal static readonly string[] Keys = { "ModMenu", "ModMenuPlayNotice", "ViceX", "Homestead", "ViceXSkip", "VodkaNrSkip", "PlayedSeconds", "LastPlayed" };
         static readonly string[] Colors = { "#944567", "#346B80", "#70569C", "#39735E", "#96512E" };
         internal static string Root { get { return Path.Combine(Settings.Home, "profiles"); } }
         /// Why profiles are not in use (Active 0: the folders of before), or "".
@@ -271,9 +271,16 @@ namespace Pasttelito
             Ready();
             Closed();
             Read(id);
-            s.RawSet("Profile", id.ToString(CultureInfo.InvariantCulture));
+            int before = Active;
             Active = id;
-            s.Save();
+            s.RawSet("Profile", id.ToString(CultureInfo.InvariantCulture));
+            try { ViceX.Sync(s, s.Save); }
+            catch
+            {
+                Active = before;
+                s.RawSet("Profile", before.ToString(CultureInfo.InvariantCulture));
+                throw;
+            }
             AppLog.Write("perfil en uso / profile in use: " + id);
         }
         internal static void Rename(int id, string name) { Closed(); var p = Read(id); p.Name = Name(name); p.Write(); }
@@ -355,9 +362,13 @@ namespace Pasttelito
             if (next == null) throw new IOException(L.T("Conserva al menos un perfil.", "Keep at least one profile."));
             string dir = DirectoryFor(id);
             FileSystem.DeleteDirectory(dir, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
-            if (id == Active) { Active = next.Id; s.RawSet("Profile", Active.ToString(CultureInfo.InvariantCulture)); }
+            bool switched = id == Active;
+            if (switched) { Active = next.Id; s.RawSet("Profile", Active.ToString(CultureInfo.InvariantCulture)); }
             s.RemovePrefix("P" + id.ToString(CultureInfo.InvariantCulture) + ".");
             s.Save();
+            // Deletion has already succeeded. A blocked sync is retried before play.
+            if (switched)
+                try { ViceX.Sync(s); } catch (Exception e) { AppLog.Write("Mods: " + e.Message); }
         }
         /// The profile's photo: a real image (PNG, JPG, BMP, GIF...) up to 20 MB, square-cropped from its centre
         /// and made 256x256 PNG. "": back to the initials.

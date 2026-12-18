@@ -508,16 +508,41 @@ namespace Pasttelito
             Directory.CreateDirectory(dir);
             return dir;
         }
-        internal static void Fetch(Release asset, string zip, CancellationToken stop, Action<int> progress)
+        /// GET over HTTPS, every redirect checked before it is followed (an http:// hop is refused).
+        internal static WebResponse OpenHttps(string url, int timeout, CancellationToken stop)
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            var at = new Uri(url);
+            for (int hop = 0; hop < 6; hop++)
+            {
+                stop.ThrowIfCancellationRequested();
+                if (at.Scheme != Uri.UriSchemeHttps) throw new InvalidDataException("HTTPS: " + url);
+                var request = (HttpWebRequest)WebRequest.Create(at);
+                request.UserAgent = "Pasttelito/" + BuildInfo.Version;
+                request.AllowAutoRedirect = false;
+                request.Timeout = request.ReadWriteTimeout = timeout;
+                HttpWebResponse response;
+                using (stop.Register(request.Abort)) response = (HttpWebResponse)request.GetResponse();
+                int code = (int)response.StatusCode;
+                if (code == 200) return response;
+                string to = response.Headers[HttpResponseHeader.Location];
+                response.Close();
+                if (code < 300 || code > 399 || string.IsNullOrEmpty(to)) throw new InvalidDataException("HTTP " + code + ": " + url);
+                at = new Uri(at, to);
+            }
+            throw new InvalidDataException(url);
+        }
+
+        internal static void Fetch(Release asset, string zip, CancellationToken stop, Action<int> progress, bool httpsOnly = false)
         {
             if (!Regex.IsMatch(asset.Sha256, "^[a-f0-9]{64}$") || asset.ZipSize <= 0)
                 throw new InvalidDataException(L.T("Falta el tamaño o el SHA-256 del paquete.", "Package size or SHA-256 is missing."));
             // TLS 1.2 here too: with GitHub's answers kept on disk, no other request may have set it in this run.
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            var request = WebRequest.Create(asset.ZipUrl);
-            request.Timeout = 15000;
-            using (stop.Register(request.Abort))
-            using (var response = request.GetResponse())
+            var request = httpsOnly ? null : WebRequest.Create(asset.ZipUrl);
+            if (request != null) request.Timeout = 15000;
+            using (stop.Register(() => { if (request != null) request.Abort(); }))
+            using (var response = httpsOnly ? OpenHttps(asset.ZipUrl, 15000, stop) : request.GetResponse())
             using (var input = response.GetResponseStream())
             using (var output = new FileStream(zip, FileMode.CreateNew, FileAccess.Write))
             {
@@ -595,9 +620,9 @@ namespace Pasttelito
                 if (Directory.Exists(mods)) CopyTree(mods, Path.Combine(roots[0], "mods"));
                 stop.ThrowIfCancellationRequested();
                 File.WriteAllText(Path.Combine(roots[0], Receipt), "dl:" + e.Tag + "-" + variant);
-                // A folder left there without its receipt (a delete cut short): ours, inside larp-versions, it goes.
-                if (Directory.Exists(dest)) Clean(dest);
-                Directory.Move(roots[0], dest);
+                string archived = Archive(dest);
+                try { Directory.Move(roots[0], dest); }
+                catch { if (Directory.Exists(archived) && !Directory.Exists(dest)) Directory.Move(archived, dest); throw; }
             }
             finally { Clean(stage); }
         }
@@ -681,7 +706,7 @@ namespace Pasttelito
             string wasOld = s.Get(lastOld, ""), wasNew = s.Get(lastNew, "");
             s.Set(lastOld, old);
             s.Set(lastNew, id);
-            try { s.Save(); }
+            try { ViceX.Sync(s, s.Save); }
             catch (Exception e)
             {
                 s.Set("LarpActive", requested);
@@ -764,7 +789,26 @@ namespace Pasttelito
             return null;
         }
 
-        /// Delete a downloaded version, or forget a custom folder (never deleted). Not the one in use or the included one.
+        /// Keep the whole version outside the installation tree, including unknown backups.
+        internal static string ArchiveRoot { get { return Path.Combine(Settings.Home, "retired-versions"); } }
+        internal static string ArchiveNotice
+        {
+            get { return L.T("\n\nSe retira de la lista. Se conserva la carpeta completa, incluidos mods, ajustes y respaldos. No se libera espacio. Destino:\n",
+                             "\n\nRemoved from the list. The entire folder, including mods, settings and backups, is kept. No space is freed. Destination:\n") + ArchiveRoot; }
+        }
+
+        internal static string Archive(string dir)
+        {
+            if (!Directory.Exists(dir)) return null;
+            if (Game.AnyGameRunning()) throw new IOException(L.T("Cierra el juego primero.", "Close the game first."));
+            PlainTree(dir);
+            PlainPath(ArchiveRoot);
+            Directory.CreateDirectory(ArchiveRoot);
+            string target = Path.Combine(ArchiveRoot, Path.GetFileName(dir) + "-" + Guid.NewGuid().ToString("N"));
+            Directory.Move(dir, target);
+            return target;
+        }
+
         internal static string Remove(Settings s, string id)
         {
             if (id == "bundled") return L.T("La versión incluida no se puede eliminar.", "The included version cannot be deleted.");
@@ -779,7 +823,7 @@ namespace Pasttelito
             else if (Regex.IsMatch(id, "^dl:" + TagPattern + "-(amd|nvidia)$"))
             {
                 string dir = PathFor(id);
-                try { if (Directory.Exists(dir)) Clean(dir); }
+                try { Archive(dir); }
                 catch (Exception e) { return L.T("No se pudo borrar: ", "It could not be deleted: ") + e.Message; }
             }
             else return L.T("Versión desconocida.", "Unknown version.");

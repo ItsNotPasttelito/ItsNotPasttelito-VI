@@ -52,10 +52,10 @@ namespace Pasttelito
                 };
                 try
                 {
+                    AppLog.On = !checking && !(args.Length >= 1 && args[0].EndsWith("-test"));
                     if (!snapshot && Array.IndexOf(args, "--larp-versions-test") < 0 && Array.IndexOf(args, "--lv") < 0) Updater.CleanUp();
                     Settings s = Settings.Load();
                     LarpVersions.Config = s;
-                    AppLog.On = !checking && !(args.Length >= 1 && args[0].EndsWith("-test"));
                     L.Init(s.Language);
                     if (args.Length > 0 && args[0] == "--larp-versions-test") { LarpVersions.Test(); return 0; }
                     StartProfiles(s);
@@ -71,13 +71,12 @@ namespace Pasttelito
                     }
                     if (!checking)
                     {
-                        try
-                        {
-                            LarpVersions.CleanStaging();
-                            if (!LarpVersions.Active.StartsWith("custom:") && !Game.AnyGameRunning()) MenuUpdate.Recover(Game.LarpDir);
-                        }
+                        try { LarpVersions.CleanStaging(); }
                         catch (IOException) { }
                         catch (UnauthorizedAccessException) { }
+                        if (ViceX.Writable && !Game.AnyGameRunning())
+                            try { MenuUpdate.Recover(Game.LarpDir); }
+                            catch (Exception e) { MessageBox.Show(e.Message, "Mods", MessageBoxButton.OK, MessageBoxImage.Warning); }
                     }
                     // An INI of our earlier launcher, before this version writes anything in it.
                     if (!s.Has(Migration.OldLauncherFlag))

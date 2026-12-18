@@ -398,6 +398,7 @@ namespace Pasttelito
             parts.Add(s.Intro ? L.T("con intro", "with intro") : L.T("sin intro", "no intro"));
             parts.Add(s.Fullscreen ? L.T("pantalla completa", "full screen") : L.T("ventana", "window"));
             if (s.ModMenu && Game.HasModMenu) parts.Add("Kerosene (" + ViceX.KeroseneKey(Game.ModsDir) + ")");
+            if (Homestead.On(s)) parts.Add("Homestead");
             if (ViceX.On(s)) parts.Add("ViceX (" + ViceX.OpenKeys[ViceX.GetIndex(Game.ModsDir, "menu.open_key", ViceX.DefaultKey, ViceX.OpenKeys.Length)] + ")");
             qualitySummary.Text = string.Join("  ·  ", parts.ToArray()) + L.T("  ·  imagen, DLSS/FSR y más: F10 en el juego", "  ·  picture, DLSS/FSR and more: F10 in the game");
         }
@@ -520,8 +521,8 @@ namespace Pasttelito
         /// Launch, after the mod menu's notice when it is on (and not turned off with "do not show again").
         void LaunchChecked()
         {
-            if (s.ModMenu && Game.HasModMenu && s.ModMenuPlayNotice) { AskModMenuPlay(CheckMenuAndPlay); return; }
-            CheckMenuAndPlay();
+            if (s.ModMenu && Game.HasModMenu && s.ModMenuPlayNotice) { AskModMenuPlay(CheckHomesteadAndPlay); return; }
+            CheckHomesteadAndPlay();
         }
 
         /// Another larp.exe or victory.exe (VIctory-NVIDIA, another larp) is open: two games at once
@@ -563,6 +564,33 @@ namespace Pasttelito
 
         void LaunchNow()
         {
+            try
+            {
+                bool skip = Game.SkipModSync(s, LarpOptions.Active);
+                var warnings = skip ? new List<string>() : Game.OtherMods();
+                string mods = Game.ModsDir;
+                foreach (string key in new[] { "ViceHook.dll", "vicex.dll", "homestead.dll", ModFiles.Asi })
+                {
+                    string path = Path.Combine(mods, key);
+                    if (LegacyMods.Pair(mods, key) && (skip || key == "homestead.dll" || LegacyMods.UnknownPair(mods, key)))
+                        warnings.Add(path + " / " + path + ".off");
+                    else if (!skip && key == "homestead.dll" && ViceX.KeepHome(mods, s.HomesteadOn)) warnings.Add(path);
+                }
+                if (!skip)
+                    foreach (string list in new[] { ModFiles.Menu, ModFiles.VX })
+                        if (ModFiles.Unreadable(mods, list)) warnings.Add(Path.Combine(mods, list));
+                if (warnings.Count == 0) { LaunchConfirmed(); return; }
+                Ask("Mods", (skip ? L.T("Copias en conflicto. Se conservan ambas. Se jugará sin mods.\n",
+                                         "Conflicting copies. Both will be kept. Playing without mods.\n")
+                                  : L.T("Se conservan los archivos externos y las copias en conflicto. El motor puede cargar los activos aunque su interruptor esté apagado:\n",
+                                        "External files and conflicting copies are kept. The engine may load active files even if their switch is off:\n")) + string.Join("\n", warnings),
+                    L.T("Continuar", "Continue"), L.T("Cancelar", "Cancel"), LaunchConfirmed, null);
+            }
+            catch (Exception e) { Message("Mods", e.Message); }
+        }
+
+        void LaunchConfirmed()
+        {
             // (Looked at again: a question may have been up for a while.)
             if (running || compiling || updating || CacheInUse() || OtherGame()) return;
             try
@@ -571,7 +599,7 @@ namespace Pasttelito
                 SaveQuietly();
                 if (started != null) { started.Dispose(); started = null; }
                 AppLog.Write("jugar / play: " + Engines.ActiveLabel + ", " + s.Console + ", " + s.FrameRate + " FPS, perfil / profile " + Profiles.Active
-                             + (s.ModMenu && Game.HasModMenu ? ", Kerosene" : "") + (ViceX.On(s) ? ", ViceX" : ""));
+                             + (s.ModMenu && Game.HasModMenu ? ", Kerosene" : "") + (ViceX.On(s) ? ", ViceX" : "") + (Homestead.On(s) ? ", Homestead" : ""));
                 started = Game.Start(s, false);
                 startedAt = lastSeen = DateTime.Now;
                 stoppedHere = false;
@@ -630,7 +658,7 @@ namespace Pasttelito
             if (alive && !compiling && startedAt > DateTime.MinValue && (DateTime.Now - keroseneLook).TotalSeconds >= 10)
             {
                 keroseneLook = DateTime.Now;
-                try { Kerosene.WhilePlaying(Game.ModsDir, startedAt); } catch (Exception) { }
+                try { if (started != null && started.KeroseneSession != null) Kerosene.WhilePlaying(Game.ModsDir, startedAt, started.KeroseneSession); } catch (Exception) { }
             }
             running = alive;
             CountPlayTime(alive && !compiling);
@@ -652,6 +680,7 @@ namespace Pasttelito
             if (wasRunning && !running)
             {
                 // The game closed.
+                string session = started == null ? null : started.KeroseneSession;
                 bool early = (lastSeen - startedAt).TotalSeconds < 40 && startedAt > DateTime.MinValue;
                 if (started != null) { started.Dispose(); started = null; }
                 if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
@@ -663,7 +692,7 @@ namespace Pasttelito
                 AppLog.Write("juego cerrado / game closed: " + (startedAt > DateTime.MinValue ? (int)(lastSeen - startedAt).TotalSeconds + " s" : "?")
                              + (crashed ? ", error (crashes.log)" : byPlayer ? ", por el jugador / by the player" : ""));
                 // The first start with a new Kerosene that failed: the previous one is back, and that is what is said.
-                if (KeroseneAfterPlay(startedAt, lastSeen, crashed, byPlayer)) { }
+                if (session != null && KeroseneAfterPlay(startedAt, lastSeen, crashed, byPlayer, session)) { }
                 else if (crashed || early && !byPlayer)
                 {
                     // Closed right after starting, or by a crash: what it printed, and a short report to share;
@@ -1323,7 +1352,7 @@ namespace Pasttelito
             new[] { "#", "JUEGO", "GAME" },
             new[] { "game", "Juego", "Game", "", "Consola, FPS, texturas y teclas", "Console, frame rate, textures and keys" },
             new[] { "larp", "Motor del juego", "Game engine", "", "larp, Vodka o el que tú elijas, y sus versiones", "larp, Vodka or the one you choose, and their versions" },
-            new[] { "modmenu", "Mod menu", "Mod menu", "", "Kerosene y ViceX en el modo historia", "Kerosene and ViceX in story mode" },
+            new[] { "modmenu", "Mods", "Mods", "", "Kerosene, ViceX y Homestead", "Kerosene, ViceX and Homestead" },
             new[] { "#", "INFORMACIÓN", "INFORMATION" },
             new[] { "about", "Acerca de", "About", "", "Versión, licencias y créditos", "Version, licences and credits" } };
 
@@ -1687,8 +1716,8 @@ namespace Pasttelito
 
         void AskModMenuOn(Action yes, Action no)
         {
-            string text = L.T("El mod menu (Kerosene) permite trucos: armas, vehículos, personaje, teletransporte, noclip, clima y más. F4 lo abre en el juego.\n\n",
-                              "The mod menu (Kerosene) gives cheats: weapons, vehicles, character, teleport, noclip, weather and more. F4 opens it in the game.\n\n")
+            string text = string.Format(L.T("Kerosene permite trucos: armas, vehículos, personaje, teletransporte, noclip, clima y más. Ábrelo con {0}.\n\n",
+                                            "Kerosene offers weapons, vehicles, character changes, teleport, noclip, weather and more. Open it with {0}.\n\n"), ViceX.KeroseneKey(Game.ModsDir))
                           + ModMenuRisks() + (s.Get("ViceX", "0") == "1" ? TwoMenusWarning() : "");
             List<string> other = Game.OtherMods();
             if (other.Count > 0)
@@ -1699,17 +1728,17 @@ namespace Pasttelito
                             "\n\nNote: with the mod menu on, larp also loads these mods from outside the launcher:\n")
                         + string.Join("\n", names.ToArray());
             }
-            Ask(L.T("¿Activar el mod menu?", "Turn on the mod menu?"), text,
+            Ask(L.T("¿Activar Kerosene?", "Turn on Kerosene?"), text,
                 L.T("Activar", "Turn on"), L.T("No activar", "Don't turn on"), yes, no);
         }
 
         /// At JUGAR with the mod menu on: Continue, or turn it off and play; "do not show again".
         void AskModMenuPlay(Action play)
         {
-            Ask(L.T("El mod menu está activado", "The mod menu is on"),
-                L.T("El juego se abrirá con el mod menu (F4 en el juego).\n\n", "The game will open with the mod menu (F4 in the game).\n\n") + ModMenuRisks()
+            Ask(L.T("Kerosene está activado", "Kerosene is on"),
+                string.Format(L.T("Abre Kerosene con {0}.\n\n", "Open Kerosene with {0}.\n\n"), ViceX.KeroseneKey(Game.ModsDir)) + ModMenuRisks()
                     + L.T("\n\nPuedes desactivarlo ahora o cuando quieras en Ajustes.", "\n\nYou can turn it off now, or any time in Settings."),
-                L.T("Continuar", "Continue"), L.T("Desactivar y jugar", "Turn off and play"),
+                L.T("Continuar", "Continue"), L.T("Apagar Kerosene y jugar", "Turn off Kerosene and play"),
                 () => { if (dialogCheck.IsChecked == true) { s.ModMenuPlayNotice = false; SaveQuietly(); } play(); },
                 () => { s.ModMenu = false; if (dialogCheck.IsChecked == true) s.ModMenuPlayNotice = false; SaveQuietly(); ShowSummary(); play(); });
             dialogCheck.Content = L.T("No volver a mostrar este aviso", "Do not show this again");
@@ -1811,6 +1840,7 @@ namespace Pasttelito
 
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (homesteadInstalling) { e.Cancel = true; homesteadClosing = true; larpStop.Cancel(); return; }
             if (nrInstalling) { e.Cancel = true; nrClosing = true; larpStop.Cancel(); return; }
             if (overlaySettings.Visibility == Visibility.Visible) SaveQuietly();
             if (installingUpdate) { e.Cancel = true; return; }   // (its files are being put in place: seconds)

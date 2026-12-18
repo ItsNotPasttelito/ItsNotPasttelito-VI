@@ -1,0 +1,8 @@
+# SHA-256 of individual published files, followed by the logical path.
+# Launcher 1.0.14 and official Kerosene releases.
+24f458a2f4fac7f8e1f08b3058274ab25403dbc102693bcb07107b41e05383f0 ViceHook.dll
+82d0867d6cdcd1159420a314413d791ef3d80d7fd8646936187b7720dddf3c96 plugins\Kerosene.asi
+890f474ded258485e4139f3bfd365bcb40f4c0c8f64c4be839fadc48b7eeb65a plugins\Kerosene.asi
+d73e703c953b9a3463b3f1d2d3e9f60df7584798bb7f9776fe05587a92becfcf plugins\Kerosene.asi
+f04c2167785f5db2a87c5d74abf32a1324bbd65ec05a0ca7735394cdb024fbdd plugins\Kerosene.asi
+f9590bfac61c39043d55df63f71003c1bba812b3ce52e2958ca749c0897de5c0 plugins\Kerosene.asi

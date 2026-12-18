@@ -544,8 +544,7 @@ namespace Pasttelito
                     buttons.Add(Act(custom ? L.T("Quitar", "Remove") : L.T("Eliminar", "Delete"), () =>
                         Ask(custom ? L.T("¿Quitar de la lista?", "Remove from the list?") : L.T("¿Eliminar esta versión?", "Delete this version?"),
                             custom ? label + L.T("\n\nSolo se quita de la lista: su carpeta no se borra.", "\n\nIt is only removed from the list: its folder is not deleted.")
-                                   : label + L.T("\n\nSe borra su carpeta descargada. Tus partidas, ajustes y la caché no se tocan; puedes volver a descargarla cuando quieras.",
-                                                 "\n\nIts downloaded folder is deleted. Your saves, settings and cache are not touched; you can download it again any time."),
+                                   : label + LarpVersions.ArchiveNotice,
                             custom ? L.T("Quitar", "Remove") : L.T("Eliminar", "Delete"), L.T("Cancelar", "Cancel"), () => RemoveVersion(id), null), idle));
                 }
                 Card(ver.Length > 0 ? "larp " + ver : L.T("larp (versión desconocida)", "larp (unknown version)"), badges, dir, buttons, null);

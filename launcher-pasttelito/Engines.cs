@@ -293,7 +293,7 @@ namespace Pasttelito
         {
             if (!e.Custom) return L.T("Ese motor no se puede quitar.", "That engine cannot be removed.");
             if (KeyOf(LarpVersions.Active) == e.Key) return L.T("Es el motor que usas: cambia a otro antes.", "It is the engine in use: change to another first.");
-            try { LarpVersions.Clean(Path.Combine(Root, e.Key)); }
+            try { LarpVersions.Archive(Path.Combine(Root, e.Key)); }
             catch (Exception x) { return L.T("No se pudo borrar: ", "It could not be deleted: ") + x.Message; }
             foreach (string k in new[] { "EngineRepo.", "EngineAuto.", "EngineSkip.", "EngineLast." }) s.Remove(k + e.Key);
             if (KeyOf(s.Get("LarpPrevious", "")) == e.Key) s.Remove("LarpPrevious");
@@ -442,8 +442,7 @@ namespace Pasttelito
             File.WriteAllLines(Path.Combine(pack, Receipt), new[] { id, name, e.Repo, flat ? "flat" : "bin" });
             Directory.CreateDirectory(Path.GetDirectoryName(dest));
             // (What is there is not a whole version: out of the way, and back if this one cannot be put there.)
-            string old = Path.Combine(stage, "old");
-            if (Directory.Exists(dest)) { LarpVersions.PlainTree(dest); Directory.Move(dest, old); }
+            string old = LarpVersions.Archive(dest);
             try { Directory.Move(pack, dest); }
             catch (Exception) { if (Directory.Exists(old) && !Directory.Exists(dest)) Directory.Move(old, dest); throw; }
         }
@@ -506,7 +505,7 @@ namespace Pasttelito
         internal static void Delete(string id)
         {
             string dir = PathFor(id);
-            if (dir.Length > 0) LarpVersions.Clean(dir);
+            if (dir.Length > 0) LarpVersions.Archive(dir);
         }
 
         // ---- Starting ---------------------------------------------------------------------------------------

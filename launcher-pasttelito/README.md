@@ -21,7 +21,7 @@ Launcher para [larp](https://github.com/larpcity/larp) (v1.3.1, incluido en la c
 ## Compilar
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp <carpeta Larp del paquete FULL> -Version 1.0.13 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp <carpeta Larp del paquete FULL> -Version 1.0.15 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
 - Usa el compilador de C# de .NET Framework 4 que trae Windows 10/11. No hace falta SDK ni descargas.

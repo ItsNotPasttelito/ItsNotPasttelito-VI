@@ -84,6 +84,15 @@ namespace Pasttelito
             return m.Success && Version.TryParse(m.Groups[1].Value, out v) ? v : null;
         }
 
+        // Only let a bundle replace an official install on a clear version increase.
+        internal static bool KeepOfficial(string mods, string package)
+        {
+            string tag = OfficialTag(mods);
+            if (tag.Length == 0) return false;
+            Version have = Numbers(tag), bundled = Numbers(OfficialTag(package));
+            return have == null || bundled == null || have >= bundled;
+        }
+
         /// The newest official Kerosene for larp: a "v1.2.3[-alpha]" release, not draft nor pre-release, with
         /// Kerosene-<1.2.3[-alpha]>-larp.zip and its SHA-256 (GitHub's digest).
         /// (`now` false, at PLAY: what was found in the last 20 minutes will do.)
@@ -130,6 +139,18 @@ namespace Pasttelito
             // Same numbers, another suffix: "-alpha" < "-beta" < "-rc1" < none.
             string a = have.Contains("-") ? have.Substring(have.IndexOf('-')) : "~", b = offer.Tag.Contains("-") ? offer.Tag.Substring(offer.Tag.IndexOf('-')) : "~";
             return string.CompareOrdinal(a, b) < 0;
+        }
+
+        // Kerosene 0.13 makes its vehicle pictures from memory: that needs ViceHook 0.13's createTextureFromPixels.
+        internal static bool NeedsHook(Offer offer, string mods)
+        {
+            if (offer.Version < new Version(0, 13, 0)) return false;
+            try
+            {
+                var exports = Pe.Exports(ViceX.Current(mods, "ViceHook.dll"));
+                return exports == null || !exports.Contains("createTextureFromPixels") || !exports.Contains("setTexturePixels");
+            }
+            catch (Exception) { return true; }
         }
 
         /// Downloads, checks and puts the official Kerosene in larp\mods\plugins (the menu in use kept to go back).
@@ -186,101 +207,156 @@ namespace Pasttelito
             catch (Exception e) { return e.Message; }
         }
 
-        static void Replace(string from, string to)
+        /// The player's settings (the .ini files beside the data). The ones in locales and themes are Kerosene's own
+        /// and follow its version, as with its installer.
+        static bool Players(string rel)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(to));
-            File.Copy(from, to + ".new", true);
-            if (File.Exists(to)) File.Replace(to + ".new", to, null); else File.Move(to + ".new", to);
+            return PlayerFiles.Contains(rel, StringComparer.OrdinalIgnoreCase) ||
+                   (rel.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(rel) == rel);
+        }
+
+        /// A language or theme that comes with Kerosene (not the player's own files there: those are not in the package).
+        internal static bool Factory(string key)
+        {
+            return key.StartsWith(@"plugins\Kerosene\locales\", StringComparison.OrdinalIgnoreCase) ||
+                   key.StartsWith(@"plugins\Kerosene\themes\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static void Replace(ModFiles menu, ChangeSet changes, string mods, string asi, string data, string tag)
+        {
+            string target = ViceX.Current(mods, ModFiles.Asi);
+            menu.Put(changes, ModFiles.Asi, asi, target);
+            if (Directory.Exists(data))
+            {
+                LarpVersions.PlainTree(data);
+                foreach (string file in Directory.GetFiles(data, "*", SearchOption.AllDirectories))
+                {
+                    string rel = file.Substring(data.Length + 1), key = Path.Combine(@"plugins\Kerosene", rel);
+                    if (Players(rel) && File.Exists(Path.Combine(mods, key))) continue;
+                    menu.Put(changes, key, file, null, true);
+                    if (rel.Equals("locations.txt", StringComparison.OrdinalIgnoreCase))
+                        menu.Text(changes, "locations.sha256", ModFiles.Hash(file));
+                }
+            }
+            if (tag.Length > 0) menu.Text(changes, OfficialStamp, tag);
+            else menu.Remove(changes, OfficialStamp);
         }
 
         static void Place(string asi, string data, string mods, string tag)
         {
-            string plugins = Path.Combine(mods, "plugins"), dir = Path.Combine(plugins, "Kerosene"), target = Path.Combine(plugins, "Kerosene.asi");
-            LarpVersions.PlainPath(mods);
-            Directory.CreateDirectory(dir);
-            LarpVersions.PlainTree(plugins);
-            if (Game.AnyGameRunning()) throw new IOException(L.T("El juego está abierto.", "The game is open."));
-            // 1. The menu in use, kept whole (made beside, then swapped in).
-            if (File.Exists(target))
+            MenuUpdate.Commit(Path.GetDirectoryName(mods), changes =>
             {
-                string prev = Prev(mods), tmp = prev + ".new";
-                LarpVersions.Clean(tmp);
-                Directory.CreateDirectory(tmp);
-                File.Copy(target, Path.Combine(tmp, "Kerosene.asi"));
-                LarpVersions.CopyTree(dir, Path.Combine(tmp, "Kerosene"));
-                File.WriteAllText(Path.Combine(tmp, "tag.txt"), OfficialTag(mods));
-                File.WriteAllText(Path.Combine(tmp, "version.txt"), InstalledTag(mods));
-                string baseline = Path.Combine(mods, "locations.sha256");
-                if (File.Exists(baseline)) File.Copy(baseline, Path.Combine(tmp, "locations.sha256"));
-                LarpVersions.Clean(prev);
-                Directory.Move(tmp, prev);
-            }
-            // 2. Its data, file by file; the player's files stay, and their own places too.
-            string locations = Path.Combine(dir, "locations.txt"), basefile = Path.Combine(mods, "locations.sha256");
-            bool ownPlaces = File.Exists(locations) && File.Exists(basefile) && Updater.Sha256Of(locations) != Read(basefile);
-            foreach (string f in Directory.GetFiles(data, "*", SearchOption.AllDirectories))
-            {
-                string rel = f.Substring(data.Length + 1), to = Path.Combine(dir, rel);
-                if (PlayerFiles.Contains(rel, StringComparer.OrdinalIgnoreCase) && File.Exists(to)) continue;
-                if (rel.Equals("locations.txt", StringComparison.OrdinalIgnoreCase))
-                {
-                    File.WriteAllText(basefile, Updater.Sha256Of(f));
-                    if (ownPlaces) continue;
-                }
-                Replace(f, to);
-            }
-            // 3. The menu itself, then what says which one it is.
-            Replace(asi, target);
-            File.WriteAllText(Path.Combine(mods, OfficialStamp), tag);
-            File.WriteAllText(Path.Combine(mods, PendingFile), tag);
-            string failed = Path.Combine(mods, FailedFile);
-            if (Read(failed) == tag) File.Delete(failed);
-            EnsureKeys(mods, null);
+                var menu = ModFiles.Legacy(mods, ModFiles.Menu, changes);
+                if (!ViceX.OwnHook(mods)) throw ModFiles.Conflict(Path.Combine(mods, "ViceHook.dll"));
+                if (!Newer(new Offer { Tag = tag, Version = Numbers(tag) }, mods, true)) return;
+                Upgrade(menu, changes, mods, asi, data, tag);
+                menu.Save(changes);
+            });
+            try { EnsureKeys(mods, null); } catch (IOException e) { AppLog.Write(e.Message); }
         }
 
-        /// Back to the menu kept before the last update (the player's files stay as they are now).
-        /// `failedTag`: the version left, not offered again by itself.
+        internal static void Upgrade(ModFiles menu, ChangeSet changes, string mods, string asi, string data, string tag)
+        {
+            string target = ViceX.Current(mods, ModFiles.Asi);
+            if (!menu.Accept(ModFiles.Asi, target)) throw ModFiles.Conflict(target);
+            // Retire a 1.0.14 backup file by file, including its old data tree.
+            string previous = Prev(mods);
+            if (Directory.Exists(previous))
+            {
+                LarpVersions.PlainTree(previous);
+                foreach (string file in Directory.GetFiles(previous, "*", SearchOption.AllDirectories))
+                    if (menu.Expected(file.Substring(mods.Length + 1)) == null) changes.Stash(file, ModFiles.Hash(file));
+            }
+            // Only incoming package paths are candidates for a legacy replacement.
+            if (Directory.Exists(data))
+            {
+                LarpVersions.PlainTree(data);
+                foreach (string file in Directory.GetFiles(data, "*", SearchOption.AllDirectories))
+                {
+                    string rel = file.Substring(data.Length + 1), key = Path.Combine(@"plugins\Kerosene", rel);
+                    string path = Path.Combine(mods, key);
+                    if (menu.Expected(key) != null || !File.Exists(path) ||
+                        Players(rel) || rel.EndsWith(".log", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (rel.Equals("locations.txt", StringComparison.OrdinalIgnoreCase) &&
+                        ModFiles.Hash(path) != Read(Path.Combine(mods, "locations.sha256"))) continue;
+                    menu.Snapshot(key, path);
+                }
+            }
+            foreach (string key in menu.Names.Where(k => k.StartsWith(PrevDir + "\\", StringComparison.OrdinalIgnoreCase)).ToArray())
+                menu.Remove(changes, key);
+            menu.Put(changes, Path.Combine(PrevDir, "Kerosene.asi"), target);
+            foreach (string key in menu.Names.Where(k => k.StartsWith("plugins\\Kerosene\\", StringComparison.OrdinalIgnoreCase)).ToArray())
+            {
+                string path = Path.Combine(mods, key);
+                if (menu.Matches(key, path)) menu.Put(changes, Path.Combine(PrevDir, key.Substring(8)), path);
+            }
+            menu.Text(changes, Path.Combine(PrevDir, "tag.txt"), OfficialTag(mods));
+            menu.Text(changes, Path.Combine(PrevDir, "version.txt"), InstalledTag(mods));
+            Replace(menu, changes, mods, asi, data, tag);
+            menu.Text(changes, PendingFile, tag);
+            if (Read(Path.Combine(mods, FailedFile)) == tag) menu.Remove(changes, FailedFile);
+        }
+
         internal static string Rollback(string mods, bool failed)
         {
-            string prev = Prev(mods), plugins = Path.Combine(mods, "plugins"), dir = Path.Combine(plugins, "Kerosene");
-            if (!HasPrevious(mods)) throw new InvalidOperationException(L.T("No hay una versión anterior guardada.", "There is no previous version kept."));
-            if (Game.AnyGameRunning()) throw new IOException(L.T("Cierra el juego primero.", "Close the game first."));
-            LarpVersions.PlainTree(plugins);
             string left = InstalledTag(mods);
-            Replace(Path.Combine(prev, "Kerosene.asi"), Path.Combine(plugins, "Kerosene.asi"));
-            string pdata = Path.Combine(prev, "Kerosene");
-            string locations = Path.Combine(dir, "locations.txt"), basefile = Path.Combine(mods, "locations.sha256");
-            bool ownPlaces = File.Exists(locations) && File.Exists(basefile) && Updater.Sha256Of(locations) != Read(basefile);
-            if (Directory.Exists(pdata))
-                foreach (string f in Directory.GetFiles(pdata, "*", SearchOption.AllDirectories))
+            MenuUpdate.Commit(Path.GetDirectoryName(mods), changes =>
+            {
+                var menu = ModFiles.Legacy(mods, ModFiles.Menu, changes);
+                string prev = Prev(mods);
+                LarpVersions.PlainTree(prev);
+                foreach (string file in Directory.GetFiles(prev, "*", SearchOption.AllDirectories))
                 {
-                    string rel = f.Substring(pdata.Length + 1);
-                    if (PlayerFiles.Contains(rel, StringComparer.OrdinalIgnoreCase)) continue;
-                    if (rel.Equals("locations.txt", StringComparison.OrdinalIgnoreCase) && ownPlaces) continue;
-                    Replace(f, Path.Combine(dir, rel));
+                    string key = file.Substring(mods.Length + 1);
+                    if (menu.Expected(key) == null) menu.Snapshot(key, file);
+                    else if (!menu.Matches(key, file)) throw ModFiles.Conflict(file);
                 }
-            if (File.Exists(Path.Combine(prev, "locations.sha256"))) File.Copy(Path.Combine(prev, "locations.sha256"), basefile, true);
-            string tag = PreviousTag(mods), stamp = Path.Combine(mods, OfficialStamp);
-            if (tag.Length > 0) File.WriteAllText(stamp, tag); else if (File.Exists(stamp)) File.Delete(stamp);
-            if (failed && left.Length > 0) File.WriteAllText(Path.Combine(mods, FailedFile), left);
-            string pending = Path.Combine(mods, PendingFile);
-            if (File.Exists(pending)) File.Delete(pending);
-            LarpVersions.Clean(prev);
-            EnsureKeys(mods, null);
+                if (!HasPrevious(mods)) throw ModFiles.Conflict(prev);
+                Replace(menu, changes, mods, Path.Combine(prev, "Kerosene.asi"), Path.Combine(prev, "Kerosene"), PreviousTag(mods));
+                if (failed && left.Length > 0) menu.Text(changes, FailedFile, left);
+                menu.Remove(changes, PendingFile);
+                foreach (string key in menu.Names.Where(k => k.StartsWith(PrevDir + "\\", StringComparison.OrdinalIgnoreCase)).ToArray())
+                    menu.Remove(changes, key);
+                menu.Save(changes);
+            });
+            try { EnsureKeys(mods, null); } catch (IOException e) { AppLog.Write(e.Message); }
             return left;
         }
 
         // ---- the first start after an update ----
 
         /// Before a start with the mod menu on: a new menu not yet tried is watched from now on.
-        internal static void Arm(string mods)
+        internal static string Arm(string mods)
         {
-            string f = Path.Combine(mods, PendingFile);
             string tag = Pending(mods);
-            if (tag.Length > 0) File.WriteAllText(f, tag + "\narmed");
+            if (tag.Length == 0 || tag != InstalledTag(mods)) return null;
+            string session = tag + "\narmed " + Guid.NewGuid().ToString("N");
+            UpdatePending(mods, session);
+            return session;
         }
-        static bool Armed(string mods) { return Read(Path.Combine(mods, PendingFile)).EndsWith("armed"); }
-        internal static void Confirm(string mods) { string f = Path.Combine(mods, PendingFile); if (File.Exists(f)) File.Delete(f); }
+
+        internal static bool Armed(string mods, string session)
+        {
+            return session != null && Read(Path.Combine(mods, PendingFile)) == session &&
+                   InstalledTag(mods) == Pending(mods);
+        }
+
+        internal static void Confirm(string mods) { if (Pending(mods).Length > 0) UpdatePending(mods, null); }
+
+        static void UpdatePending(string mods, string value)
+        {
+            // A successful first run can be confirmed while the game is still open.
+            // Only the launcher's own metadata changes, never a binary or a player's file.
+            if (!ViceX.Writable || !Game.SamePath(mods, Game.ModsDir) || (value != null && Game.AnyGameRunning()))
+                throw ModFiles.Conflict(mods);
+            ChangeSet.Run(Path.GetDirectoryName(mods), changes =>
+            {
+                var menu = ModFiles.Legacy(mods, ModFiles.Menu, changes);
+                if (value == null) menu.Remove(changes, PendingFile);
+                else menu.Text(changes, PendingFile, value);
+                menu.Save(changes);
+            });
+        }
 
         internal sealed class LogState { internal bool Fresh, Loaded, Ready; internal string NotLoaded, ReadyVersion, Key; }
 
@@ -307,18 +383,18 @@ namespace Pasttelito
         }
 
         /// While playing: Kerosene said it is ready and the game has run a while: the new menu is fine.
-        internal static void WhilePlaying(string mods, DateTime startedAt)
+        internal static void WhilePlaying(string mods, DateTime startedAt, string session)
         {
-            if (Pending(mods).Length == 0 || !Armed(mods) || (DateTime.Now - startedAt).TotalSeconds < EarlySeconds) return;
+            if (Pending(mods).Length == 0 || !Armed(mods, session) || (DateTime.Now - startedAt).TotalSeconds < EarlySeconds) return;
             LogState st = ReadLog(mods, startedAt);
             if (st.Ready && st.ReadyVersion == Pending(mods).TrimStart('v')) Confirm(mods);
         }
 
         /// After the first start with a new menu: null when fine (or not known yet), else why it failed.
-        internal static string Verdict(string mods, DateTime startedAt, DateTime lastSeen, bool crashed, bool byPlayer)
+        internal static string Verdict(string mods, DateTime startedAt, DateTime lastSeen, bool crashed, bool byPlayer, string session)
         {
             string tag = Pending(mods);
-            if (tag.Length == 0 || !Armed(mods) || startedAt == DateTime.MinValue) return null;
+            if (tag.Length == 0 || !Armed(mods, session) || startedAt == DateTime.MinValue) return null;
             double secs = (lastSeen - startedAt).TotalSeconds;
             bool early = secs < EarlySeconds;
             LogState st = ReadLog(mods, startedAt);
@@ -346,26 +422,48 @@ namespace Pasttelito
             return n != null && n != "F2" && !Regex.IsMatch(n, "^F([5-9]|10)$");
         }
 
+        /// The game's vehicle pictures (data\ttdb\ui\ttdb_ui.ttpf). Kerosene 0.13.1 takes the first file of that name
+        /// near one the game has open, and can stop at pack\core_restofworld's, which has no vehicle in it ("The game
+        /// has no picture of this one" for all). Its own setting, game_folder=, names the right one. A folder the
+        /// player wrote that works is kept.
+        internal static void PointToGame(string mods, string gameDir)
+        {
+            const string store = @"data\ttdb\ui\ttdb_ui.ttpf";
+            if (string.IsNullOrEmpty(gameDir) || !File.Exists(Path.Combine(gameDir, store))) return;
+            ViceX.EditIni(ViceX.KeroseneIni(mods), lines =>
+            {
+                // Kerosene keeps the last of a repeated key.
+                string now = ViceX.IniValue(Enumerable.Reverse(lines), "game_folder");
+                try { if (!string.IsNullOrEmpty(now) && File.Exists(Path.Combine(now, store))) return; }
+                catch (ArgumentException) { }
+                lines.RemoveAll(l => ViceX.IniValue(new[] { l }, "game_folder") != null);
+                ViceX.SetLine(lines, "game_folder", Path.GetFullPath(gameDir), "=");
+            });
+        }
+
         /// Every hotkey written out: the player's own when usable (not larp's F5-F10, not F2, not twice), else ours
         /// (menu F4, clean F3, ghost F1, noclip F11, first person F12). `avoid`: another menu's key (ViceX's).
         internal static void EnsureKeys(string mods, string avoid)
         {
             string ini = ViceX.KeroseneIni(mods);
-            var now = HotkeyIni.Select(k => ViceX.ReadIni(ini, k)).ToArray();
-            var pick = new string[HotkeyIni.Length];
-            var used = new List<string>();
-            if (!string.IsNullOrEmpty(avoid)) used.Add(avoid);
-            for (int i = 0; i < HotkeyIni.Length; i++)
+            ViceX.EditIni(ini, lines =>
             {
-                string v = now[i];
-                if (Usable(v)) v = Names.First(x => x.Equals(v.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (!Usable(v) || used.Contains(v, StringComparer.OrdinalIgnoreCase))
-                    v = !used.Contains(Defaults[i], StringComparer.OrdinalIgnoreCase) ? Defaults[i] : Spare.First(x => !used.Contains(x, StringComparer.OrdinalIgnoreCase) && !Defaults.Skip(i + 1).Contains(x));
-                pick[i] = v;
-                used.Add(v);
-            }
-            for (int i = 0; i < HotkeyIni.Length; i++)
-                if (now[i] != pick[i]) ViceX.WriteIni(ini, HotkeyIni[i], pick[i], "=");
+                var now = HotkeyIni.Select(k => ViceX.IniValue(lines, k)).ToArray();
+                var pick = new string[HotkeyIni.Length];
+                var used = new List<string>();
+                if (!string.IsNullOrEmpty(avoid)) used.Add(avoid);
+                for (int i = 0; i < HotkeyIni.Length; i++)
+                {
+                    string v = now[i];
+                    if (Usable(v)) v = Names.First(x => x.Equals(v.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (!Usable(v) || used.Contains(v, StringComparer.OrdinalIgnoreCase))
+                        v = !used.Contains(Defaults[i], StringComparer.OrdinalIgnoreCase) ? Defaults[i] : Spare.First(x => !used.Contains(x, StringComparer.OrdinalIgnoreCase) && !Defaults.Skip(i + 1).Contains(x));
+                    pick[i] = v;
+                    used.Add(v);
+                }
+                for (int i = 0; i < HotkeyIni.Length; i++)
+                    if (now[i] != pick[i]) ViceX.SetLine(lines, HotkeyIni[i], pick[i], "=");
+            });
         }
     }
 
@@ -468,10 +566,12 @@ namespace Pasttelito
     {
         DateTime keroseneLook;   // the last look at ViceHook.log while playing
 
-        /// PLAY with the mod menu on: a newer official Kerosene is offered first (5 s at most), then our own
+        /// PLAY with the mod menu on: a compatible official Kerosene is offered first (5 s at most), then our own
         /// mod menu updates (ViceHook) and ViceX.
         async void CheckMenuAndPlay()
         {
+            if (LegacyMods.Pair(Game.ModsDir, ModFiles.Asi) || LegacyMods.Pair(Game.ModsDir, "ViceHook.dll"))
+            { CheckViceXAndPlay(); return; }
             if (!s.ModMenu || !Game.HasModMenu || s.Get("ModMenuAutoUpdates", "1") == "0" || !ViceX.Writable) { CheckOurMenuAndPlay(); return; }
             if (!VersionIdle()) return;
             string larp = Game.LarpDir, mods = Game.ModsDir;
@@ -487,6 +587,7 @@ namespace Pasttelito
             finally { versionBusy = false; }
             if (!w.IsVisible || !VersionIdle() || !Game.SamePath(larp, Game.LarpDir)) return;
             if (!Kerosene.Newer(offer, mods, false) || s.Get("KeroseneSkip", "") == offer.Tag) { CheckOurMenuAndPlay(); return; }
+            if (Kerosene.NeedsHook(offer, mods)) { CheckOurMenuAndPlay(); return; }
             Ask(L.T("Hay una versión nueva de Kerosene", "A new version of Kerosene is out"),
                 string.Format(L.T("Kerosene {0} está en su página oficial (tienes {1}). Se descarga de ahí, se comprueba con su SHA-256 y se instala con nuestro ViceHook, conservando tus ajustes, trajes, marcadores y ubicaciones. La tecla del menú sigue siendo {2}.\n\nSi la versión nueva no arranca, se vuelve sola a la que tienes ahora.",
                                     "Kerosene {0} is on its official page (you have {1}). It is downloaded from there, checked against its SHA-256 and installed with our ViceHook, keeping your settings, outfits, bookmarks and places. The menu key stays {2}.\n\nIf the new version does not start, the one you have now comes back by itself."),
@@ -501,12 +602,13 @@ namespace Pasttelito
         /// "Check for update" on the Kerosene card.
         void CheckKerosene()
         {
-            if (!ViceX.Writable || !VersionIdle()) return;
+            if (!ModsIdle() || !ViceX.Writable) return;
             string larp = Game.LarpDir, mods = Game.ModsDir;
             versionBusy = true;
             Task.Run(() => Kerosene.Latest()).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>
             {
                 versionBusy = false;
+                if (!ModsIdle()) return;
                 if (t.IsFaulted || t.Result == null)
                 {
                     Message("Kerosene", L.T("No se pudo consultar su página: ", "Its page could not be read: ") + (t.IsFaulted ? t.Exception.GetBaseException().Message : L.T("no hay versiones para larp.", "no releases for larp.")));
@@ -514,6 +616,7 @@ namespace Pasttelito
                 }
                 Kerosene.Offer offer = t.Result;
                 if (!Kerosene.Newer(offer, mods, true)) { Message("Kerosene", L.T("Ya tienes la última versión (", "You have the latest version (") + offer.Tag.TrimStart('v') + ")."); return; }
+                if (Kerosene.NeedsHook(offer, mods)) { CheckOurMenuAndPlay(true); return; }
                 Ask(L.T("Actualizar Kerosene", "Update Kerosene"),
                     string.Format(L.T("Kerosene {0} (tienes {1}). Se descarga de su página oficial, se comprueba con su SHA-256 y se instala con nuestro ViceHook. La versión que tienes se guarda para poder volver a ella.",
                                       "Kerosene {0} (you have {1}). It is downloaded from its official page, checked against its SHA-256 and installed with our ViceHook. The version you have is kept so you can go back to it."),
@@ -524,7 +627,7 @@ namespace Pasttelito
 
         void InstallKerosene(Kerosene.Offer offer, string larp, Action done)
         {
-            if (!VersionIdle()) return;
+            if (!ModsIdle()) return;
             versionBusy = true;
             larpStop = new CancellationTokenSource();
             CancellationTokenSource stop = larpStop;
@@ -555,7 +658,7 @@ namespace Pasttelito
         void KeroseneBack()
         {
             string mods = Game.ModsDir;
-            if (!Kerosene.HasPrevious(mods)) return;
+            if (!ModsIdle() || !Kerosene.HasPrevious(mods)) return;
             string prev = KeroText(Path.Combine(Kerosene.Prev(mods), "version.txt"));
             Ask(L.T("¿Volver a la versión anterior de Kerosene?", "Go back to the previous Kerosene version?"),
                 string.Format(L.T("Se vuelve a Kerosene {0} (la que tenías antes de actualizar). Tus ajustes, trajes y marcadores se quedan como están. La versión actual no se te volverá a ofrecer sola.",
@@ -564,7 +667,7 @@ namespace Pasttelito
                 L.T("Volver", "Go back"), L.T("Cancelar", "Cancel"),
                 () =>
                 {
-                    try { Kerosene.Rollback(mods, true); ShowSummary(); Message("Kerosene", L.T("Listo: vuelves a tener Kerosene ", "Done: you have Kerosene ") + Kerosene.Describe(mods) + "."); }
+                    try { if (!ModsIdle()) return; Kerosene.Rollback(mods, true); ShowSummary(); Message("Kerosene", L.T("Listo: vuelves a tener Kerosene ", "Done: you have Kerosene ") + Kerosene.Describe(mods) + "."); }
                     catch (Exception e) { Message(L.T("No se pudo volver atrás", "Could not go back"), e.Message); }
                     BuildSettingsLater();
                 }, null);
@@ -574,11 +677,11 @@ namespace Pasttelito
 
         /// The game closed: after the first start with a new Kerosene, a failure brings the previous one back.
         /// True when it told the player (then the plain "closed" notice is not shown too).
-        bool KeroseneAfterPlay(DateTime from, DateTime to, bool crashed, bool byPlayer)
+        bool KeroseneAfterPlay(DateTime from, DateTime to, bool crashed, bool byPlayer, string session)
         {
             string mods = Game.ModsDir;
             string why;
-            try { why = Kerosene.Verdict(mods, from, to, crashed, byPlayer); } catch (Exception) { return false; }
+            try { why = Kerosene.Verdict(mods, from, to, crashed, byPlayer, session); } catch (Exception) { return false; }
             if (why == null) return false;
             string left = Kerosene.Pending(mods).TrimStart('v'), back;
             try
@@ -590,15 +693,15 @@ namespace Pasttelito
             {
                 Kerosene.LastFailure = "Kerosene " + left + ": " + why + " / rollback: " + e.Message;
                 Ask(L.T("Kerosene nuevo no funcionó", "The new Kerosene did not work"),
-                    string.Format(L.T("Kerosene {0} no arrancó: {1}\n\nNo se pudo volver a la versión anterior: {2}\n\nApaga el mod menu en Ajustes > Mod menu y comparte el informe.",
-                                      "Kerosene {0} did not start: {1}\n\nThe previous version could not come back: {2}\n\nTurn the mod menu off in Settings > Mod menu and share the report."), left, why, e.Message),
+                    string.Format(L.T("Kerosene {0} no arrancó: {1}\n\nNo se pudo volver a la versión anterior: {2}\n\nApaga el mod menu en Ajustes > Mods y comparte el informe.",
+                                      "Kerosene {0} did not start: {1}\n\nThe previous version could not come back: {2}\n\nTurn the mod menu off in Settings > Mods and share the report."), left, why, e.Message),
                     L.T("Copiar informe", "Copy report"), L.T("Cerrar", "Close"), CopyReport, null);
                 return true;
             }
             Kerosene.LastFailure = "Kerosene " + left + ": " + why + " -> " + back;
             Ask(L.T("Kerosene ha vuelto a la versión anterior", "Kerosene went back to the previous version"),
-                string.Format(L.T("Kerosene {0} no funcionó en este arranque: {1}\n\nSe ha vuelto solo a Kerosene {2}, así que la próxima vez el menú funciona como antes. Esa versión no se te volverá a ofrecer sola (Ajustes > Mod menu > Buscar actualización para probarla otra vez).\n\nSi nos avisas, comparte el informe: lleva el registro de ViceHook.",
-                                  "Kerosene {0} did not work on this start: {1}\n\nKerosene {2} came back by itself, so next time the menu works as before. That version will not be offered again by itself (Settings > Mod menu > Check for update to try it again).\n\nIf you tell us, share the report: it has ViceHook's log."),
+                string.Format(L.T("Kerosene {0} no funcionó en este arranque: {1}\n\nSe ha vuelto solo a Kerosene {2}, así que la próxima vez el menú funciona como antes. Esa versión no se te volverá a ofrecer sola (Ajustes > Mods > Buscar actualización para probarla otra vez).\n\nSi nos avisas, comparte el informe: lleva el registro de ViceHook.",
+                                  "Kerosene {0} did not work on this start: {1}\n\nKerosene {2} came back by itself, so next time the menu works as before. That version will not be offered again by itself (Settings > Mods > Check for update to try it again).\n\nIf you tell us, share the report: it has ViceHook's log."),
                               left, why, back),
                 L.T("Copiar informe", "Copy report"), L.T("Cerrar", "Close"), CopyReport, null);
             return true;

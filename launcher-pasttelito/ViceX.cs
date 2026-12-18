@@ -118,60 +118,142 @@ namespace Pasttelito
 
         static void Place(string x, string larp, string tag)
         {
-            string mods = Path.Combine(larp, "mods"), dir = Folder(mods);
-            LarpVersions.PlainPath(larp);
-            Directory.CreateDirectory(dir);
-            LarpVersions.PlainTree(dir);
-            if (Game.AnyGameRunning()) throw new IOException(L.T("El juego está abierto.", "The game is open."));
-            bool fresh = !File.Exists(Path.Combine(dir, "settings.ini"));
-            // Each file of the package over the old one (through a temporary beside it); the player's files stay.
-            string src = Path.Combine(x, "vicex");
-            foreach (string f in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+            string mods = Path.Combine(larp, "mods");
+            LarpVersions.PlainTree(x);
+            MenuUpdate.Commit(larp, changes =>
             {
-                string rel = f.Substring(src.Length + 1);
-                string to = Path.Combine(dir, rel);
-                if ((rel.Equals("settings.ini", StringComparison.OrdinalIgnoreCase) || rel.Equals("vicex.log", StringComparison.OrdinalIgnoreCase)) && File.Exists(to)) continue;
-                Directory.CreateDirectory(Path.GetDirectoryName(to));
-                File.Copy(f, to + ".new", true);
-                if (File.Exists(to)) File.Replace(to + ".new", to, null); else File.Move(to + ".new", to);
-            }
-            File.Copy(Path.Combine(x, "vicex.dll"), Path.Combine(dir, KeptLoader), true);
-            // The first time: keys that clash with nothing (ViceX's F5 is larp's on-foot key).
-            if (fresh) File.WriteAllText(Path.Combine(dir, "settings.ini"),
-                "# ViceX settings. You can edit this file while the game is closed.\nmenu.open_key=" + DefaultKey + "\nmenu.pad_open=" + DefaultPad + "\n", new UTF8Encoding(false));
-            File.WriteAllText(Path.Combine(dir, Stamp), tag);
-            // On already: the new loader at the top too.
-            if (File.Exists(Path.Combine(mods, "vicex.dll"))) File.Copy(Path.Combine(dir, KeptLoader), Path.Combine(mods, "vicex.dll"), true);
+                var owned = ModFiles.Legacy(mods, ModFiles.VX, changes);
+                if (!LegacyMods.Reconcile(changes, mods, "vicex.dll", owned))
+                    throw new IOException(L.T("Se conservan vicex.dll y vicex.dll.off. Revisa las copias antes de actualizar.",
+                                              "Keeping vicex.dll and vicex.dll.off. Check both copies before updating."));
+                string oldTop = Current(mods, "vicex.dll"), kept = Path.Combine(mods, LoaderKey);
+                if (File.Exists(oldTop) && (!File.Exists(kept) || ModFiles.Hash(oldTop) != ModFiles.Hash(kept)) &&
+                    !owned.Matches("vicex.dll", oldTop)) throw ModFiles.Conflict(oldTop);
+                string src = Path.Combine(x, "vicex");
+                foreach (string file in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+                {
+                    string key = file.Substring(x.Length + 1);
+                    if (key.Equals(@"vicex\settings.ini", StringComparison.OrdinalIgnoreCase) ||
+                        key.Equals(@"vicex\vicex.log", StringComparison.OrdinalIgnoreCase)) continue;
+                    owned.Put(changes, key, file);
+                }
+                string ini = ViceXIni(mods);
+                if (!File.Exists(ini)) changes.Put(changes.Text(
+                    "# ViceX settings. You can edit this file while the game is closed.\nmenu.open_key=" + DefaultKey + "\nmenu.pad_open=" + DefaultPad + "\n"), ini, null);
+                string loader = Path.Combine(x, "vicex.dll");
+                owned.Put(changes, LoaderKey, loader);
+                string top = Current(mods, "vicex.dll");
+                if (!File.Exists(top)) top += ".off";
+                owned.Put(changes, "vicex.dll", loader, top);
+                owned.Text(changes, Path.Combine("vicex", Stamp), tag);
+                owned.Save(changes);
+            });
         }
 
-        /// Before each start: what larp\mods holds matches the switches. ViceX on: its loader at the top. Kerosene
-        /// off with ViceX on: ViceHook (which loads Kerosene) set aside as ViceHook.dll.off. Never in a custom larp.
-        internal static void Sync(Settings s)
-        {
-            if (!Writable) return;
-            string mods = Game.ModsDir;
-            if (!Directory.Exists(mods)) return;
-            LarpVersions.PlainPath(mods);
-            bool vicex = s.Get("ViceX", "0") == "1" && Installed(mods);
-            string top = Path.Combine(mods, "vicex.dll"), kept = Path.Combine(Folder(mods), KeptLoader);
-            if (vicex)
-            {
-                if (!File.Exists(top) || Updater.Sha256Of(top) != Updater.Sha256Of(kept)) File.Copy(kept, top, true);
-            }
-            else if (File.Exists(top) && File.Exists(kept) && Updater.Sha256Of(top) == Updater.Sha256Of(kept)) File.Delete(top);
+        static readonly string LoaderKey = Path.Combine("vicex", KeptLoader);
 
-            string hook = Path.Combine(mods, "ViceHook.dll"), aside = hook + ".off";
-            bool kerosene = s.ModMenu;
-            if (kerosene || !vicex)
+        internal static bool Present(string dir, string name)
+        {
+            string path = Path.Combine(dir, name);
+            return File.Exists(path) || File.Exists(path + ".off");
+        }
+
+        internal static string Current(string dir, string name)
+        {
+            string path = Path.Combine(dir, name);
+            if (!File.Exists(path + ".off")) return path;
+            if (File.Exists(path)) throw new IOException(L.T("Hay dos copias. Revisa ", "Two copies found. Check ") + path + " / " + name + ".off");
+            return path + ".off";
+        }
+
+        static void SetEnabled(ChangeSet changes, string mods, string name, bool on, ModFiles files)
+        {
+            string from = Current(mods, name), to = Path.Combine(mods, name) + (on ? "" : ".off");
+            if (!File.Exists(from)) return;
+            if (from == to && (!on || name != "homestead.dll")) return;
+            if (name == "homestead.dll")
             {
-                // Back in place (and a stale copy beside a newer one, from a menu update, cleared).
-                if (File.Exists(aside)) { if (File.Exists(hook)) File.Delete(aside); else File.Move(aside, hook); }
+                if (!files.Matches(name, from)) throw ModFiles.Conflict(from);
             }
-            else if (File.Exists(hook))
+            else if (!files.Accept(name, from)) { AppLog.Write(ModFiles.Conflict(from).Message); return; }
+            if (from != to) changes.Move(from, to, files.Expected(name) ?? ModFiles.Hash(from));
+        }
+
+        internal static bool OwnHook(string mods)
+        {
+            try
             {
-                if (File.Exists(aside)) File.Delete(aside);
-                File.Move(hook, aside);
+                string hook = Current(mods, "ViceHook.dll");
+                string hash = Path.Combine(mods, "vicehook.sha256");
+                var menu = new ModFiles(mods, ModFiles.Menu);
+                if (!File.Exists(hook)) return false;
+                if (LegacyMods.Known("ViceHook.dll", ModFiles.Hash(hook))) return true;
+                if (!menu.Accept("ViceHook.dll", hook)) return false;
+                if (File.Exists(hash))
+                    return !SharedSettings.Linked(hash) && File.ReadAllText(hash).Trim() == ModFiles.Hash(hook);
+                return menu.Matches("ViceHook.dll", hook) || Regex.IsMatch(MenuUpdate.Installed(mods), MenuUpdate.StampPattern);
             }
+            catch (Exception) { return false; }
+        }
+
+        internal static bool KeepHome(string mods, bool enabled)
+        {
+            const string key = "homestead.dll";
+            string path = Path.Combine(mods, key);
+            if (LegacyMods.Pair(mods, key)) return true;
+            if (enabled || !File.Exists(path)) return false;
+            try { return !new ModFiles(mods, Homestead.Manifest).Matches(key, path); }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }
+        }
+
+        internal static void Sync(Settings s, Action save = null)
+        {
+            if (!Writable) { if (save != null) save(); return; }
+            if (Game.AnyGameRunning()) throw new IOException(L.T("Cierra el juego primero.", "Close the game first."));
+            string mods = Game.ModsDir;
+            ChangeSet.Run(Game.LarpDir, changes =>
+            {
+                bool h = Homestead.On(s), k = s.ModMenu && Game.HasModMenu, vicex = On(s);
+                if (h) Homestead.CheckDuplicates(Game.LarpDir);
+                if (!Directory.Exists(mods)) return;
+                SyncLegacy(changes, mods, k, h, vicex);
+                if (KeepHome(mods, s.HomesteadOn))
+                    AppLog.Write(L.T("Se conserva la DLL ajena o duplicada de Homestead en ",
+                                     "Keeping the external or duplicate Homestead DLL in ") + mods);
+                else if (h || File.Exists(Path.Combine(mods, "homestead.dll")))
+                    SetEnabled(changes, mods, "homestead.dll", h, new ModFiles(mods, Homestead.Manifest));
+                if (Game.AnyGameRunning()) throw new IOException(L.T("Cierra el juego primero.", "Close the game first."));
+            }, save, true);
+        }
+
+        internal static void SyncLegacy(ChangeSet changes, string mods, bool k, bool h, bool vicex)
+        {
+            var vx = ModFiles.Legacy(mods, ModFiles.VX, changes, true);
+            if (vx != null && Installed(mods) && LegacyMods.Reconcile(changes, mods, "vicex.dll", vx))
+            {
+                string kept = Path.Combine(mods, LoaderKey), top = Current(mods, "vicex.dll");
+                if (vx.Accept(LoaderKey, kept) && vx.Accept(@"vicex\vicex_core.dll", Path.Combine(mods, @"vicex\vicex_core.dll")))
+                {
+                    if (vicex && !File.Exists(top)) changes.Put(kept, top, null);
+                    else if (vicex && vx.Matches("vicex.dll", top) && LegacyMods.Known("vicex.dll", vx.Expected("vicex.dll")) &&
+                             ModFiles.Hash(top) != ModFiles.Hash(kept))
+                    {
+                        vx.Put(changes, "vicex.dll", kept, top);
+                        vx.Save(changes);
+                    }
+                    if (File.Exists(top) && ModFiles.Hash(top) == ModFiles.Hash(kept))
+                        SetEnabled(changes, mods, "vicex.dll", vicex, vx);
+                }
+            }
+            var menu = ModFiles.Legacy(mods, ModFiles.Menu, changes, true);
+            if (menu == null) return;
+            if (LegacyMods.Reconcile(changes, mods, ModFiles.Asi, menu) && Game.HasModMenu)
+                SetEnabled(changes, mods, ModFiles.Asi, k, menu);
+            if (!LegacyMods.Reconcile(changes, mods, "ViceHook.dll", menu)) return;
+            if (OwnHook(mods) || (Game.HasModMenu && menu.Expected("ViceHook.dll") == null &&
+                                  !File.Exists(Path.Combine(mods, "vicehook.sha256"))))
+                SetEnabled(changes, mods, "ViceHook.dll", k || h, menu);
         }
 
         // ---- keys ----
@@ -213,27 +295,50 @@ namespace Pasttelito
             try
             {
                 if (!File.Exists(file)) return null;
-                foreach (string l in File.ReadAllLines(file))
-                {
-                    Match m = Regex.Match(l, @"^\s*" + Regex.Escape(key) + @"\s*=\s*(.*?)\s*$");
-                    if (m.Success) return m.Groups[1].Value;
-                }
+                ModFiles.Hash(file);
+                return IniValue(File.ReadAllLines(file), key);
             }
-            catch (Exception) { }
+            catch (Exception) { return null; }
+        }
+
+        internal static string IniValue(IEnumerable<string> lines, string key)
+        {
+            foreach (string line in lines)
+            {
+                Match m = Regex.Match(line, @"^\s*" + Regex.Escape(key) + @"\s*=\s*(.*?)\s*$");
+                if (m.Success) return m.Groups[1].Value;
+            }
             return null;
+        }
+
+        internal static void SetLine(List<string> lines, string key, string value, string sep)
+        {
+            int at = lines.FindIndex(l => Regex.IsMatch(l, @"^\s*" + Regex.Escape(key) + @"\s*="));
+            if (at >= 0) lines[at] = key + sep + value; else lines.Add(key + sep + value);
         }
 
         /// One key=value line changed (or added), the rest of the file as it was.
         internal static void WriteIni(string file, string key, string value, string sep)
         {
+            EditIni(file, lines => SetLine(lines, key, value, sep));
+        }
+
+        internal static void EditIni(string file, Action<List<string>> edit)
+        {
             if (Game.AnyGameRunning()) throw new IOException(L.T("Cierra el juego primero: el menú guarda sus ajustes al cerrarse.", "Close the game first: the menu saves its settings as it closes."));
-            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            string mods = Game.ModsDir;
+            if (!Writable || (!Game.SamePath(file, ViceXIni(mods)) && !Game.SamePath(file, KeroseneIni(mods))))
+                throw ModFiles.Conflict(file);
             LarpVersions.PlainPath(Path.GetDirectoryName(file));
-            var lines = File.Exists(file) ? File.ReadAllLines(file).ToList() : new List<string>();
-            int at = lines.FindIndex(l => Regex.IsMatch(l, @"^\s*" + Regex.Escape(key) + @"\s*="));
-            if (at >= 0) lines[at] = key + sep + value; else lines.Add(key + sep + value);
-            File.WriteAllLines(file + ".new", lines, new UTF8Encoding(false));
-            if (File.Exists(file)) File.Replace(file + ".new", file, null); else File.Move(file + ".new", file);
+            string before = File.Exists(file) ? ModFiles.Hash(file) : null;
+            string[] original = before == null ? new string[0] : File.ReadAllLines(file);
+            var lines = original.ToList();
+            edit(lines);
+            if (lines.SequenceEqual(original)) return;
+            MenuUpdate.Commit(Game.LarpDir, changes =>
+            {
+                changes.Put(changes.Text(string.Join("\r\n", lines) + "\r\n"), file, before);
+            });
         }
 
         /// The name a menu uses for a pressed key (null: none of the ones the menus take).
@@ -327,65 +432,132 @@ namespace Pasttelito
             return true;
         }
 
-        // ---- the Mod menu tab: one card per menu (name, state, key, switch), then updates and credits ----
+        sealed class ModEntry
+        {
+            internal string Name, Setting, Credit, Page, Description, Info, Version, Notice;
+            internal bool Installed, Available;
+            internal Button Key;
+            internal Action Enable;
+            internal Action<StackPanel> Tools;
+        }
+
+        void SetMod(string setting, bool value)
+        {
+            string old = s.Get(setting, "0");
+            bool notice = s.ModMenuPlayNotice;
+            try
+            {
+                if (!VersionIdle()) throw new IOException(L.T("Espera a que termine la operación y cierra el juego.", "Wait for the operation to finish and close the game."));
+                s.Set(setting, value ? "1" : "0");
+                if (setting == "ModMenu" && value) s.ModMenuPlayNotice = true;
+                ViceX.Sync(s, s.Save);
+                ShowSummary();
+            }
+            catch (Exception e)
+            {
+                s.Set(setting, old);
+                s.ModMenuPlayNotice = notice;
+                Message(L.T("No se pudo cambiar el mod", "Could not change the mod"), e.Message);
+            }
+            BuildSettingsLater();
+        }
+
+        bool ModsIdle()
+        {
+            if (VersionIdle()) return true;
+            Message("Mods", L.T("Espera a que termine la operación y cierra el juego.", "Wait for the operation to finish and close the game."));
+            return false;
+        }
 
         void ModMenuTab()
         {
             string mods = Game.ModsDir;
-            bool can = ViceX.Writable;
-            Header(L.T("Mod menus (experimental)", "Mod menus (experimental)"));
-            Note(L.T("Trucos para el modo historia. Apagados no se carga nada y el juego va igual que siempre. Puedes usar uno o los dos (los dos a la vez es más experimental).",
-                     "Cheats for story mode. Off, nothing is loaded and the game runs as always. You can use one or both (both at once is more experimental)."), null);
+            bool can = ViceX.Writable && VersionIdle();
+            Note(L.T("Solo para el modo historia. Combinar mods puede provocar fallos.", "Story mode only. Combining mods may cause crashes."), null);
             ProfileModNote();
-            // Not greyed: the switch must stay usable to turn the menu off. Only said.
             if (!LarpOptions.Active.HasEnv("LARP_NO_MODS"))
-                Note(string.Format(L.T("Aviso: {0} no tiene el interruptor de mods del launcher; puede que el mod menu no se pueda apagar con esta versión.",
-                                       "Note: {0} has no launcher mods switch; the mod menu may not turn off with this version."), Engines.ActiveLabel), null).Foreground = new SolidColorBrush(Orange);
+                Note(string.Format(L.T("Aviso: {0} no tiene el interruptor de mods del launcher. Puede cargar otros mods.",
+                                       "Note: {0} has no launcher mods switch. It may load other mods."), Engines.ActiveLabel), null).Foreground = new SolidColorBrush(Orange);
 
-            // Kerosene.
-            CheckBox kSwitch = null;
-            kSwitch = Toggle(s.ModMenu, v =>
-            {
-                if (!v) { s.ModMenu = false; SaveQuietly(); ShowSummary(); return; }
-                if (s.ModMenu) return;
-                AskModMenuOn(() => { s.ModMenu = true; s.ModMenuPlayNotice = true; SaveQuietly(); ShowSummary(); },
-                             () => { kSwitch.IsChecked = false; });
-            });
-            Button kBox = KeyBox(ViceX.KeroseneKey(mods), k => PickKey("kerosene", k));
-            kBox.IsEnabled = can && Game.HasModMenu;
-            StackPanel kBody = MenuCard("Kerosene", Game.HasModMenu
-                    ? new[] { Badge(L.T("Recomendado", "Recommended"), Green), Badge(L.T("Incluido", "Included"), Color.FromRgb(0x5B, 0xB8, 0xFF)) }
-                    : new[] { Badge(L.T("No está", "Missing"), Orange) },
-                L.T("Armas, vehículos, personaje, teletransporte, noclip, clima y más. El menú está en inglés.", "Weapons, vehicles, character, teleport, noclip, weather and more. The menu is in English."),
-                kBox, kSwitch);
-            Muted(kBody, Game.HasModMenu
-                ? L.T("Mando: RB + cruceta izquierda  ·  F11: noclip", "Pad: RB + d-pad left  ·  F11: noclip")
-                : L.T("Esta instalación no trae el mod menu (falta larp\\mods\\ViceHook.dll o plugins\\Kerosene.asi). Activado o no, no se carga nada.",
-                      "This install has no mod menu (larp\\mods\\ViceHook.dll or plugins\\Kerosene.asi is missing). On or off, nothing is loaded."));
-            if (Game.HasModMenu) KeroseneTools(kBody, can);
+            var entries = new[] {
+                new ModEntry {
+                    Name = "Kerosene", Setting = "ModMenu", Credit = "ACDevkit · MIT", Page = Kerosene.Page,
+                    Description = L.T("Cambia vehículos, armas y clima.", "Change vehicles, weapons and weather."),
+                    Info = L.T("Menú en inglés con teletransporte, personaje y más. Mando: RB + cruceta izquierda. F11: noclip.",
+                               "English menu with teleport, character options and more. Pad: RB + d-pad left. F11: noclip."),
+                    Installed = Game.HasModMenu, Available = ViceX.Writable || Game.HasModMenu, Version = Kerosene.InstalledTag(mods),
+                    Notice = Game.HasModMenu ? L.T("Recomendado · Incluido", "Recommended · Included") :
+                        L.T("Falta ViceHook.dll o plugins\\Kerosene.asi. No se cargará Kerosene.", "Missing ViceHook.dll or plugins\\Kerosene.asi. Kerosene will not load."),
+                    Key = KeyBox(ViceX.KeroseneKey(mods), k => PickKey("kerosene", k)),
+                    Enable = () => AskModMenuOn(() => SetMod("ModMenu", true), BuildSettingsLater),
+                    Tools = body => { if (Game.HasModMenu) KeroseneTools(body, can); }
+                },
+                new ModEntry {
+                    Name = "ViceX", Setting = "ViceX", Credit = "Draco · ©", Page = ViceX.Page,
+                    Description = L.T("Más de 180 trucos con teclado numérico.", "180+ cheats using the number pad."),
+                    Info = L.T("Teclado numérico: 8/2 mover, 4/6 cambiar, 5 elegir, 0 atrás. Todos los derechos reservados.",
+                               "Number pad: 8/2 move, 4/6 change, 5 select, 0 back. All rights reserved."),
+                    Installed = ViceX.Installed(mods), Available = ViceX.Writable, Version = ViceX.InstalledTag(mods),
+                    Key = KeyBox(ViceX.OpenKeys[ViceX.GetIndex(mods, "menu.open_key", ViceX.DefaultKey, ViceX.OpenKeys.Length)], k => PickKey("vicex", k)),
+                    Enable = () => AskViceXOn(() => SetMod("ViceX", true), BuildSettingsLater),
+                    Tools = body => ViceXTools(body, mods, can, ViceX.Installed(mods))
+                },
+                new ModEntry {
+                    Name = "Homestead", Setting = "Homestead", Credit = "svnvs · © 2026", Page = Homestead.Page,
+                    Description = L.T("Compra casas, coloca muebles y adopta mascotas.", "Buy homes, place furniture and adopt pets."),
+                    Info = L.T("Actívalo con el juego cerrado. Requiere la versión Xbox Series 1.0.2.1. Al apagarlo se conservan tus datos. Uso personal gratuito. No redistribuyas sus archivos.",
+                               "Enable with the game closed. Requires Xbox Series build 1.0.2.1. Your data stays when disabled. Free for personal play. Do not redistribute its files."),
+                    Installed = Homestead.Installed(mods), Available = ViceX.Writable, Version = Homestead.Tag(mods), Notice = Homestead.Warning,
+                    Enable = AskHomesteadOn,
+                    Tools = body => body.Children.Add(Act(L.T("Buscar actualización", "Check for update"), () => CheckHomestead(false, false), can))
+                }
+            };
+            foreach (ModEntry entry in entries) ModCard(entry, can);
+            ModMenuNotes();
+        }
 
-            // ViceX.
-            string tag = ViceX.InstalledTag(mods);
-            bool installed = ViceX.Installed(mods);
-            CheckBox vSwitch = null;
-            vSwitch = Toggle(s.Get("ViceX", "0") == "1" && can, v =>
+        void ModCard(ModEntry entry, bool can)
+        {
+            bool selected = s.Get(entry.Setting, "0") == "1" && entry.Available;
+            bool active = selected && entry.Installed;
+            var state = active ? Badge(L.T("Activado", "On"), Green) : Badge(L.T("Apagado", "Off"), Color.FromRgb(0xB9, 0xA6, 0xE8));
+            var version = entry.Installed ? Badge(entry.Version.Length > 0 ? entry.Version : L.T("Versión desconocida", "Unknown version"), Color.FromRgb(0x5B, 0xB8, 0xFF))
+                                           : Badge(L.T("Sin instalar", "Not installed"), Orange);
+            CheckBox sw = Toggle(selected, value =>
             {
-                if (!v) { s.Set("ViceX", "0"); SaveQuietly(); ShowSummary(); BuildSettingsLater(); return; }
-                if (s.Get("ViceX", "0") == "1") return;
-                AskViceXOn(() => { s.Set("ViceX", "1"); SaveQuietly(); ShowSummary(); BuildSettingsLater(); }, () => { vSwitch.IsChecked = false; });
+                if (!ModsIdle()) { BuildSettingsLater(); return; }
+                if (value) entry.Enable(); else SetMod(entry.Setting, false);
             });
-            vSwitch.IsEnabled = can;
-            Button vBox = KeyBox(ViceX.OpenKeys[ViceX.GetIndex(mods, "menu.open_key", ViceX.DefaultKey, ViceX.OpenKeys.Length)], k => PickKey("vicex", k));
-            vBox.IsEnabled = can && installed;
-            Border vBadge = !can ? Badge(L.T("No con versión personalizada", "Not with a custom version"), Orange)
-                          : installed ? Badge(L.T("Instalado ", "Installed ") + (tag.Length > 0 ? tag : "?"), Green)
-                          : Badge(L.T("Se descarga al activarlo", "Downloaded when turned on"), Color.FromRgb(0xB9, 0xA6, 0xE8));
-            StackPanel vBody = MenuCard("ViceX", new[] { vBadge },
-                L.T("Otro trainer, de Draco, con más de 180 opciones. Se maneja con el teclado numérico: 8/2 mover, 4/6 cambiar, 5 elegir, 0 atrás.",
-                    "Another trainer, by Draco, with 180+ options. Use the number pad: 8/2 move, 4/6 change, 5 select, 0 back."),
-                vBox, vSwitch);
-            if (!can) Muted(vBody, L.T("El launcher no escribe en una versión personalizada de larp, así que ahí no se puede usar.", "The launcher does not write to a custom larp version, so it cannot be used there."));
-            else if (!installed && s.Get("ViceX", "0") == "1") Muted(vBody, L.T("Esta versión de larp aún no lo tiene: se descarga al pulsar Jugar.", "This larp version does not have it yet: it is downloaded when you press Play."));
+            sw.IsEnabled = entry.Available && VersionIdle();
+            if (entry.Key != null) entry.Key.IsEnabled = can && entry.Installed;
+            StackPanel body = MenuCard(entry.Name, new[] { state, version }, entry.Description, entry.Key, sw);
+            if (entry.Notice != null) Muted(body, entry.Notice);
+            if (!entry.Available) Muted(body, L.T("No disponible en versiones personalizadas.", "Unavailable with custom versions."));
+            else if (!entry.Installed && entry.Setting != "ModMenu")
+                Muted(body, selected ? L.T("Pendiente de instalación al jugar.", "Installation pending on play.") :
+                                       L.T("Se descarga al activarlo.", "Downloaded when enabled."));
+            var links = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            Button credit = Act(entry.Credit + " ↗", () => OpenLink(entry.Page), true);
+            credit.Margin = new Thickness(0);
+            links.Children.Add(credit);
+            var details = new StackPanel { Visibility = Visibility.Collapsed };
+            Muted(details, entry.Info);
+            entry.Tools(details);
+            Button more = null;
+            more = Act(L.T("Más info", "More info"), () =>
+            {
+                bool show = details.Visibility != Visibility.Visible;
+                details.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                more.Content = show ? L.T("Menos info", "Less info") : L.T("Más info", "More info");
+            }, true);
+            more.Margin = new Thickness(8, 0, 0, 0);
+            links.Children.Add(more);
+            body.Children.Add(links);
+            body.Children.Add(details);
+        }
+
+        void ViceXTools(StackPanel vBody, string mods, bool can, bool installed)
+        {
             var tools = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
             if (installed)
             {
@@ -397,7 +569,7 @@ namespace Pasttelito
                     int value = i;
                     var rb = new RadioButton { Content = L.T(pads[i][0], pads[i][1]), GroupName = "vicexPad", IsChecked = pad == i, IsEnabled = can, FontSize = 12.5, Padding = new Thickness(10, 4, 10, 4) };
                     rb.Style = (Style)w.FindResource("Pill");
-                    rb.Checked += (x, e) => { try { ViceX.SetIndex(mods, "menu.pad_open", value); } catch (Exception ex) { Message("ViceX", ex.Message); } };
+                    rb.Checked += (x, e) => { try { if (!ModsIdle()) return; ViceX.SetIndex(mods, "menu.pad_open", value); } catch (Exception ex) { Message("ViceX", ex.Message); } };
                     tools.Children.Add(rb);
                 }
                 tools.Children.Add(new Border { Width = 10 });
@@ -409,21 +581,25 @@ namespace Pasttelito
             page.Margin = new Thickness(0, 0, 8, 8);
             tools.Children.Add(page);
             vBody.Children.Add(tools);
+        }
+
+        void ModMenuNotes()
+        {
 
             Note(L.T("Para cambiar la tecla de un menú, pulsa su cuadro y luego la tecla nueva. Solo valen F1-F4, F11, F12, Inicio, Fin, Insert y similares: las letras las usa el juego y estos menús no admiten combinaciones.",
                      "To change a menu's key, click its box, then the new key. Only F1-F4, F11, F12, Home, End, Insert and the like work: letters are the game's and these menus take no combinations."), null);
 
             Header(L.T("Actualizaciones", "Updates"));
-            Switch(L.T("Buscar actualizaciones de los mod menus al jugar", "Check for mod menu updates on play"),
-                   L.T("Kerosene y ViceX desde sus páginas oficiales (y ViceHook desde la nuestra). Siempre pregunta antes de instalar y conserva tus ajustes; si un Kerosene nuevo no arranca, vuelve solo al anterior.",
-                       "Kerosene and ViceX from their official pages (and ViceHook from ours). It always asks before installing and keeps your settings; if a new Kerosene does not start, the previous one comes back by itself."),
+            Switch(L.T("Buscar actualizaciones de mods al jugar", "Check for mod updates on play"),
+                   L.T("Kerosene, ViceX y Homestead desde sus páginas oficiales (y ViceHook desde la nuestra). Siempre pregunta antes de instalar y conserva tus ajustes; si un Kerosene nuevo no arranca, vuelve solo al anterior.",
+                       "Kerosene, ViceX and Homestead from their official pages (and ViceHook from ours). It always asks before installing and keeps your settings; if a new Kerosene does not start, the previous one comes back by itself."),
                    s.Get("ModMenuAutoUpdates", "1") == "1", v => { s.Set("ModMenuAutoUpdates", v ? "1" : "0"); SaveQuietly(); });
 
             Header(L.T("Créditos y archivos", "Credits and files"));
-            Note(L.T("Kerosene (ACDevkit/Kerosene, MIT): el de sus versiones oficiales, comprobado con su SHA-256. ViceHook (0x000NULL/vicehook, MIT): compilado por nosotros desde su código, para que cargue el menú desde larp\\mods\\plugins. Sus ajustes y su registro (ViceHook.log) quedan en larp\\mods del launcher.",
-                     "Kerosene (ACDevkit/Kerosene, MIT): from its official releases, checked against its SHA-256. ViceHook (0x000NULL/vicehook, MIT): built by us from its source, so it loads the menu from larp\\mods\\plugins. Their settings and log (ViceHook.log) stay in the launcher's larp\\mods."), null);
-            Note(L.T("ViceX (Draco, git.gtahub.st/Draco/ViceX-Larp) es de su autor, todos los derechos reservados: el launcher solo lo descarga de su página por ti y lo comprueba con su SHA-256. Sus ajustes y registro (vicex.log) quedan en larp\\mods\\vicex.",
-                     "ViceX (Draco, git.gtahub.st/Draco/ViceX-Larp) belongs to its author, all rights reserved: the launcher only downloads it from its page for you and checks it against its SHA-256. Its settings and log (vicex.log) stay in larp\\mods\\vicex."), null);
+            Note(L.T("Kerosene (ACDevkit/Kerosene, MIT) se verifica con SHA-256. ViceHook (0x000NULL/vicehook, MIT) carga los plugins. Carpeta de mods y ViceHook.log:\n",
+                     "Kerosene (ACDevkit/Kerosene, MIT) is verified with SHA-256. ViceHook (0x000NULL/vicehook, MIT) loads the plugins. Mods and ViceHook.log folder:\n") + Game.ModsDir, null);
+            Note(L.T("ViceX (Draco, git.gtahub.st/Draco/ViceX-Larp), todos los derechos reservados. Ajustes y vicex.log:\n",
+                     "ViceX (Draco, git.gtahub.st/Draco/ViceX-Larp), all rights reserved. Settings and vicex.log:\n") + ViceX.Folder(Game.ModsDir), null);
         }
 
         CheckBox Toggle(bool value, Action<bool> set)
@@ -447,9 +623,12 @@ namespace Pasttelito
             foreach (Border b in badges) { b.Margin = new Thickness(0, 0, 6, 0); title.Children.Add(b); }
             head.Children.Add(title);
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            right.Children.Add(new TextBlock { Text = L.T("Tecla", "Key"), Foreground = (Brush)w.FindResource("Muted"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
-            key.Margin = new Thickness(0, 0, 14, 0);
-            right.Children.Add(key);
+            if (key != null)
+            {
+                right.Children.Add(new TextBlock { Text = L.T("Tecla", "Key"), Foreground = (Brush)w.FindResource("Muted"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+                key.Margin = new Thickness(0, 0, 14, 0);
+                right.Children.Add(key);
+            }
             right.Children.Add(sw);
             Grid.SetColumn(right, 1);
             head.Children.Add(right);
@@ -459,7 +638,7 @@ namespace Pasttelito
             body.Children.Add(t);
             settingsBody.Children.Add(new Border
             {
-                Child = body, CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 14, 16, 12), Margin = new Thickness(0, 6, 0, 10),
+                Child = body, CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 11, 16, 10), Margin = new Thickness(0, 4, 0, 7),
                 Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
                 BorderBrush = (Brush)w.FindResource("Line")
             });
@@ -474,6 +653,7 @@ namespace Pasttelito
 
         void PickKey(string who, Key k)
         {
+            if (!ModsIdle()) return;
             string mods = Game.ModsDir;
             string name = ViceX.KeyName(k);
             bool vOn = s.Get("ViceX", "0") == "1";
@@ -488,6 +668,7 @@ namespace Pasttelito
                 return;
             }
             string taken = ViceX.KeyTaken(name, who, kKey, ViceX.KeroseneOthers(mods), vKey, s.ModMenu, vOn);
+            if (name == "Insert" && Homestead.On(s)) taken = L.T("ViceHook (recargar)", "ViceHook (reload)");
             if (taken != null && !(who == "kerosene" && name == kKey) && !(who == "vicex" && name == vKey))
             {
                 Message(L.T("Esa tecla ya está en uso", "That key is already in use"), name + L.T(" la usa ", " is used by ") + taken + L.T(". Elige otra: ", ". Choose another: ") + allowed + ".");
@@ -528,12 +709,13 @@ namespace Pasttelito
         /// Looks for ViceX's newest release; offers it (or installs it when `then` is given: turning it on).
         void CheckViceX(Action then, Action failed = null)
         {
-            if (!ViceX.Writable || !VersionIdle()) { if (failed != null) failed(); return; }
+            if (!ModsIdle() || !ViceX.Writable) { if (failed != null) failed(); return; }
             string larp = Game.LarpDir, mods = Game.ModsDir;
             versionBusy = true;
             Task.Run(() => ViceX.Latest()).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>
             {
                 versionBusy = false;
+                if (!ModsIdle()) return;
                 if (t.IsFaulted || t.Result == null)
                 {
                     Message("ViceX", L.T("No se pudo consultar su página: ", "Its page could not be read: ") + (t.IsFaulted ? t.Exception.GetBaseException().Message : L.T("no hay versiones.", "no releases.")));
@@ -548,7 +730,7 @@ namespace Pasttelito
 
         void InstallViceX(ViceX.Offer offer, string larp, Action done, Action failed)
         {
-            if (!VersionIdle()) { if (failed != null) failed(); return; }
+            if (!ModsIdle()) { if (failed != null) failed(); return; }
             versionBusy = true;
             larpStop = new CancellationTokenSource();
             CancellationTokenSource stop = larpStop;
@@ -575,7 +757,7 @@ namespace Pasttelito
         /// PLAY with ViceX on: a newer ViceX is offered first (5 s at most), then the game.
         async void CheckViceXAndPlay()
         {
-            if (s.Get("ViceX", "0") != "1" || !ViceX.Writable) { Launch(); return; }
+            if (s.Get("ViceX", "0") != "1" || !ViceX.Writable || LegacyMods.UnknownPair(Game.ModsDir, "vicex.dll")) { Launch(); return; }
             // On, but this larp has no ViceX yet (another larp version: each keeps its own mods): it is fetched first.
             if (!ViceX.Installed(Game.ModsDir)) { CheckViceX(() => Launch(), () => Launch()); return; }
             if (s.Get("ModMenuAutoUpdates", "1") == "0") { Launch(); return; }

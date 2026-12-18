@@ -174,7 +174,7 @@ namespace Pasttelito
         {
             if (!CanChangeVersion()) return;
             Ask(string.Format(L.T("¿Quitar {0}?", "Remove {0}?"), e.Repo),
-                L.T("Se borran sus versiones descargadas y su caché de shaders. Tus partidas no se tocan.", "Its downloaded versions and its shader cache are deleted. Your saves are not touched."),
+                LarpVersions.ArchiveNotice,
                 L.T("Quitar", "Remove"), L.T("Cancelar", "Cancel"), () =>
                 {
                     if (!CanChangeVersion()) return;
@@ -296,8 +296,7 @@ namespace Pasttelito
                 buttons.Add(Act(L.T("Abrir carpeta", "Open folder"), () => OpenFolder(dir), true));
                 if (!active) buttons.Add(Act(L.T("Eliminar", "Delete"), () =>
                     Ask(L.T("¿Eliminar esta versión?", "Delete this version?"),
-                        label + L.T("\n\nSe borra su carpeta descargada. Tus partidas, ajustes y la caché no se tocan; puedes volver a descargarla cuando quieras.",
-                                    "\n\nIts downloaded folder is deleted. Your saves, settings and cache are not touched; you can download it again any time."),
+                        label + LarpVersions.ArchiveNotice,
                         L.T("Eliminar", "Delete"), L.T("Cancelar", "Cancel"), () => RemoveVersion(id), null), idle));
                 Card(label, badges, dir, buttons, null);
             }

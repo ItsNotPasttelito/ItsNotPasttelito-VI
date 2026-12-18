@@ -32,12 +32,12 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $Out) { $Out = Join-Path $root 'target\modmenu' }
 
 # Kerosene's official release for larp (github.com/ACDevkit/Kerosene/releases), as GitHub gives its digest.
-$official = @{ Tag = 'v0.10.1-alpha'; Zip = 'Kerosene-0.10.1-alpha-larp.zip'
-               Sha256 = 'eae4d5c6810efa65087279b0241fba6a45cdfaa9b43cee0549d60d37d0fef537'
-               Commit = 'cfaa42191c9370c42a05fe49a65b30aed38ccb33' }
+$official = @{ Tag = 'v0.13.1-alpha'; Zip = 'Kerosene-0.13.1-alpha-larp.zip'
+               Sha256 = 'c52a9c74a5204abc10d77c9ac7b42534f9a026adea42d8bdcd27c3c6240cf1ba'
+               Commit = '732dd890f33b16819bf4bd81edee52bba9d55f87' }
 
 $pins = @(
-    @{ Name = 'vicehook'; Url = 'https://github.com/ACDevkit/vicehook.git'; Commit = '1f455cf52d5d4e4d722792cc6cebd95b3d009377' },  # larp-support: ViceHook 0.3.2 + larp, overlay over the window in front (Kerosene 0.10.0's)
+    @{ Name = 'vicehook'; Url = 'https://github.com/ACDevkit/vicehook.git'; Commit = '48e0e7f59c7566a8e2a926abe9a1c4c46d49e092' },  # tag kerosene-vicehook-0.13.0: the ViceHook Kerosene 0.13 draws its vehicle pictures with
     @{ Name = 'kerosene'; Url = 'https://github.com/ACDevkit/Kerosene.git'; Commit = 'ceb9154eab26385e9837bc8ff809ce5fcecc3049' },  # 0.10.0-alpha
     @{ Name = 'minhook';  Url = 'https://github.com/TsudaKageyu/minhook.git'; Commit = '9fbd087432700d73fc571118d6a9697a36443d88' }   # v1.3.3
 )
@@ -69,6 +69,10 @@ $core = Join-Path $work 'vicehook\src\core.cpp'
 Edit-Once $core 'FindFirstFileW((g_dir + L"\\*.asi").c_str(), &fd);' 'FindFirstFileW((g_dir + L"\\plugins\\*.asi").c_str(), &fd);'
 Edit-Once $core 'std::wstring path = g_dir + L"\\" + fd.cFileName;' 'std::wstring path = g_dir + L"\\plugins\\" + fd.cFileName;'
 Edit-Once $core 'return g_dir + wcsrchr(path, L''\\'');' 'return g_dir + L"\\plugins" + wcsrchr(path, L''\\'');'
+$cml = Join-Path $work 'vicehook\CMakeLists.txt'
+$t = [IO.File]::ReadAllText($cml); $a = $t.IndexOf('find_package(Python3 REQUIRED'); $e = 'add_custom_target(nativedb_page ALL DEPENDS ${CMAKE_BINARY_DIR}/natives.html)'; $z = $t.IndexOf($e)
+if ($a -lt 0 -or $z -lt $a) { throw 'ViceHook CMakeLists.txt: the native database page is not where expected' }
+[IO.File]::WriteAllText($cml, $t.Substring(0, $a) + '# (the site page needs Python: not built here)' + $t.Substring($z + $e.Length), (New-Object Text.UTF8Encoding($false)))
 $ui = Join-Path $work 'kerosene\src\ui.cpp'
 Edit-Once $ui 'const int kAutoLarp[] = {VK_F5, VK_F8, VK_F4, VK_F11, VK_F12};' 'const int kAutoLarp[] = {VK_F4, VK_F3, VK_F2, VK_F11, VK_F12};  // ItsNotPasttelito VI: off larp''s F5-F10'
 Edit-Once $ui @'
@@ -88,6 +92,8 @@ if (-not (Test-Path $vswhere)) { throw 'no Visual Studio / Build Tools (vswhere.
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw 'no MSVC x64 tools' }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+$cmake = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+if (-not (Test-Path $cmake)) { throw 'no CMake in Visual Studio / Build Tools (C++ CMake tools for Windows) for ViceHook' }
 
 $b = Join-Path $work 'build'
 New-Item -ItemType Directory -Force $b | Out-Null
@@ -98,7 +104,10 @@ cd /d "$work"
 set CF=/nologo /O2 /MT /utf-8 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS
 cl %CF% /c /Iminhook\include /Fobuild\ minhook\src\buffer.c minhook\src\hook.c minhook\src\trampoline.c minhook\src\hde\hde64.c || exit /b 1
 lib /nologo /out:build\minhook.lib build\buffer.obj build\hook.obj build\trampoline.obj build\hde64.obj || exit /b 1
-cl %CF% /DWIN32_LEAN_AND_MEAN /std:c++17 /EHa /LD /Iminhook\include /Fobuild\ vicehook\src\core.cpp vicehook\src\overlay.cpp vicehook\src\console.cpp vicehook\src\trace.cpp vicehook\src\input.cpp vicehook\src\spawn.cpp /link build\minhook.lib psapi.lib user32.lib gdi32.lib ole32.lib /OUT:build\ViceHook.dll /IMPLIB:build\ViceHook.lib || exit /b 1
+"$cmake" -S vicehook -B build\vh -G Ninja -DCMAKE_BUILD_TYPE=Release >build\vh-configure.log 2>&1 || (type build\vh-configure.log & exit /b 1)
+"$cmake" --build build\vh --target ViceHook >build\vh-build.log 2>&1 || (type build\vh-build.log & exit /b 1)
+copy /y build\vh\ViceHook.dll build\ >nul || exit /b 1
+copy /y build\vh\ViceHook.lib build\ >nul || exit /b 1
 mkdir build\k 2>nul
 cl %CF% /std:c++17 /EHsc /LD /Ikerosene\sdk\vicehook\inc /Ikerosene\src /Fobuild\k\ kerosene\src\*.cpp /link /LIBPATH:build ViceHook.lib user32.lib gdi32.lib /OUT:build\Kerosene.asi || exit /b 1
 "@
@@ -111,6 +120,7 @@ if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
 $plugins = Join-Path $Out 'plugins'
 New-Item -ItemType Directory -Force $plugins, (Join-Path $Out 'licenses') | Out-Null
 Copy-Item (Join-Path $b 'ViceHook.dll') $Out
+[IO.File]::WriteAllText((Join-Path $Out 'vicehook.sha256'), (Get-FileHash (Join-Path $Out 'ViceHook.dll')).Hash.ToLowerInvariant())
 Copy-Item (Join-Path $b 'Kerosene.asi') $plugins
 Copy-Item -Recurse (Join-Path $work 'kerosene\data') (Join-Path $plugins 'Kerosene')
 # Files the menu writes for the player (never shipped, so an update never overwrites them).
@@ -162,3 +172,11 @@ if (-not $KeroseneFromSource) {
 [IO.File]::WriteAllText((Join-Path $Out 'modmenu-version.txt'), "kerosene=$keroseneCommit vicehook=$($pins[0].Commit)`r`n")
 [IO.File]::WriteAllText((Join-Path $Out 'locations.sha256'), (Get-FileHash (Join-Path $plugins 'Kerosene\locations.txt')).Hash.ToLowerInvariant())
 "Mod menu built: $Out (ViceHook $($pins[0].Commit.Substring(0,7)), Kerosene " + $(if ($KeroseneFromSource) { $keroseneCommit.Substring(0,7) + ' built here' } else { "$($official.Tag) official" }) + ", MinHook v1.3.3)"
+
+# Record the final packaged bytes after the official payload has been selected.
+$manifest = Join-Path $Out '.pasttelito-menu.sha256'
+$base = (Resolve-Path -LiteralPath $Out).Path.TrimEnd('\')
+$lines = Get-ChildItem -LiteralPath $base -File -Recurse | Where-Object { $_.FullName -ne $manifest } | ForEach-Object {
+    (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + ' ' + $_.FullName.Substring($base.Length + 1)
+}
+[IO.File]::WriteAllLines($manifest, [string[]]$lines)

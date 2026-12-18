@@ -2,17 +2,27 @@
 
 ### What's new
 
-#### DLSS 5 with Vodka
+#### New Mods section
 
-- **If you turn on Neural Rendering (DLSS 5) in Vodka's F10 menu, the launcher offers to download and install it for you, as Vodka does.**
-- It asks before downloading (745 MB from GitHub) and checks every file. If you cancel, the game opens anyway.
-- It puts the right file for your graphics card: the one signed by NVIDIA on RTX 50, and openNR on RTX 20, 30 and 40.
-- A copy is kept: when you change Vodka's version it is put back without downloading again.
-- It needs an NVIDIA RTX and the upscaler on (DLSS, FSR or XeSS). Nothing changes with larp.
+- **Settings > Mods now shows each mod on its own card: what it does, who made it, whether it is installed, and its switch.**
+- It has Kerosene (trainer menu), ViceX (another trainer menu) and Homestead. Each profile remembers its own.
 
-#### Vintage Vice City Pack
+#### Homestead
 
-- **With Vodka, if you own the Vintage Vice City Pack, you can say so in Settings > Game engine, below the Ultimate Edition.**
+- **A new, optional mod by svnvs: buy houses, keep pets and more. Turn it on and the launcher downloads it from its official page, checks the file and sets it up.**
+- In the game it opens from the pause menu or with the H key. It works with larp and with Vodka.
+- Turning it off does not delete your houses or settings. Its author marks it as a test version: after buying a home, save your game by hand.
+
+#### Kerosene 0.13.1
+
+- **Kerosene moves to 0.13.1 and ViceHook to 0.13, the version it needs to show the vehicle pictures.**
+- The launcher tells Kerosene where your game is, so it finds the pictures. Trailers, trains and a few others have none: the game has no picture of them.
+- If you already used Kerosene, it updates with the launcher, or it is offered when you press Play.
+
+#### Your mods, better protected
+
+- **When you delete a version of the game, its mods and their data are kept aside instead of being deleted.**
+- If a mod update fails halfway, the launcher puts the previous files back and keeps a copy.
 
 #### Support us
 
@@ -21,17 +31,27 @@
 <details>
 <summary><b>Novedades (español)</b></summary>
 
-#### DLSS 5 con Vodka
+#### Apartado Mods nuevo
 
-- **Si activas Neural Rendering (DLSS 5) en el menú F10 de Vodka, el launcher te ofrece descargarlo e instalarlo por ti, como hace Vodka.**
-- Te pregunta antes de descargar (745 MB desde GitHub) y comprueba cada archivo. Si cancelas, el juego abre igual.
-- Pone el archivo correcto para tu gráfica: el firmado por NVIDIA en las RTX 50, y openNR en las RTX 20, 30 y 40.
-- Se guarda una copia: al cambiar de versión de Vodka se vuelve a poner sin descargar otra vez.
-- Necesita una NVIDIA RTX y el escalador activo (DLSS, FSR o XeSS). Con larp no cambia nada.
+- **Ajustes > Mods ahora muestra cada mod en su tarjeta: qué hace, quién lo hizo, si está instalado y su interruptor.**
+- Están Kerosene (menú de trucos), ViceX (menú de trucos alternativo) y Homestead. Cada perfil recuerda los suyos.
 
-#### Vintage Vice City Pack
+#### Homestead
 
-- **Con Vodka, si tienes el Vintage Vice City Pack, puedes indicarlo en Ajustes > Motor del juego, debajo de la Ultimate Edition.**
+- **Mod nuevo, opcional, de svnvs: compra casas, ten mascotas y más. Actívalo y el launcher lo descarga de su página oficial, comprueba el archivo y lo deja listo.**
+- En el juego se abre desde el menú de pausa o con la tecla H. Funciona con larp y con Vodka.
+- Apagarlo no borra tus casas ni tus ajustes. Es una versión de prueba de su autor: después de comprar una casa, guarda la partida a mano.
+
+#### Kerosene 0.13.1
+
+- **Kerosene pasa a la 0.13.1 y ViceHook a la 0.13, la versión que necesita para mostrar las fotos de los vehículos.**
+- El launcher le indica a Kerosene la carpeta de tu juego para que encuentre las fotos. Remolques, trenes y algún otro no tienen: el juego no trae su foto.
+- Si ya usabas Kerosene, se actualiza con el launcher, o te lo ofrece al pulsar Jugar.
+
+#### Tus mods, más protegidos
+
+- **Al borrar una versión del juego, sus mods y sus datos se guardan aparte en lugar de borrarse.**
+- Si una actualización de mods falla a medias, el launcher vuelve a poner los archivos anteriores y conserva una copia.
 
 #### Apóyanos
 

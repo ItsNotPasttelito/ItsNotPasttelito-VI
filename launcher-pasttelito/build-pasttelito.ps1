@@ -87,6 +87,7 @@ if (Test-Path -LiteralPath $avatars) {
         $cscArgs += "/resource:$($a.FullName),Pasttelito.avatar.$($a.Name)"
     }
 }
+$cscArgs += "/resource:$(Join-Path $here 'legacy-sha256.txt'),Pasttelito.legacy"
 & $csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
 $larpOut = Join-Path $out 'larp'

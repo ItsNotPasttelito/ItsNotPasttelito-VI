@@ -533,8 +533,9 @@ namespace Pasttelito
             bool current = p.Id == Profiles.Active;
             bool k = (current ? s.Get("ModMenu", "0") : Profiles.ValueOf(s, p.Id, "ModMenu", "0")) == "1";
             bool v = (current ? s.Get("ViceX", "0") : Profiles.ValueOf(s, p.Id, "ViceX", "0")) == "1" && ViceX.Installed(Game.ModsDir);
-            if (k && v) return "Kerosene + ViceX";
-            return k ? "Kerosene" : v ? "ViceX" : "";
+            bool h = (current ? s.Get("Homestead", "0") : Profiles.ValueOf(s, p.Id, "Homestead", "0")) == "1";
+            string menus = k && v ? "Kerosene + ViceX" : k ? "Kerosene" : v ? "ViceX" : "";
+            return h ? (menus.Length > 0 ? menus + " + " : "") + "Homestead" : menus;
         }
 
         /// "For the profile X" over the mod menu switches (they are per profile; the keys are not).

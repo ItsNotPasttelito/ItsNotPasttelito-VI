@@ -31,7 +31,7 @@
 
 ItsNotPasttelito VI es un launcher portátil para Windows. Ejecuta tu copia de Grand Theft Auto VI de Xbox Series con **larp (LarpCity) v1.3.1** (commit `01a5913`), el fork comunitario de VIctory de Marvisak que mantienen gamingwithhomie y sus colaboradores. El código del launcher está en `launcher-pasttelito/`. [Código de larp de esta versión](https://github.com/larpcity/larp/tree/v1.3.1)
 
-La **versión 1.0.8** añade un mod menu opcional y experimental (apagado por defecto). Ver [Mod menu](#mod-menu).
+La **versión 1.0.8** añade un mod menu opcional y experimental (apagado por defecto). Ver [Mod menu](#mods).
 
 ## Primeros pasos
 
@@ -62,16 +62,16 @@ Esta versión experimental incluye el paquete **Windows NVIDIA** de larp (unos 1
 - **Compilar shaders** es opcional: no hace falta para jugar, pero ayuda mucho al rendimiento. Se habilita después de jugar una vez, cuando larp ya ha registrado pipelines. Ejecuta la precarga de larp para esas sesiones anteriores, muestra cuántos pipelines quedan y termina al completarse. Puedes cancelarla. Lo que no esté listo se prepara mientras juegas (puede dar tirones). Los shaders viejos de VIctory no sirven para larp y se borran.
 - **Las actualizaciones** se instalan desde el propio launcher (Ajustes → Actualizaciones) y conservan los ajustes y las partidas.
 
-## Mod menu
+## Mods
 
 > [!WARNING]
-> Nuevo en la 1.0.8, experimental y opcional. Viene **apagado** por defecto.
+> Los mods son experimentales y opcionales. Vienen **apagados** por defecto.
 
-El mod menu es **Kerosene de ACDevkit** sobre **ViceHook de 0x000NULL** (con **MinHook de TsudaKageyu**), todo MIT, compilado por GitHub Actions desde su código con commits fijados. Va en `larp\mods\`. [Kerosene](https://github.com/ACDevkit/Kerosene) · [ViceHook](https://github.com/0x000NULL/vicehook)
+Incluimos el **paquete oficial de [Kerosene](https://github.com/ACDevkit/Kerosene) 0.13.1, de ACDevkit**, con nuestra compilación de **[ViceHook](https://github.com/0x000NULL/vicehook), de 0x000NULL** (los dos MIT, con MinHook de TsudaKageyu). El launcher descarga [ViceX](https://git.gtahub.st/Draco/ViceX-Larp) (© Draco) y [Homestead](https://git.gtahub.st/seven/homestead) (© svnvs) de sus páginas oficiales. Ninguno de los dos viene incluido.
 
-- Se activa en Ajustes → Mod menu. Al activarlo sale un aviso de riesgos (trucos, posibles errores, puede afectar a las partidas si guardas con algo cambiado). Al pulsar JUGAR con el menú activado sale otro aviso con las opciones «Continuar» / «Desactivar y jugar» y una casilla «No volver a mostrar este aviso».
-- Apagado no se carga nada: el juego va igual que sin mod menu.
-- **F4** abre el menú (en el mando: RB + cruceta izquierda) y **F11** activa el noclip. No choca con las teclas de larp (F5 a F10).
+- Cada uno se activa en Ajustes → Mods. Al activar Kerosene sale un aviso de riesgos (trucos, posibles errores, puede afectar a las partidas si guardas con algo cambiado). Al pulsar JUGAR con el menú activado sale otro aviso con las opciones «Continuar» / «Desactivar y jugar» y una casilla «No volver a mostrar este aviso».
+- Con todos apagados no se carga ninguno: el juego va igual que sin mods.
+- **F4** abre Kerosene (en el mando: RB + cruceta izquierda) y **F11** activa el noclip. No choca con las teclas de larp (F5 a F10).
 - El menú está en inglés. Es solo para el modo historia.
 - Opciones: armas, vehículos, personaje y ropa, NPCs, teletransporte (más de 1.400 lugares), noclip, cámara libre, clima y más.
 - Si envías un informe con el mod menu activado, incluye también el final de su registro (`ViceHook.log`).
@@ -119,17 +119,17 @@ Lo deja en `target\modmenu`.
 Launcher y zip:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\Larp" -ModMenu target\modmenu -Version 1.0.13 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\Larp" -ModMenu target\modmenu -Version 1.0.15 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
-El archivo resultante `target\pasttelito-release\ItsNotPasttelito-VI-1.0.13.zip` contiene el launcher y `larp\bin\larp.exe` junto a `D3D12\`, `dlss\`, `fsr\` y `shader-replace\` en `larp\bin\`. Sin `-ModMenu` se compila sin el mod menu. El workflow de publicación compila el launcher y el mod menu desde su código y comprueba el SHA-256 fijado del ZIP FULL oficial de larp antes de empaquetarlo. El SHA-256 publicado corresponde al ZIP final del launcher, y todo va firmado con una atestación de GitHub.
+El archivo resultante `target\pasttelito-release\ItsNotPasttelito-VI-1.0.15.zip` contiene el launcher y `larp\bin\larp.exe` junto a `D3D12\`, `dlss\`, `fsr\` y `shader-replace\` en `larp\bin\`. Sin `-ModMenu` se compila sin el mod menu. El workflow de publicación compila el launcher y ViceHook desde su código, toma el paquete oficial de Kerosene (comprobado por SHA-256) y comprueba el SHA-256 fijado del ZIP FULL oficial de larp antes de empaquetarlo. El SHA-256 publicado corresponde al ZIP final del launcher, y todo va firmado con una atestación de GitHub.
 
 ## Créditos y licencia
 
 - **ItsNotPasttelito** desarrolla el launcher. Se agradecen las contribuciones, traducciones y pruebas en distintos equipos. [Cómo contribuir](CONTRIBUTING.md)
 - **gamingwithhomie y sus colaboradores** mantienen larp, basado en **VIctory de Marvisak** y con aportaciones de **Darner**. [Créditos y código de larp](https://github.com/larpcity/larp/tree/v1.3.1) · [VIctory](https://github.com/Marvisak/VIctory)
 - Las versiones anteriores del launcher usaban **VIctory-NVIDIA de trustno1-coder**, basado en **foxhound de readmet3xt-lab**. [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) · [foxhound](https://github.com/readmet3xt-lab/foxhound)
-- El mod menu opcional es **Kerosene de ACDevkit** sobre **ViceHook de 0x000NULL** (con **MinHook de TsudaKageyu**), todo MIT, compilado desde su código. [Kerosene](https://github.com/ACDevkit/Kerosene) · [ViceHook](https://github.com/0x000NULL/vicehook)
+- Incluimos el **paquete oficial de [Kerosene](https://github.com/ACDevkit/Kerosene) 0.13.1, de ACDevkit**, con nuestra compilación de **[ViceHook](https://github.com/0x000NULL/vicehook), de 0x000NULL** (los dos MIT, con MinHook de TsudaKageyu). El launcher descarga [ViceX](https://git.gtahub.st/Draco/ViceX-Larp) (© Draco) y [Homestead](https://git.gtahub.st/seven/homestead) (© svnvs) de sus páginas oficiales. Ninguno de los dos viene incluido.
 - Este proyecto y larp usan **GPL-3.0-or-later**. Los componentes de NVIDIA, AMD y Microsoft del paquete oficial de larp conservan sus propias licencias. El ZIP incluye `LICENSE` y `THIRD-PARTY.txt`. [Licencia](LICENSE)
 - VIctory-NVIDIA también reconoce a [fxceless](https://github.com/fxceless/victory-fork), [avatarmanz](https://github.com/avatarmanz/VIctory-7900XTX), [Belobug](https://github.com/Belobug/VIctory-Belobug-AMD), [DexNom](https://github.com/DexNom/VIctory) y [CGBJ (cool_fox)](https://github.com/codec-d/cool_fox).
 

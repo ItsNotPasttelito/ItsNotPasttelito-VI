@@ -35,8 +35,16 @@ namespace Pasttelito
         public static string ModsDir { get { return Path.Combine(LarpDir, "mods"); } }
         public static bool HasModMenu
         {
-            // (ViceHook.dll.off: set aside while only ViceX is on; it goes back before a start with Kerosene on)
-            get { return (File.Exists(Path.Combine(ModsDir, "ViceHook.dll")) || File.Exists(Path.Combine(ModsDir, "ViceHook.dll.off"))) &&File.Exists(Path.Combine(ModsDir, @"plugins\Kerosene.asi")); }
+            get
+            {
+                if (!ViceX.Writable) return File.Exists(Path.Combine(ModsDir, "ViceHook.dll")) && File.Exists(Path.Combine(ModsDir, ModFiles.Asi));
+                return ViceX.Present(ModsDir, "ViceHook.dll") && ViceX.Present(ModsDir, ModFiles.Asi);
+            }
+        }
+
+        internal static bool SkipModSync(Settings s, LarpOptions.Caps caps)
+        {
+            return caps.Known && caps.HasEnv("LARP_NO_MODS") && !(s.ModMenu && HasModMenu) && !Homestead.On(s) && !ViceX.On(s);
         }
 
         /// What larp would also load with mods on: the .dll/.asi in %LOCALAPPDATA%\larp\mods (another
@@ -242,10 +250,15 @@ namespace Pasttelito
         /// Before each start, a copy of the saves (every title's `saves` and `storage` under the
         /// data folder) into the launcher's folder, the newest ten kept: a bad start or update
         /// cannot take a game's progress with it. Small (the game's saves are a few MB).
-        public static void BackupSaves(Settings s)
+        public static void BackupSaves(Settings s, bool required = false)
         {
             try
             {
+                if (required)
+                {
+                    LarpVersions.PlainPath(s.DataDir);
+                    LarpVersions.PlainPath(Profiles.Backups);
+                }
                 SaveTools.Recover(s);
                 if (!Directory.Exists(s.DataDir)) return;
                 string root = Profiles.Backups;   // the active profile's
@@ -258,7 +271,10 @@ namespace Pasttelito
                         foreach (string part in new[] { "saves", "storage" })
                         {
                             string from = Path.Combine(title, part);
+                            if (required && !Directory.Exists(from) && Directory.Exists(from + ".replaced"))
+                                throw new IOException(L.T("Hay una restauración pendiente en ", "A restore is pending in ") + title);
                             if (!Directory.Exists(from) || Directory.GetFileSystemEntries(from).Length == 0) continue;
+                            if (required) LarpVersions.PlainTree(from);
                             CopyTree(from, Path.Combine(to, Path.GetFileName(title), part));
                             any = true;
                         }
@@ -272,7 +288,7 @@ namespace Pasttelito
                 for (int i = 0; i < old.Count - 10; i++)
                     Migration.SafeDelete(old[i], true, s.GameDir);
             }
-            catch (Exception) { /* a copy that could not be made does not stop the game */ }
+            catch (Exception) { if (required) throw; }
         }
 
         static void CopyTree(string from, string to)
@@ -327,9 +343,8 @@ namespace Pasttelito
             string owned = Engines.OwnedIds(s);
             if (!preload && owned.Length > 0) env["LARP_OWNED"] = owned;
             if (s.Fullscreen && !preload) env["LARP_DISPLAY_MODE"] = "borderless";
-            // Mod menu off (and always while making shaders): larp loads no mods at all, from any folder.
-            // ViceX on (its loader at the top of larp\mods) counts too; Kerosene off then means ViceHook set aside (ViceX.Sync).
-            if (preload || !((s.ModMenu && HasModMenu) || ViceX.On(s))) env["LARP_NO_MODS"] = "1";
+            // Always suppress all native mods during shader preparation.
+            if (preload || !((s.ModMenu && HasModMenu) || Homestead.On(s) || ViceX.On(s))) env["LARP_NO_MODS"] = "1";
             if (preload) env["LARP_PRELOAD"] = "1";
             return env;
         }
@@ -354,16 +369,25 @@ namespace Pasttelito
                 throw new InvalidOperationException(string.Format(L.T("{0} no puede compilar shaders antes de jugar.", "{0} cannot make shaders before playing."), Engines.ActiveLabel));
             // Another engine had these saves last: a copy of them first, whatever it opens the game for.
             if (!prepare) Engines.Handover(s);
-            if (!preload) { ViceX.Sync(s); BackupSaves(s); }
-            if (!preload && s.ModMenu && HasModMenu && ViceX.Writable)
+            bool noMods = !preload && SkipModSync(s, LarpOptions.Active);
+            if (!preload)
+            {
+                if (!noMods) ViceX.Sync(s);
+                BackupSaves(s);
+            }
+            string session = null;
+            if (!preload && !noMods && s.ModMenu && ViceX.Writable &&
+                File.Exists(Path.Combine(ModsDir, "ViceHook.dll")) && File.Exists(Path.Combine(ModsDir, ModFiles.Asi)))
             {
                 // Kerosene's keys written out (never its own automatic ones under larp: F5 menu, F8), and a new
                 // Kerosene watched on its first start (Kerosene.cs).
                 string vicex = ViceX.On(s) ? ViceX.OpenKeys[ViceX.GetIndex(ModsDir, "menu.open_key", ViceX.DefaultKey, ViceX.OpenKeys.Length)] : null;
-                try { Kerosene.EnsureKeys(ModsDir, vicex); } catch (Exception) { }
-                try { Kerosene.Arm(ModsDir); } catch (Exception) { }
+                try { Kerosene.EnsureKeys(ModsDir, vicex); } catch (Exception e) { AppLog.Write(e.Message); }
+                try { Kerosene.PointToGame(ModsDir, s.GameDir); } catch (Exception e) { AppLog.Write(e.Message); }
+                try { session = Kerosene.Arm(ModsDir); } catch (Exception e) { AppLog.Write(e.Message); }
             }
             var env = ChildEnvironment(s, preload);
+            if (noMods) env["LARP_NO_MODS"] = "1";
             if (prepare)
             {
                 env.Remove("LARP_PRELOAD");
@@ -375,6 +399,7 @@ namespace Pasttelito
                                          LarpDir, env, PlayLog(s), PlayLogErr(s));
             }
             var p = LarpProcess.Start(LarpExe, CommandLine(s), LarpDir, env, PlayLog(s), PlayLogErr(s));
+            if (!env.ContainsKey("LARP_NO_MODS")) p.KeroseneSession = session;
             p.WatchTitle(Art(s, "xbs_logo_44.png"), Art(s, "xbs_logo_150.png"));
             return p;
         }
@@ -453,6 +478,7 @@ namespace Pasttelito
     /// larp.exe, and ended alone (what a preload made is kept).
     public sealed class LarpProcess : IDisposable
     {
+        internal string KeroseneSession;
         IntPtr handle;
         public int Id { get; private set; }
 
