@@ -25,7 +25,7 @@ Launcher para Windows. Se abre con doble clic y viene sin motor. Si actualizas, 
 Descarga [`larp-more-better-v0.6.3-universal.zip`](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.3/larp-more-better-v0.6.3-universal.zip). Extrae el ZIP y pasa a `-Larp` la carpeta interior que contiene `bin\`.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\larp-more-better-v0.6.3-universal" -Version 1.0.16 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\larp-more-better-v0.6.3-universal" -Version 1.0.17 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
 - Usa el compilador de C# de .NET Framework 4 que trae Windows 10/11. No hace falta SDK.

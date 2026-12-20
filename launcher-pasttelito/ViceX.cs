@@ -217,7 +217,11 @@ namespace Pasttelito
                 bool h = Homestead.On(s), k = s.ModMenu && Game.HasModMenu, vicex = On(s);
                 if (h) Homestead.CheckDuplicates(Game.LarpDir);
                 if (!Directory.Exists(mods)) return;
-                SyncLegacy(changes, mods, k, h, vicex);
+                UserMods.Apply(changes, mods);
+                bool needsHook = UserMods.Active(mods, true);
+                if (needsHook) UserMods.EnsureHook(changes, mods);
+                UserMods.RenewHook(changes, mods);
+                SyncLegacy(changes, mods, k, h || needsHook, vicex);
                 if (KeepHome(mods, s.HomesteadOn))
                     AppLog.Write(L.T("Se conserva la DLL ajena o duplicada de Homestead en ",
                                      "Keeping the external or duplicate Homestead DLL in ") + mods);
@@ -377,6 +381,7 @@ namespace Pasttelito
                 case "F10": return L.T("larp (ajustes)", "larp (settings)");
                 case "Insert": if (kerosene) return L.T("ViceHook (recargar)", "ViceHook (reload)"); break;
             }
+            if (name.Equals(CatalogMod.CarsKey(Game.ModsDir), StringComparison.OrdinalIgnoreCase)) return "Persistent Cars";
             if (forWhom == "vicex" && kerosene)
             {
                 if (name == keroseneKey) return L.T("Kerosene (abrir el menú)", "Kerosene (open the menu)");
@@ -512,7 +517,18 @@ namespace Pasttelito
                     Tools = body => body.Children.Add(Act(L.T("Buscar actualización", "Check for update"), () => CheckHomestead(false, false), can))
                 }
             };
+            var top = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+            top.Children.Add(Act(modsChecking ? L.T("Buscando…", "Checking…") : L.T("Buscar actualizaciones", "Check for updates"), CheckAllMods, can && !modsChecking));
+            settingsBody.Children.Add(top);
+            Note(L.T("Busca versiones nuevas de los mods que tienes activados y te las ofrece.", "Looks for new versions of the mods you have on and offers them."), null);
+            SubHeader(L.T("MENÚS Y CASAS", "MENUS AND HOMES"));
             foreach (ModEntry entry in entries) ModCard(entry, can);
+            SubHeader(L.T("MÁS MODS", "MORE MODS"));
+            Note(L.T("De la comunidad. Se descargan al activarlos y cada perfil enciende los suyos.", "From the community. Downloaded when turned on, and each profile turns on its own."), null);
+            CatalogCards(can);
+            SubHeader(L.T("TUS MODS", "YOUR MODS"));
+            UserModAdder(can);
+            UserModCards(can);
             ModMenuNotes();
         }
 
@@ -592,8 +608,8 @@ namespace Pasttelito
 
             Header(L.T("Actualizaciones", "Updates"));
             Switch(L.T("Buscar actualizaciones de mods al jugar", "Check for mod updates on play"),
-                   L.T("Kerosene, ViceX y Homestead desde sus páginas oficiales (y ViceHook desde la nuestra). Siempre pregunta antes de instalar y conserva tus ajustes; si un Kerosene nuevo no arranca, vuelve solo al anterior.",
-                       "Kerosene, ViceX and Homestead from their official pages (and ViceHook from ours). It always asks before installing and keeps your settings; if a new Kerosene does not start, the previous one comes back by itself."),
+                   L.T("Los mods activados, desde sus páginas oficiales (y ViceHook desde la nuestra). Siempre pregunta antes de instalar y conserva tus ajustes; si un Kerosene nuevo no arranca, vuelve solo al anterior.",
+                       "The mods that are on, from their official pages (and ViceHook from ours). It always asks before installing and keeps your settings; if a new Kerosene does not start, the previous one comes back by itself."),
                    s.Get("ModMenuAutoUpdates", "1") == "1", v => { s.Set("ModMenuAutoUpdates", v ? "1" : "0"); SaveQuietly(); });
 
             Header(L.T("Créditos y archivos", "Credits and files"));
@@ -669,7 +685,7 @@ namespace Pasttelito
                 return;
             }
             string taken = ViceX.KeyTaken(name, who, kKey, ViceX.KeroseneOthers(mods), vKey, s.ModMenu, vOn);
-            if (name == "Insert" && Homestead.On(s)) taken = L.T("ViceHook (recargar)", "ViceHook (reload)");
+            if (name == "Insert" && (Homestead.On(s) || UserMods.Active(mods, true))) taken = L.T("ViceHook (recargar)", "ViceHook (reload)");
             if (taken != null && !(who == "kerosene" && name == kKey) && !(who == "vicex" && name == vKey))
             {
                 Message(L.T("Esa tecla ya está en uso", "That key is already in use"), name + L.T(" la usa ", " is used by ") + taken + L.T(". Elige otra: ", ". Choose another: ") + allowed + ".");

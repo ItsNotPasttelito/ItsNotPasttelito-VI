@@ -180,7 +180,8 @@ namespace Pasttelito
         {
             if (!CanChangeVersion()) return;
             Ask(string.Format(L.T("¿Quitar {0}?", "Remove {0}?"), e.Repo),
-                LarpVersions.ArchiveNotice,
+                LarpVersions.ArchiveNotice + (ShaderFolder.Changed(e.Key) ?
+                    L.T("\nLa caché externa se conserva en ", "\nExternal cache kept at ") + Engines.CacheDir(e.Key) : ""),
                 L.T("Quitar", "Remove"), L.T("Cancelar", "Cancel"), () =>
                 {
                     if (!CanChangeVersion()) return;
@@ -323,10 +324,11 @@ namespace Pasttelito
             Note(st.CacheBytes == -2 ? L.T("No se pudo medir la caché. Puedes borrarla igual.", "The cache could not be measured. You can clear it anyway.")
                  : st.CacheBytes < 0 ? L.T("Midiendo la caché…", "Measuring the cache…")
                  : string.Format(L.T("La de {0} ocupa {1}. Es solo suya: no se mezcla con la de otros motores.", "{0}'s takes {1}. It is its own: not mixed with other engines'."), e.Name, LarpVersions.Size(st.CacheBytes)), null);
+            Note(Engines.CacheDir(e.Key), null);
             var cacheRow = new WrapPanel();
             cacheRow.Children.Add(Act(L.T("Borrar caché de shaders", "Clear shader cache"), () => AskClearEngine(e), idle && (st.CacheBytes > 0 || st.CacheBytes == -2)));
             if (e.Key == "vodka") cacheRow.Children.Add(Act(L.T("Usar shaders de otro Vodka…", "Use another Vodka's shaders…"), LookForShaders, idle && Engines.Active.Key == e.Key));
-            cacheRow.Children.Add(Act(L.T("Abrir carpeta", "Open folder"), () => OpenFolder(Engines.CacheDir(e.Key)), System.IO.Directory.Exists(Engines.CacheDir(e.Key))));
+            cacheRow.Children.Add(Act(L.T("Abrir carpeta", "Open folder"), () => OpenShaders(e.Key), ShaderFolder.Changed(e.Key) || System.IO.Directory.Exists(Engines.CacheDir(e.Key))));
             settingsBody.Children.Add(cacheRow);
         }
 
@@ -362,13 +364,18 @@ namespace Pasttelito
                              if (!v) { s.Set("VodkaVintage", "0"); SaveQuietly(); return; }
                              // (Off until it is confirmed.)
                              asking = true; box.IsChecked = false; asking = false;
+                             AskVintage(() => { s.Set("VodkaVintage", "1"); SaveQuietly(); asking = true; box.IsChecked = true; asking = false; });
+                         });
+        }
+
+        void AskVintage(Action yes)
+        {
                              Ask(L.T("¿Tienes el Vintage Vice City Pack?", "Do you own the Vintage Vice City Pack?"),
                                  L.T("Actívalo solo si de verdad tienes el Vintage Vice City Pack de Grand Theft Auto VI en tu cuenta de Xbox (venía al reservar el juego).\n\nVodka no puede comprobarlo: confía en lo que le digas. Si no lo tienes, déjalo apagado.",
                                      "Turn it on only if you really own the Vintage Vice City Pack of Grand Theft Auto VI on your Xbox account (it came with the pre-order).\n\nVodka cannot check it: it trusts what you tell it. If you do not own it, leave it off."),
                                  L.T("Sí, lo tengo", "Yes, I own it"), L.T("No lo tengo", "I do not own it"),
-                                 () => { s.Set("VodkaVintage", "1"); SaveQuietly(); asking = true; box.IsChecked = true; asking = false; }, null);
+                                 yes, null);
                              dialogNo.Focus();
-                         });
         }
 
         void AskUltimate(Action yes)
@@ -382,7 +389,7 @@ namespace Pasttelito
 
         void EngineReleases(Engine e, EngineState st, bool idle)
         {
-            if (!st.Asked && !NoPresence) SearchEngine(e, true);   // the page opened for the first time: its list comes by itself
+            if (!st.Asked && !NoPresence && !indexing) SearchEngine(e, true);   // the page opened for the first time: its list comes by itself
             if (st.List.Count == 0) return;
             SubHeader(string.Format(L.T("VERSIONES PUBLICADAS ({0})", "RELEASES ({0})"), e.Repo));
             LarpVersions.Entry newest = Engines.Newest(st.List, Variant);
@@ -525,7 +532,7 @@ namespace Pasttelito
             Task.Factory.StartNew(() => LarpVersions.ShaderCacheSize(dir)).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>
             {
                 st.Measuring = false;
-                st.CacheBytes = t.IsFaulted ? -2 : t.Result;
+                st.CacheBytes = dir != Engines.CacheDir(e.Key) ? -1 : t.IsFaulted ? -2 : t.Result;
                 BuildSettingsLater();
             })));
         }
@@ -538,7 +545,7 @@ namespace Pasttelito
                     "Only this engine's. Your saves and settings are not touched. The next time you play with it, the shaders are made again."),
                 L.T("Borrar caché", "Clear cache"), L.T("Cancelar", "Cancel"), () =>
                 {
-                    if (!CanChangeVersion()) return;
+                    if (!CanChangeVersion() || !ShaderReady(e.Key, () => AskClearEngine(e))) return;
                     cacheBusy = true;
                     BuildSettingsLater();
                     Task.Factory.StartNew(() => LarpVersions.ClearShaderCache(Engines.CacheDir(e.Key))).ContinueWith(t => w.Dispatcher.BeginInvoke(new Action(() =>

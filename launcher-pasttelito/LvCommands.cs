@@ -6,6 +6,7 @@
 //        | profile-delete <n> [keep|delete] | migrate | env | nv-status | nv-fix-command [mb]
 //        | save-import <zip|folder> | save-import-pick <what the import window gave: .zip, folder or a file in one>
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.IO;
@@ -24,8 +25,65 @@ namespace Pasttelito
             {
                 switch (cmd)
                 {
+                    case "mod-add":
+                        Console.WriteLine(UserMods.Warning);
+                        if (args.Length < 3) return Fail(L.T("Falta el archivo.", "Missing file."));
+                        foreach (string file in args.Skip(2)) UserMods.Add(file);
+                        return 0;
+                    // The list of Settings > Mods: mod-get <id> | mod-updates [install] | console <series-s|series-x|ps5-pro>
+                    case "mod-get":
+                        {
+                            CatalogMod m = ModCatalog.All.First(x => x.Id == arg);
+                            var offer = m.Latest(true);
+                            m.Install(offer, System.Threading.CancellationToken.None, n => { });
+                            Console.WriteLine("OK " + m.Name + " " + m.Version(Game.ModsDir, m.In(UserMods.List(Game.ModsDir))));
+                            return 0;
+                        }
+                    case "mod-updates":
+                        {
+                            var failed = new List<string>();
+                            foreach (ModUpdate u in ModUpdate.Find(s, Game.LarpDir, Profiles.Active, true, failed))
+                            {
+                                Console.WriteLine(u.Name + " " + u.From + " -> " + u.To);
+                                if (arg == "install") u.Install(System.Threading.CancellationToken.None, n => { });
+                            }
+                            Console.WriteLine("failed: " + string.Join(", ", failed));
+                            return 0;
+                        }
+                    case "console":
+                        ProConsole.Pick(s, arg, Hardware.Detect());
+                        s.Save();
+                        Console.WriteLine(ProConsole.Name(s));
+                        return 0;
+                    case "mod-list":
+                        foreach (var item in UserMods.List(Game.ModsDir))
+                            Console.WriteLine("{0} {1} {2} {3}", item.Name, item.On ? "on" : "off",
+                                item.Owned == null ? "detected" : "installed", string.Join(", ", item.Files));
+                        return 0;
+                    case "mod-on":
+                    case "mod-off":
+                    case "mod-remove":
+                        UserMods.Change(arg, cmd == "mod-remove" ? (bool?)null : cmd == "mod-on");
+                        return 0;
                     // engines | engine-check <repo> | engine-add <repo> | engine-list <key> | engine-install <key> <tag|latest>
                     // | engine-forget <key> | engine-streamline | handover (use, previous and delete take "eng:<key>:<tag>" too)
+                    case "shaders-move":
+                        if (args.Length != 4) return Fail("shaders-move <key> <folder|default>");
+                        if (arg.StartsWith("custom:"))
+                        {
+                            if (!LarpVersions.Local().Contains(arg)) return Fail("unknown version");
+                            arg = ShaderFolder.KeyOf(arg);
+                        }
+                        bool alone;   // (an open launcher would save its settings over the new folder; none opens meanwhile)
+                        string warning;
+                        using (new System.Threading.Mutex(true, "Local\\ItsNotPasttelitoVI", out alone))
+                        {
+                            if (!alone) return Fail("close the launcher");
+                            warning = ShaderFolder.Move(arg, args[3] == "default" ? null : args[3], false,
+                                System.Threading.CancellationToken.None, null, null);
+                        }
+                        Console.WriteLine("OK " + arg + " " + Engines.CacheDir(arg) + " " + warning);
+                        return 0;
                     case "engines":
                         Console.WriteLine("in use " + LarpVersions.Active + " = " + Engines.ActiveLabel + " exe=" + Game.LarpExe + " cache=" + s.CacheDir + " prepares=" + Game.Prepares + " streamline=" + Streamline.Ready);
                         foreach (Engine en in new[] { Engines.Vodka }.Concat(Engines.Custom(s)))
@@ -84,6 +142,19 @@ namespace Pasttelito
                         Streamline.Install(CancellationToken.None, n => Console.WriteLine("  " + n + " %"));
                         Console.WriteLine("streamline " + Streamline.Ready + " at " + Streamline.Dir);
                         return 0;
+                    case "components":   // Vodka's optional runtimes: the list; "install <id>", "remove <id>"; what F10 asks for
+                    {
+                        if (arg == "install" || arg == "remove")
+                        {
+                            Component one = Components.All.First(c => c.Id == args[3]);
+                            if (arg == "remove") Components.Remove(one);
+                            else one.Install(CancellationToken.None, n => { });
+                        }
+                        foreach (Component c in Components.All)
+                            Console.WriteLine(c.Id + " ready=" + c.Ready + " suits=" + c.Suits(hw) + " bytes=" + (c.Ready ? Directory.GetFiles(c.Dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length) : 0));
+                        Console.WriteLine("missing: " + string.Join(",", Components.Missing(Components.Read(NeuralRendering.F10()), hw, Components.Int8(s, hw), Path.Combine(Game.LarpDir, "bin")).Select(c => c.Id)));
+                        return 0;
+                    }
                     case "shader-find":   // what "use shaders already made" would find for the engine in use; "copy": and copy them
                     {
                         if (!ShaderImport.Available) return Fail("not for " + Engines.ActiveLabel);
@@ -187,10 +258,12 @@ namespace Pasttelito
                         Console.WriteLine(LarpVersions.PathFor(arg));
                         return 0;
                     case "cache-size":
+                        ShaderFolder.Require(ShaderFolder.ActiveKey);
                         Console.WriteLine("shader cache " + LarpVersions.Size(LarpVersions.ShaderCacheSize(s.CacheDir)) + " at " + s.CacheDir);
                         return 0;
                     case "cache-clear":
                     {
+                        ShaderFolder.Require(ShaderFolder.ActiveKey);
                         var r = LarpVersions.ClearShaderCache(s.CacheDir);
                         Console.WriteLine("freed " + LarpVersions.Size(r.Freed) + ", failed " + r.Failed);
                         return 0;

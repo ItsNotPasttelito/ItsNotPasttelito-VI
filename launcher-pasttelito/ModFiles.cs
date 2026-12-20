@@ -13,6 +13,7 @@ namespace Pasttelito
         internal const string Menu = ".pasttelito-menu.sha256";
         internal const string VX = ".pasttelito-vicex.sha256";
         readonly string root, manifest;
+        internal string FileName { get { return manifest; } }
         string original;
         readonly Dictionary<string, string> hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         internal IEnumerable<string> Names { get { return hashes.Keys; } }

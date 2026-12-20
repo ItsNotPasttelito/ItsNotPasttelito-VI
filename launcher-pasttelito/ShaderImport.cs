@@ -47,7 +47,7 @@ namespace Pasttelito
 
         /// Made by a larp whose shaders the one in use can take: both before 1.3.1, or both from it on.
         static bool SameKeys(string version) { return AtLeast(version, NewKeys) == AtLeast(Game.LarpVersion, NewKeys); }
-        static readonly string[] Lists = { "created-pipelines.bin", "created-shaders.bin", "drawn-pipelines.txt", "quad-pipelines.txt" };
+        internal static readonly string[] Lists = { "created-pipelines.bin", "created-shaders.bin", "drawn-pipelines.txt", "quad-pipelines.txt" };
         public const string TmpSuffix = ".pasttelito-copy";
 
         public sealed class Found
@@ -141,7 +141,7 @@ namespace Pasttelito
                 try
                 {
                     string pipelines = Path.Combine(cache, "pipelines"), blobs = Path.Combine(pipelines, "blobs");
-                    if (!Directory.Exists(blobs) || IsLink(cache) || IsLink(pipelines) || IsLink(blobs) || Overlap(cache, ours) || Overlap(cache, Engines.CacheDir("larp"))) continue;
+                    if (!Directory.Exists(blobs) || IsLink(cache) || IsLink(pipelines) || IsLink(blobs) || Overlap(cache, ours) || Overlap(cache, ShaderFolder.Root("larp"))) continue;
                     LarpVersions.PlainPath(Path.GetFullPath(cache));   // (a link above it could lead to ours)
                     // A larp (1.1.7 or newer) that used it last: its pipelines, not Vodka's.
                     string larp = NewestBlobs(pipelines);
@@ -254,10 +254,12 @@ namespace Pasttelito
         /// What of `larp`'s cache our cache `ours` lacks (only listed: nothing is written).
         public static Found Plan(string larp, string ours)
         {
+            ShaderFolder.CheckImport(ours);
             string vodka = IsVodka ? VodkaCache(larp, ours) : null;
             if (IsVodka && vodka == null) throw new IOException(larp);
             var f = vodka != null ? new Found { Larp = vodka, Cache = vodka, Version = "" }
                                   : new Found { Larp = larp, Cache = Path.Combine(larp, "cache"), Version = Game.LarpVersionIn(larp) };
+            if (Overlap(f.Cache, ours)) throw new IOException(f.Cache);
             string pipelines = Path.Combine(f.Cache, "pipelines");
             string blobs = vodka != null ? Path.Combine(pipelines, "blobs") : NewestBlobs(pipelines);
             if (blobs != null) AddTree(f, ours, blobs);
@@ -322,6 +324,8 @@ namespace Pasttelito
         /// file (cancel) and the games every 200 files (a larp started: stop, its files may be written).
         public static Result Copy(Found f, string ours, Func<bool> stop, Action<int, long> progress)
         {
+            ShaderFolder.CheckImport(ours);
+            if (Overlap(f.Cache, ours)) throw new IOException(f.Cache);
             var r = new Result();
             int n = 0;
             string root = Path.GetFullPath(ours).TrimEnd('\\');
@@ -406,7 +410,7 @@ namespace Pasttelito
             string selected = LarpVersions.Active;
             if (!ShaderImport.Available) return false;
             if (s.Has(ShaderImport.AskedFlag) || s.Get(ShaderImport.LookedFlag, "") == BuildInfo.Version) return false;
-            if (!shaderImportTried.Add(Engines.Active.Key)) return false;
+            if (!shaderImportTried.Add(ShaderFolder.ActiveKey)) return false;
             string ours = s.CacheDir;
             Dispatcher ui = w.Dispatcher;
             Task.Factory.StartNew(() =>
@@ -432,7 +436,7 @@ namespace Pasttelito
                     return;
                 }
                 // Something else came first (the game, a card): asked at the next start.
-                if (running || compiling || updating || Migration.Busy || WelcomeShown || overlayDialog.IsVisible || Game.AnyGameRunning()) { then(); return; }
+                if (!VersionIdle() || WelcomeShown || overlayDialog.IsVisible || !Game.SamePath(ours, s.CacheDir)) { then(); return; }
                 AskShaderImport(f, then);
             })));
             return true;
@@ -441,7 +445,7 @@ namespace Pasttelito
         /// The same asked for by hand (the engine's page): the card comes up whatever is found, with "find a folder".
         void LookForShaders()
         {
-            if (!CanChangeVersion() || !ShaderImport.Available || WelcomeShown) return;
+            if (!CanChangeVersion() || !ShaderImport.Available || WelcomeShown || !ShaderReady(ShaderFolder.ActiveKey, LookForShaders)) return;
             string selected = LarpVersions.Active, ours = s.CacheDir;
             cacheBusy = true;
             BuildSettingsLater();
@@ -453,7 +457,7 @@ namespace Pasttelito
             {
                 cacheBusy = false;
                 BuildSettingsLater();
-                if (selected != LarpVersions.Active || running || compiling || Migration.Busy || WelcomeShown) return;
+                if (selected != LarpVersions.Active || !VersionIdle() || WelcomeShown || !Game.SamePath(ours, s.CacheDir)) return;
                 AskShaderImport(t.IsFaulted ? null : t.Result, () => { StateOf(Engines.Active).CacheBytes = -1; BuildSettingsLater(); });
             })));
         }

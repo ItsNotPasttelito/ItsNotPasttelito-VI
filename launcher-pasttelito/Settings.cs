@@ -1,9 +1,6 @@
 // ItsNotPasttelito VI - settings: one key=value file under %LOCALAPPDATA%\ItsNotPasttelito.
 // C# 5 (the .NET Framework compiler every Windows 10/11 has): no newer syntax here.
-// Only what larp takes at its start (Larp\bin\launch.ps1, Larp\options.ini): the console the game
-// sees, the frame rate, the stream budget and the intro. Everything else (resolution, DLSS/FSR,
-// frame generation, the game's language...) is larp's own menu in the game (F10), kept by larp in
-// data\<title>\settings.ini: the launcher never writes it.
+// Vodka launch preferences are global. F10 edits are coordinated by ProConsole.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -48,6 +45,19 @@ namespace Pasttelito
         internal bool RawHas(string key) { return values.ContainsKey(key); }
         internal void RawRemove(string key) { values.Remove(key); }
 
+        internal Settings Copy()
+        {
+            var copy = new Settings { unreadable = unreadable };
+            copy.ReplaceValues(this);
+            return copy;
+        }
+
+        internal void ReplaceValues(Settings source)
+        {
+            values.Clear();
+            foreach (var item in source.values) values.Add(item.Key, item.Value);
+        }
+
         public void RemovePrefix(string prefix)
         {
             var gone = new List<string>();
@@ -62,7 +72,7 @@ namespace Pasttelito
         // larp's folders, outside the launcher's own (an update never touches them): fixed, under
         // %LOCALAPPDATA%\ItsNotPasttelito\larp (PASTTELITO_HOME moves them, for tests).
         // Each engine has its own shader cache (larp's versions share larp's): Engines.cs.
-        public string CacheDir { get { return Engines.CacheDir(Engines.Active.Key); } }
+        public string CacheDir { get { return Engines.CacheDir(ShaderFolder.ActiveKey); } }
         /// The active profile's (<home>\profiles\<n>\data); without profiles, <home>\larp\data.
         public string DataDir { get { return Profiles.Data; } }
         public string LogDir { get { return Path.Combine(Game.LarpHome, "logs"); } }
@@ -71,8 +81,10 @@ namespace Pasttelito
         public string Console { get { return Get("Console", "series-s"); } set { Set("Console", value); } }
         /// LARP_FRAME_RATE: 30, 40 or 60 (options.ini `frame_rate`).
         public int FrameRate { get { return ParseInt(Get("FrameRate", "60"), 60); } set { Set("FrameRate", value.ToString()); } }
+        /// The one this engine takes: 20 and 120 are Vodka 0.8's.
+        public int FrameRateNow { get { return (FrameRate == 120 || FrameRate == 20) && !ProConsole.Offered ? 60 : FrameRate; } }
         /// `--stream-budget`: 0 for the game's own (options.ini `stream_budget = default`), else MB.
-        public int StreamBudget { get { return ParseInt(Get("StreamBudget", "0"), 0); } set { Set("StreamBudget", value.ToString()); } }
+        public long StreamBudget { get { long n; return long.TryParse(Get("StreamBudget", "0"), out n) ? n : 0; } set { Set("StreamBudget", value.ToString()); } }
         /// The game's intro video (launch.ps1 -Intro); without it `-skipToIIS`.
         public bool Intro { get { return Get("Intro", "0") == "1"; } set { Set("Intro", value ? "1" : "0"); } }
         /// Full screen at the start (LARP_DISPLAY_MODE=borderless, larp's own borderless full screen); off:
@@ -97,10 +109,10 @@ namespace Pasttelito
         {
             if (Console != "series-s" && Console != "series-x") Console = "series-s";
             int fr = FrameRate;
-            if (fr != 30 && fr != 40 && fr != 60) FrameRate = 60;
+            if (fr != 20 && fr != 30 && fr != 40 && fr != 60 && fr != 120) FrameRate = 60;
             // launch.ps1: `default` or [1-9][0-9]{0,6}.
-            int sb = StreamBudget;
-            if (sb < 0 || sb > 9999999) StreamBudget = 0;
+            long sb = StreamBudget;
+            if (sb < 0 || sb > 17592186044415L) StreamBudget = 0;
             if (Priority != "normal" && Priority != "above" && Priority != "high") Priority = "above";
         }
 
@@ -153,8 +165,11 @@ namespace Pasttelito
             }
         }
 
-        public void Save()
+        public void Save() { Save(false); }
+
+        internal void Save(bool atomic)
         {
+            if (atomic && unreadable) throw new IOException(FilePath);
             if (unreadable) return;
             Directory.CreateDirectory(Home);
             var sb = new StringBuilder();
@@ -164,6 +179,18 @@ namespace Pasttelito
             foreach (string k in keys)
                 sb.Append(k).Append('=').AppendLine((values[k] ?? "").Replace("\r", "").Replace("\n", " "));
             string tmp = FilePath + ".tmp";
+            if (atomic)
+            {
+                tmp += Guid.NewGuid().ToString("N");
+                try
+                {
+                    File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
+                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
+                    else File.Move(tmp, FilePath);
+                }
+                finally { try { File.Delete(tmp); } catch (IOException) { } }
+                return;
+            }
             File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
             if (File.Exists(FilePath))
             {

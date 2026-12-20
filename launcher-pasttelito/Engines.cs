@@ -170,7 +170,7 @@ namespace Pasttelito
             return list;
         }
 
-        internal static string CacheDir(string key) { return key == "larp" ? Path.Combine(Game.LarpHome, LarpVersions.CacheName) : Path.Combine(Root, key, "cache"); }
+        internal static string CacheDir(string key) { return ShaderFolder.Current(key); }
 
         /// The names (no ".exe") of every engine's program here, and of the known ones: what "the game is open" looks for.
         internal static HashSet<string> ProcessNames()
@@ -296,7 +296,7 @@ namespace Pasttelito
             if (KeyOf(LarpVersions.Active) == e.Key) return L.T("Es el motor que usas: cambia a otro antes.", "It is the engine in use: change to another first.");
             try { LarpVersions.Archive(Path.Combine(Root, e.Key)); }
             catch (Exception x) { return L.T("No se pudo borrar: ", "It could not be deleted: ") + x.Message; }
-            foreach (string k in new[] { "EngineRepo.", "EngineAuto.", "EngineSkip.", "EngineLast." }) s.Remove(k + e.Key);
+            foreach (string k in new[] { "EngineRepo.", "EngineAuto.", "EngineSkip.", "EngineLast.", ShaderFolder.Prefix }) s.Remove(k + e.Key);
             if (KeyOf(s.Get("LarpPrevious", "")) == e.Key) s.Remove("LarpPrevious");
             if (KeyOf(LarpVersions.Requested) == e.Key) s.Set("LarpActive", "bundled");
             try { s.Save(); } catch (Exception x) { return x.Message; }
@@ -433,6 +433,7 @@ namespace Pasttelito
             {
                 LarpVersions.Clean(mods);
                 LarpVersions.CopyTree(had, mods);
+                if (!Local(e.Key).Any(v => Game.SamePath(Path.Combine(LarpVersions.PathFor(v), "mods"), had))) UserMods.Strip(mods);
             }
             stop.ThrowIfCancellationRequested();
             // It answers as larp does (only its help: the game is not started).
@@ -534,16 +535,18 @@ namespace Pasttelito
             if (!Directory.Exists(Path.Combine(bin, "fsr"))) env["LARP_FSR_PATH"] = Path.Combine(ours, "fsr");
             // larp looks for mods\ above bin\; an engine whose program was at the top of its package, beside it.
             if (r[3] == "flat") env["LARP_MODS_DIR"] = Path.Combine(dir, "mods");
-            if (!Directory.Exists(Path.Combine(bin, "streamline")) && Streamline.Ready) env["LARP_STREAMLINE_DIR"] = Streamline.Dir;
+            if (!Streamline.In(bin) && Streamline.Ready) env["LARP_STREAMLINE_DIR"] = Streamline.Dir;
         }
 
         /// The F10 settings of the engine in use, in a title's data folder: settings.ini when it was the last to play there, else the
         /// ones Handover will put in place at its next start (settings.<engine>.ini, which may not exist yet).
-        internal static string F10In(string title)
+        internal static string F10In(string title) { return F10In(title, Active.Key); }
+
+        internal static string F10In(string title, string engine)
         {
             string last = "larp", marker = Path.Combine(Path.GetDirectoryName(title), Marker);
             try { if (File.Exists(marker)) last = File.ReadAllText(marker).Trim(); } catch (Exception) { }
-            return Path.Combine(title, last == Active.Key ? "settings.ini" : "settings." + Active.Key + ".ini");
+            return Path.Combine(title, last == engine ? "settings.ini" : "settings." + engine + ".ini");
         }
 
         /// Before the engine in use opens this profile's saves: when another one had them last, a copy is kept ("antes-de-cambiar-motor"),

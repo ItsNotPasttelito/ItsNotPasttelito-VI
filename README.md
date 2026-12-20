@@ -31,7 +31,7 @@ English | [Español](README.es.md)
 
 ItsNotPasttelito VI is a portable Windows launcher. It runs your own Xbox Series copy of Grand Theft Auto VI. The launcher source lives in `launcher-pasttelito/`. Download **larp** from [larp-more-better](https://github.com/larp-more-better/larp-more-better). The stable release **v0.6.3** uses the same ZIP for NVIDIA and AMD.
 
-**Version 1.0.16** ships without a game engine. If you upgrade, you keep your existing larp installation.
+**Version 1.0.17** ships without a game engine. If you upgrade, you keep your existing larp installation.
 
 The experimental [mod menu](#mods) is optional and off by default.
 
@@ -60,10 +60,14 @@ Use **Settings → Game engine → Open folder** for the larp version you use. W
 
 ## Launcher features
 
-- **Launcher settings** let you choose Series S/X, 30/40/60 FPS, the texture streaming budget, whether to play the intro, and fullscreen (on by default; if you turn it off, the game opens in a window). The launcher picks an initial console profile based on your GPU. You can also change the launcher language, check for updates, create a desktop shortcut, open folders and save backups, copy a report, and turn the mod menu on or off.
+- **Launcher settings** let you choose Series S/X, 30/40/60 FPS (with Vodka 0.8 or later, also its PS5 Pro profile and 120 FPS), the texture streaming budget, whether to play the intro, and fullscreen (on by default; if you turn it off, the game opens in a window). The launcher picks an initial console profile based on your GPU. You can also change the launcher language, check for updates, create a desktop shortcut, open folders and save backups, copy a report, and turn the mod menu on or off.
 - In **larp v0.6.3**, **F10** opens the quick panel and **Shift+F10** opens the classic menu. **F9** cycles through performance displays and **Shift+F9** shows the detailed counter.
 - To change **key bindings**, go to **Settings → Game engine → Open folder** and edit `bindings.ini` next to `bin\`. larp reads it when the game starts.
 - **Compile shaders** is optional: you don't need it to play, but it helps performance a lot. It becomes available after you have played once and larp has recorded pipelines. It runs larp's preload for those previous sessions, shows how many pipelines remain and exits when finished. You can cancel it. Shaders that aren't ready yet are prepared while you play (that can cause stutters). Old VIctory shaders don't work with larp and are deleted.
+- **Vodka settings** (Settings → Vodka settings, with Vodka in use) has every option of its launcher: graphics, display, controls, game and advanced, with quality presets and a key editor. They are shared by every profile; what you change inside the game with F10 stays in the profile in use.
+- **The search box in Settings** (Ctrl+F) shows the settings that match, ordered by section, ready to change right there.
+- **Components** (Settings → Components, with Vodka in use) downloads Vodka's optional runtimes from their official pages: Streamline, MFG-Unlocker (3x and 4x frame generation on RTX 40, and 2x to 4x on RTX 20 and 30), Frame Warp, DLSS INT8, XeSS, SDL3 and DLSS 5. If you turn on something missing in F10, the launcher offers to download it.
+- **The shaders folder** can be changed in Settings → Folders and help → **Change**. The launcher copies them to the folder or disk you choose, checks the copy and uses them from there. There is a row for each engine and for each folder of yours.
 - **Updates** install from the launcher itself (Settings → Updates) and keep your settings and saves.
 
 ## Mods
@@ -74,6 +78,9 @@ Use **Settings → Game engine → Open folder** for the larp version you use. W
 We ship **ACDevkit's official [Kerosene](https://github.com/ACDevkit/Kerosene) 0.13.1 package** with our build of **0x000NULL's [ViceHook](https://github.com/0x000NULL/vicehook)** (both MIT, with TsudaKageyu's MinHook). The launcher downloads [ViceX](https://git.gtahub.st/Draco/ViceX-Larp) (© Draco) and [Homestead](https://git.gtahub.st/seven/homestead) (© svnvs) from their official pages. Neither is bundled.
 
 - Turn each one on in Settings → Mods. When you turn Kerosene on, a warning about the risks appears (cheats, possible errors, it can affect your saves if you save with something changed). When you press PLAY with the menu on, another warning appears with **Continue** / **Disable and play** and a "Don't show this warning again" checkbox.
+- **More community mods**, downloaded from their official pages when you turn them on: [Vice Patch](https://github.com/HexAbyss/vice-patch) (pad and pause menu fixes); [Radio Wheel](https://github.com/qub3d2/gta6-radio-wheel) (radio wheel in the car); [Persistent Cars](https://github.com/affifuddin-hazam/persistent-cars) (keeps your cars at home); [Vehicle Care](https://github.com/StuartVoid/vehicle-care) (keeps damage and fuel); [Hidden Map Blips](https://github.com/wuruoye/GTA6-Mods) (secret places on the map); [Wheel Bridge](https://github.com/maruyamajin/wheel-bridge) (racing wheels with force feedback); [Leonida Voices](https://github.com/ssyst3mfr/leonida-voices) (talk to characters with your voice; needs a free Gemini or Groq key and sends them what you say).
+- **Check for updates** looks at every mod that is on and updates it, keeping your settings.
+- **Add mod** installs a `.zip`, `.asi` or `.dll` you downloaded (you can also drop it). Mods for Vodka, larp and ViceHook work; those for VISE or that change the game's files do not. Added mods apply to the engine in use and each profile turns on its own.
 - With every mod off, none is loaded: the game runs exactly as without mods.
 - **F4** opens Kerosene (on a controller: RB + left on the d-pad) and **F11** turns on noclip.
 - The menu is in English, and only for story mode.
@@ -123,10 +130,10 @@ This leaves it in `target\modmenu`.
 Launcher and ZIP:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\larp-more-better-v0.6.3-universal" -ModMenu target\modmenu -Version 1.0.16 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\larp-more-better-v0.6.3-universal" -ModMenu target\modmenu -Version 1.0.17 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
-The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.16.zip` contains the launcher and `engine-files\`. Its `bin\` folder contains `dlss\`, `fsr\`, `D3D12\` and the Visual C++ DLLs. These NVIDIA, AMD and Microsoft files come unchanged from the official larp v0.6.3 package. Vodka needs them but doesn’t ship them. The ZIP includes no `larp.exe`, shaders or other larp-specific files. `engine-files\menu\` contains ViceHook and Kerosene, both off by default.
+The resulting `target\pasttelito-release\ItsNotPasttelito-VI-1.0.17.zip` contains the launcher and `engine-files\`. Its `bin\` folder contains `dlss\`, `fsr\`, `D3D12\` and the Visual C++ DLLs. These NVIDIA, AMD and Microsoft files come unchanged from the official larp v0.6.3 package. Vodka needs them but doesn’t ship them. The ZIP includes no `larp.exe`, shaders or other larp-specific files. `engine-files\menu\` contains ViceHook and Kerosene, both off by default.
 
 Without `-ModMenu` it builds without the mod menu. GitHub Releases builds the launcher and ViceHook from their source, takes the official Kerosene package (checked by SHA-256) and verifies the official larp universal ZIP against its pinned SHA-256 before copying the support files. The published SHA-256 is for the finished launcher ZIP, and everything is signed with a GitHub attestation.
 

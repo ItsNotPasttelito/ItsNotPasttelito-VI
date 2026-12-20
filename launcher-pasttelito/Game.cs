@@ -44,7 +44,7 @@ namespace Pasttelito
 
         internal static bool SkipModSync(Settings s, LarpOptions.Caps caps)
         {
-            return caps.Known && caps.HasEnv("LARP_NO_MODS") && !(s.ModMenu && HasModMenu) && !Homestead.On(s) && !ViceX.On(s);
+            return caps.Known && caps.HasEnv("LARP_NO_MODS") && !(s.ModMenu && HasModMenu) && !Homestead.On(s) && !ViceX.On(s) && !UserMods.Active(ModsDir);
         }
 
         /// What larp would also load with mods on: the .dll/.asi in %LOCALAPPDATA%\larp\mods (another
@@ -209,12 +209,19 @@ namespace Pasttelito
         /// What the last finished "Make shaders" made: the list's size and time, the driver and larp's
         /// version. Playing again (the list grows), a new driver (larp >= 1.1.7 keeps the made pipelines
         /// per card and driver) or another larp makes it differ: then making them again is worth it.
+        /// Made in another mode than the usual one: part of the mark, so that changing it counts as not made.
+        static string PrepareMode(Settings s)
+        {
+            string mode = Engines.Active == Engines.Vodka ? s.Get("Vk.prepareMode", "balanced") : "balanced";
+            return mode == "balanced" ? "" : "|" + mode;
+        }
+
         public static string ShadersMark(Settings s, string driver)
         {
             try
             {
                 // (An engine with its own prepare-shaders: the driver, the engine and its version.)
-                if (Prepares) return HasFiles(Path.Combine(s.CacheDir, "shaders")) ? "prepare|" + (driver ?? "") + "|" + LarpVersions.Active + "|" + TitleStamp(s) : "";
+                if (Prepares) return HasFiles(Path.Combine(s.CacheDir, "shaders")) ? "prepare|" + (driver ?? "") + "|" + LarpVersions.Active + "|" + TitleStamp(s) + PrepareMode(s) : "";
                 var f = new FileInfo(PreloadList(s));
                 if (!f.Exists) return "";
                 // And the made pipelines themselves (deleted by hand, or another card): none, no mark.
@@ -319,8 +326,10 @@ namespace Pasttelito
             var c = new StringBuilder(Quote(LarpExe)).Append(" run ").Append(Quote(TitlePath(s))).Append(" --execute");
             // Only what this larp takes (an option it does not know would stop it): LarpOptions reads its help.
             LarpOptions.Caps caps = LarpOptions.Active;
-            if (s.Console == "series-s" && caps.Has("console")) c.Append(" --console series-s");
-            if (s.StreamBudget > 0 && caps.Has("stream-budget")) c.Append(" --stream-budget ").Append(s.StreamBudget);
+            // (Vodka's own launcher always says it.)
+            if (caps.Has("console") && (s.Console == "series-s" || Engines.Active == Engines.Vodka)) c.Append(" --console ").Append(s.Console);
+            if (s.StreamBudget > 0 && (s.StreamBudget <= 9999999 || Engines.Active == Engines.Vodka) && caps.Has("stream-budget")) c.Append(" --stream-budget ").Append(s.StreamBudget);
+            if (Engines.Active == Engines.Vodka && caps.Has("card-budget")) c.Append(VodkaSettings.CardArgument(s));
             c.Append(LarpOptions.Extra(s, caps));
             c.Append(" --");
             if (!s.Intro) c.Append(" -skipToIIS");
@@ -329,7 +338,14 @@ namespace Pasttelito
 
         /// The child's environment, as launch.ps1 sets it: every LARP_* inherited taken out, then
         /// its own. `preload`: LARP_PRELOAD=1 (crates\larp-gpu\src\pipeline\make.rs `preload_done`).
-        public static SortedDictionary<string, string> ChildEnvironment(Settings s, bool preload)
+        public static SortedDictionary<string, string> ChildEnvironment(Settings s, bool preload, bool start = false)
+        {
+            var env = BaseEnvironment(s, preload, start);
+            if (Engines.Active == Engines.Vodka) VodkaSettings.Environment(s, env, preload);
+            return env;
+        }
+
+        internal static SortedDictionary<string, string> BaseEnvironment(Settings s, bool preload, bool start)
         {
             var env = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (System.Collections.DictionaryEntry e in Environment.GetEnvironmentVariables())
@@ -342,9 +358,11 @@ namespace Pasttelito
             string bin = Path.Combine(LarpDir, "bin");
             Engines.Vars(env, LarpDir);
             LarpDefaults.Vars(env, LarpDir, s.Console == "series-s", s.CacheDir, Engines.F10In(Path.Combine(s.DataDir, "7952987A")));
+            if (Engines.Active == Engines.Vodka) Components.Vars(env, LarpDir, s, Hardware.Detect(), Engines.F10In(Path.Combine(s.DataDir, "7952987A")), preload, start);
             env["LARP_CACHE_DIR"] = s.CacheDir;
             env["LARP_DATA_DIR"] = s.DataDir;
-            env["LARP_FRAME_RATE"] = s.FrameRate.ToString();
+            VodkaKeys.EnvironmentFor(s, env);
+            env["LARP_FRAME_RATE"] = s.FrameRateNow.ToString();
             if (!env.ContainsKey("LARP_DLSS_PATH")) env["LARP_DLSS_PATH"] = Path.Combine(bin, "dlss");
             if (!env.ContainsKey("LARP_FSR_PATH")) env["LARP_FSR_PATH"] = Path.Combine(bin, "fsr");
             env["LARP_DS_TRIGGERS"] = "1";
@@ -355,7 +373,7 @@ namespace Pasttelito
             if (!preload && owned.Length > 0) env["LARP_OWNED"] = owned;
             if (s.Fullscreen && !preload) env["LARP_DISPLAY_MODE"] = "borderless";
             // Always suppress all native mods during shader preparation.
-            if (preload || !((s.ModMenu && HasModMenu) || Homestead.On(s) || ViceX.On(s))) env["LARP_NO_MODS"] = "1";
+            if (preload || !((s.ModMenu && HasModMenu) || Homestead.On(s) || ViceX.On(s) || UserMods.Active(ModsDir))) env["LARP_NO_MODS"] = "1";
             if (preload) env["LARP_PRELOAD"] = "1";
             return env;
         }
@@ -371,6 +389,7 @@ namespace Pasttelito
             if (!HasLarp) throw new InvalidOperationException(L.T("No hay ningún motor instalado. Elige uno en Ajustes > Motor del juego.", "No engine is installed. Choose one in Settings > Game engine."));
             string problem = LarpHomeProblem();
             if (problem != null) throw new InvalidOperationException(problem);
+            ShaderFolder.Require(ShaderFolder.ActiveKey);
             MergeLogs(s);
             Directory.CreateDirectory(s.CacheDir);
             Directory.CreateDirectory(s.DataDir);
@@ -397,7 +416,7 @@ namespace Pasttelito
                 try { Kerosene.PointToGame(ModsDir, s.GameDir); } catch (Exception e) { AppLog.Write(e.Message); }
                 try { session = Kerosene.Arm(ModsDir); } catch (Exception e) { AppLog.Write(e.Message); }
             }
-            var env = ChildEnvironment(s, preload);
+            var env = ChildEnvironment(s, preload, true);
             if (noMods) env["LARP_NO_MODS"] = "1";
             if (prepare)
             {
@@ -406,7 +425,7 @@ namespace Pasttelito
                 // (A drive's root keeps its slash, doubled before the closing quote: "D:" alone is the folder in use there.)
                 string game = s.GameDir.TrimEnd('\\');
                 if (game.EndsWith(":")) game += "\\\\";
-                return LarpProcess.Start(LarpExe, Quote(LarpExe) + " prepare-shaders " + Quote(game) + (LarpOptions.Active.Balanced ? " --prepare-mode balanced" : ""),
+                return LarpProcess.Start(LarpExe, Quote(LarpExe) + " prepare-shaders " + Quote(game) + VodkaSettings.PrepareArgument(s, LarpOptions.Active),
                                          LarpDir, env, PlayLog(s), PlayLogErr(s));
             }
             var p = LarpProcess.Start(LarpExe, CommandLine(s), LarpDir, env, PlayLog(s), PlayLogErr(s));

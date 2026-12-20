@@ -26,8 +26,10 @@ namespace Pasttelito
             s.FrameRate = 60;
             s.StreamBudget = 0;
             s.Intro = false;
-            s.Fullscreen = false;
+            s.Fullscreen = Engines.Active == Engines.Vodka;   // (off, Vodka is told to open in a window: its own is the full screen)
             s.RemovePrefix("LarpFlag.");
+            s.RemovePrefix("Vk.");
+            s.Remove("VodkaInt8");
             s.Remove("LarpDefaultsFor");
         }
 
@@ -36,6 +38,7 @@ namespace Pasttelito
         internal static int ClearGameMenuSettings()
         {
             int n = 0;
+            Profiles.Revision++;
             var places = new List<string> { Path.Combine(Game.LarpHome, "data") };
             string root = Profiles.Root;
             if (Directory.Exists(root) && !Linked(root))
@@ -67,7 +70,7 @@ namespace Pasttelito
             internal List<string> Recycled = new List<string>(), Deleted = new List<string>(), Kept = new List<string>(), Failed = new List<string>();
         }
 
-        static readonly string[] SaveParts = { "saves", "storage", "save-backups" };
+        static readonly string[] SaveParts = { "saves", "storage", "save-backups", "saves.replaced", "storage.replaced" };
 
         /// Clears <home>: everything of the launcher's, the saves (data\<title>\saves, storage,
         /// save-backups) and their backups (copias-partidas, the old VIctory folder) kept unless `saves`; the
@@ -82,6 +85,21 @@ namespace Pasttelito
             foreach (string other in new[] { Game.LauncherDir, Game.VictoryNvidiaHome, Game.LarpDefaultHome, LarpVersions.Bundled })
                 if (!string.IsNullOrEmpty(other) && (Game.IsInside(other, home) || Game.IsInside(home, other)))
                     throw new IOException(L.T("La carpeta de datos contiene o está dentro de otra carpeta: no se toca. ", "The data folder holds or is inside another folder: it is not touched. ") + other);
+
+            // (Nor the game or a version of the player's own, wherever they are.)
+            if (File.Exists(Settings.FilePath)) File.ReadAllText(Settings.FilePath);   // (unreadable: nothing is cleared, as where the game is would not be known)
+            Settings now = Settings.Load();
+            foreach (string other in new[] { now.GameDir }.Concat(now.Keys.Where(k => k.StartsWith("LarpCustom.", StringComparison.OrdinalIgnoreCase)).Select(k => now.RawGet(k, ""))))
+                if (!string.IsNullOrEmpty(other) && Path.IsPathRooted(other) && (Game.IsInside(other, home) || Game.IsInside(home, other)))
+                    throw new IOException(L.T("La carpeta de datos contiene o está dentro de otra carpeta: no se toca. ", "The data folder holds or is inside another folder: it is not touched. ") + other);
+            // A restore cut short has the player's saves under another name: back in their place first.
+            foreach (string data in new[] { Path.Combine(home, "larp", "data") }.Concat(Enumerable.Range(1, 5).Select(i => Path.Combine(home, "profiles", i.ToString(), "data"))).Where(Directory.Exists))
+            {
+                try { LarpVersions.PlainPath(data); } catch (IOException) { continue; }   // (through a link: left as it is below)
+                SaveTools.Recover(data);
+                if (!saves && SaveTools.Pending(data))
+                    throw new IOException(L.T("Una restauración de partidas quedó a medias y no se pudo recuperar: no se borra nada. ", "A restore of saves was cut short and could not be put back: nothing is cleared. ") + data);
+            }
 
             // Saves kept: so are the profiles, so the "set up your profile" screen is not asked again, and the
             // one in use stays in use (the rest of settings.ini goes, as newly installed).
@@ -103,6 +121,7 @@ namespace Pasttelito
                                        || name.Equals("partidas-de-perfiles-eliminados", StringComparison.OrdinalIgnoreCase));
                 if (keep) { r.Kept.Add(entry); continue; }
                 bool rebuildable = name.Equals("larp-versions", StringComparison.OrdinalIgnoreCase) || name.Equals("engines", StringComparison.OrdinalIgnoreCase) || name.Equals("logs", StringComparison.OrdinalIgnoreCase);
+                if (rebuildable && !KeepMods(entry, r)) { r.Kept.Add(entry); continue; }
                 Remove(entry, !rebuildable, r);
             }
             if (carried.Count > 0 && !File.Exists(Settings.FilePath) && Directory.Exists(Profiles.Root))
@@ -119,16 +138,46 @@ namespace Pasttelito
             return r;
         }
 
-        static void WipeLarp(string larp, bool saves, Report r)
+        /// The versions' mods folders go to the Recycle Bin before the engines are deleted (mods the player added, or their
+        /// settings left after removing one, are not downloaded again). False: one could not, so its engine stays.
+        static bool KeepMods(string dir, Report r)
+        {
+            try
+            {
+                if (!Directory.Exists(dir) || HasLinkInside(dir)) return true;   // (with a link inside, Remove leaves it)
+                // The keys the player chose for Vodka are settings too.
+                string keys = Path.Combine(dir, "vodka", "bindings.ini");
+                if (File.Exists(keys)) { Remove(keys, true, r); if (File.Exists(keys)) return false; }
+                foreach (string mods in Directory.GetDirectories(dir, "mods", System.IO.SearchOption.AllDirectories).OrderBy(d => d.Length).ToList())
+                {
+                    if (!Directory.Exists(mods)) continue;   // (went with one above)
+                    Remove(mods, true, r);
+                    if (Directory.Exists(mods)) return false;
+                }
+                return true;
+            }
+            catch (Exception e) { r.Failed.Add(dir + ": " + e.Message); return false; }
+        }
+
+        internal static void WipeLarp(string larp, bool saves, Report r)
         {
             foreach (string entry in Directory.GetFileSystemEntries(larp))
             {
                 string name = Path.GetFileName(entry);
                 if (Linked(entry)) { r.Kept.Add(entry + " (link)"); continue; }
-                if (name.Equals("data", StringComparison.OrdinalIgnoreCase) && Directory.Exists(entry) && !saves) { WipeData(entry, r); continue; }
+                bool backups = name.Equals("save-backups", StringComparison.OrdinalIgnoreCase);
+                if (DataFolder(entry) && !saves) { WipeData(entry, r); continue; }
+                if (backups && !saves) { r.Kept.Add(entry); continue; }
                 // cache and logs: made again; data (with the saves): to the Recycle Bin.
-                Remove(entry, name.Equals("data", StringComparison.OrdinalIgnoreCase), r);
+                Remove(entry, backups || DataFolder(entry), r);
             }
+        }
+
+        /// data, and data-online and the like: another way of playing, with saves of its own.
+        static bool DataFolder(string path)
+        {
+            string name = Path.GetFileName(path);
+            return Directory.Exists(path) && (name.Equals("data", StringComparison.OrdinalIgnoreCase) || name.StartsWith("data-", StringComparison.OrdinalIgnoreCase));
         }
 
         /// Everything in a data folder but the saves (data\<title>\saves, storage, save-backups).
@@ -150,7 +199,7 @@ namespace Pasttelito
         /// The saves kept: each profile keeps who it is (profile.ini, avatar.png), its saves (data, as WipeData)
         /// and its backups (copias-partidas); the rest of it to the Recycle Bin. (With the saves: `profiles`
         /// goes whole to the Recycle Bin, as larp\data does.)
-        static void WipeProfiles(string root, Report r)
+        internal static void WipeProfiles(string root, Report r)
         {
             foreach (string entry in Directory.GetFileSystemEntries(root))
             {
@@ -161,9 +210,9 @@ namespace Pasttelito
                 {
                     string name = Path.GetFileName(part);
                     if (Linked(part)) { r.Kept.Add(part + " (link)"); continue; }
-                    if (name.Equals("data", StringComparison.OrdinalIgnoreCase) && Directory.Exists(part)) { WipeData(part, r); continue; }
+                    if (DataFolder(part)) { WipeData(part, r); continue; }
                     if (name.Equals("profile.ini", StringComparison.OrdinalIgnoreCase) || name.Equals("avatar.png", StringComparison.OrdinalIgnoreCase)
-                        || name.Equals("copias-partidas", StringComparison.OrdinalIgnoreCase)) { r.Kept.Add(part); continue; }
+                        || name.Equals("copias-partidas", StringComparison.OrdinalIgnoreCase) || name.Equals("save-backups", StringComparison.OrdinalIgnoreCase)) { r.Kept.Add(part); continue; }
                     Remove(part, true, r);
                 }
             }
@@ -229,10 +278,12 @@ namespace Pasttelito
                 {
                     bool menu = dialogCheck.IsChecked == true;
                     if (!CanChangeVersion()) return;   // (the game was opened while the question was up)
+                    try { if (!menu && s.Console == "series-x") ProConsole.Apply(s, s.Copy(), "series-x", hw, null); }   // (PS5 Pro's own F10 detail goes back to the player's)
+                    catch (Exception e) { Message(L.T("No se pudieron restablecer los ajustes de F10", "F10's settings could not be reset"), e.Message); return; }
                     DataReset.LarpDefaults(s);
                     int n = 0;
                     string failed = null;
-                    try { if (menu) n = DataReset.ClearGameMenuSettings(); }
+                    try { if (menu) { n = DataReset.ClearGameMenuSettings(); s.RemovePrefix("ProBefore."); } }
                     catch (Exception e) { failed = e.Message; }
                     SaveQuietly();
                     Refresh();
@@ -272,8 +323,10 @@ namespace Pasttelito
                         ? L.T("Se borran también tus partidas y sus copias de seguridad. Van a la Papelera de reciclaje: puedes recuperarlas desde allí mientras no la vacíes.",
                               "Your saves and their backups are cleared too. They go to the Recycle Bin: you can get them back from there until you empty it.")
                         : L.T("Tus partidas y sus copias de seguridad se quedan tal cual.", "Your saves and their backups stay as they are."))
-                    + L.T("\n\nAjustes → Papelera. Caché de shaders, registros y versiones descargadas → se borran (se vuelven a crear o descargar).\nNo se toca: el juego, la carpeta del launcher ni nada fuera de ",
-                          "\n\nSettings → Recycle Bin. Shader cache, logs and downloaded versions → deleted (made or downloaded again).\nNot touched: the game, the launcher's folder or anything outside ") + home + ".",
+                    + L.T("\n\nAjustes y mods → Papelera. Caché de shaders, registros y versiones descargadas → se borran (se vuelven a crear o descargar).\nNo se toca: el juego, la carpeta del launcher ni nada fuera de ",
+                          "\n\nSettings and mods → Recycle Bin. Shader cache, logs and downloaded versions → deleted (made or downloaded again).\nNot touched: the game, the launcher's folder or anything outside ") + home + "." +
+                    (s.Keys.Any(k => k.StartsWith(ShaderFolder.Prefix, StringComparison.OrdinalIgnoreCase))
+                        ? L.T("\nLas cachés externas se conservan y se olvidan sus rutas.", "\nExternal caches are kept and their locations forgotten.") : ""),
                     saves ? L.T("Borrar todo", "Clear everything") : L.T("Borrar datos", "Clear data"), L.T("Cancelar", "Cancel"),
                     () =>
                     {

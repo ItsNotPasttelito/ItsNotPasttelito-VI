@@ -41,8 +41,8 @@ namespace Pasttelito
             switch (key)
             {
                 case "Console": return v == "series-s" || v == "series-x";
-                case "FrameRate": return v == "30" || v == "40" || v == "60";
-                case "StreamBudget": { int n; return int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n >= 0 && n <= 65536; }
+                case "FrameRate": return v == "20" || v == "30" || v == "40" || v == "60" || v == "120";
+                case "StreamBudget": { long n; return long.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n >= 0 && n <= 17592186044415L; }
                 case "Priority": return v == "normal" || v == "above" || v == "high";
                 default:
                     if (key.StartsWith("LarpFlag.", StringComparison.OrdinalIgnoreCase))
@@ -74,13 +74,13 @@ namespace Pasttelito
                 Match m = Regex.Match(line, @"^\[([a-z0-9_]{1,30})\]$");
                 if (m.Success) { section = m.Groups[1].Value; continue; }
                 m = Regex.Match(line, @"^([a-z0-9_]{1,40})\s*=\s*(.*)$");
-                if (m.Success && section.Length > 0 && F10Value(m.Groups[2].Value.Trim()))
-                    list.Add(new KeyValuePair<string, string>(section + "." + m.Groups[1].Value, m.Groups[2].Value.Trim()));
+                if (m.Success && F10Value(m.Groups[2].Value.Trim()))
+                    list.Add(new KeyValuePair<string, string>((section.Length > 0 ? section + "." : "") + m.Groups[1].Value, m.Groups[2].Value.Trim()));
             }
             return list;
         }
 
-        static bool F10Value(string v) { return Regex.IsMatch(v, @"^[A-Za-z0-9 ._:+-]{0,40}$"); }
+        static bool F10Value(string v) { return Regex.IsMatch(v, @"^[A-Za-z0-9 ._:+%/-]{0,40}$"); }
 
         internal static void Write(string file, Pack p, bool game, bool launcher)
         {
@@ -127,7 +127,7 @@ namespace Pasttelito
                 if (section == "pasttelito") { if (k == "format" && v == "1") ours = true; continue; }
                 if (section == "game" && (GameKeys.Contains(k, StringComparer.OrdinalIgnoreCase) || k.StartsWith("LarpFlag.", StringComparison.OrdinalIgnoreCase)) && ValidValue(k, v)) p.Game[k] = v;
                 else if (section == "launcher" && LauncherKeys.Contains(k, StringComparer.OrdinalIgnoreCase) && ValidValue(k, v)) p.Launcher[k] = v;
-                else if (section == "f10" && Regex.IsMatch(k, @"^[a-z0-9_]{1,30}\.[a-z0-9_]{1,40}$") && F10Value(v) && !F10Skip.Contains(k.Substring(k.IndexOf('.') + 1))) p.F10.Add(new KeyValuePair<string, string>(k, v));
+                else if (section == "f10" && Regex.IsMatch(k, @"^([a-z0-9_]{1,30}\.)?[a-z0-9_]{1,40}$") && F10Value(v) && !F10Skip.Contains(k.Substring(k.IndexOf('.') + 1))) p.F10.Add(new KeyValuePair<string, string>(k, v));
                 else skipped++;
             }
             if (!ours) throw new IOException(L.T("No es un archivo de ajustes del launcher.", "It is not a launcher settings file."));
@@ -147,6 +147,7 @@ namespace Pasttelito
                     string mine = Engines.F10In(Path.GetDirectoryName(F10File));
                     if (!File.Exists(mine) && File.Exists(F10File) && !Linked(F10File)) File.Copy(F10File, mine);
                     WriteF10(mine, p.F10);
+                    Profiles.Revision++;
                 }
                 foreach (string k in GameKeys) if (p.Game.ContainsKey(k)) s.Set(k, p.Game[k]);
                 s.RemovePrefix("LarpFlag.");
@@ -167,7 +168,17 @@ namespace Pasttelito
             var lines = File.Exists(file) ? File.ReadAllLines(file).ToList() : new List<string>();
             foreach (var kv in values)
             {
-                string section = kv.Key.Substring(0, kv.Key.IndexOf('.')), key = kv.Key.Substring(section.Length + 1);
+                // (Those Vodka's options add have no section.)
+                int dot = kv.Key.IndexOf('.');
+                string section = dot < 0 ? "" : kv.Key.Substring(0, dot), key = kv.Key.Substring(dot + 1);
+                var same = new Regex(@"^\s*" + Regex.Escape(key) + @"\s*=");
+                int head = lines.FindIndex(l => l.TrimStart().StartsWith("["));
+                if (dot < 0 || lines.Take(head < 0 ? lines.Count : head).Any(l => same.IsMatch(l)))
+                {
+                    int there = lines.FindIndex(l => same.IsMatch(l));
+                    if (there >= 0) lines[there] = key + " = " + kv.Value; else lines.Insert(0, key + " = " + kv.Value);
+                    continue;
+                }
                 int start = lines.FindIndex(l => l.Trim() == "[" + section + "]");
                 if (start < 0) { lines.Add(""); lines.Add("[" + section + "]"); lines.Add(key + " = " + kv.Value); continue; }
                 int end = lines.FindIndex(start + 1, l => l.TrimStart().StartsWith("["));

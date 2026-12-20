@@ -29,7 +29,7 @@ namespace Pasttelito
 
     internal static class Profiles
     {
-        internal static readonly string[] Keys = { "ModMenu", "ModMenuPlayNotice", "ViceX", "Homestead", "ViceXSkip", "VodkaNrSkip", "PlayedSeconds", "LastPlayed" };
+        internal static readonly string[] Keys = { "ModMenu", "ModMenuPlayNotice", "ViceX", "Homestead", "ViceXSkip", "VodkaNrSkip", "ComponentsSkip", "ModsOn", "ModsOff", "PlayedSeconds", "LastPlayed" };
         static readonly string[] Colors = { "#944567", "#346B80", "#70569C", "#39735E", "#96512E" };
         internal static string Root { get { return Path.Combine(Settings.Home, "profiles"); } }
         /// Why profiles are not in use (Active 0: the folders of before), or "".
@@ -253,17 +253,33 @@ namespace Pasttelito
 
         // ---- Changes ---------------------------------------------------------------------------------
 
+        /// Changes when what is kept by profile number no longer is of the same profiles (undo).
+        internal static int Revision;
+
         internal static void Add(Settings s, string name)
         {
+            Revision++;
             Ready();
             Closed();   // (nothing about profiles changes while the game runs)
             string clean = Name(name);
             int id = Enumerable.Range(1, 5).FirstOrDefault(i => !Directory.Exists(DirectoryFor(i)));
             if (id == 0) throw new IOException(L.T("Ya hay cinco perfiles.", "There are already five profiles."));
             // A new profile starts from zero: no saves, mod menu and ViceX off.
-            s.RemovePrefix("P" + id.ToString(CultureInfo.InvariantCulture) + ".");
-            s.Save();
-            Create(id, clean);
+            var copy = s.Copy();
+            copy.RemovePrefix("P" + id.ToString(CultureInfo.InvariantCulture) + ".");
+            ProConsole.Forget(copy, id);
+            try
+            {
+                Create(id, clean);
+                ProConsole.Inherit(copy, id);
+                copy.Save(true);
+                s.ReplaceValues(copy);
+            }
+            catch
+            {
+                if (Directory.Exists(DirectoryFor(id))) LarpVersions.Clean(DirectoryFor(id));
+                throw;
+            }
             AppLog.Write("perfil creado / profile made: " + id);
         }
         internal static void Use(Settings s, int id)
@@ -361,10 +377,13 @@ namespace Pasttelito
             var next = All().FirstOrDefault(x => x.Id != id);
             if (next == null) throw new IOException(L.T("Conserva al menos un perfil.", "Keep at least one profile."));
             string dir = DirectoryFor(id);
+            UserMods.Leaving(id);
+            Revision++;
             FileSystem.DeleteDirectory(dir, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
             bool switched = id == Active;
             if (switched) { Active = next.Id; s.RawSet("Profile", Active.ToString(CultureInfo.InvariantCulture)); }
             s.RemovePrefix("P" + id.ToString(CultureInfo.InvariantCulture) + ".");
+            ProConsole.Forget(s, id);
             s.Save();
             // Deletion has already succeeded. A blocked sync is retried before play.
             if (switched)

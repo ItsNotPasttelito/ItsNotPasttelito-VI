@@ -71,6 +71,7 @@ namespace Pasttelito
                     }
                     if (!checking)
                     {
+                        ShaderFolder.CleanCut(true);
                         try { LarpVersions.CleanStaging(); }
                         catch (IOException) { }
                         catch (UnauthorizedAccessException) { }

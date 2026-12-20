@@ -158,6 +158,39 @@
       </Setter>
     </Style>
 
+    <Style x:Key="VodkaSlider" TargetType="Slider">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Height="24" Background="Transparent">
+              <Border Height="5" CornerRadius="2.5" Background="#51426B"/>
+              <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType="RepeatButton">
+                        <Border Height="5" CornerRadius="2.5" Background="{StaticResource Accent}" Margin="0,0,-8,0"/>
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Width="16" Cursor="Hand">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb"><Ellipse Width="16" Height="16" Fill="#FFF4FC"/></ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" Opacity="0"/>
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- Choice pills (radio buttons) -->
     <!-- The settings close button: a round X (Esc too). -->
     <Style x:Key="CloseCircle" TargetType="Button">
@@ -296,6 +329,14 @@
         </Setter.Value>
       </Setter>
     </Style>
+
+    <ControlTemplate x:Key="PlainLink" TargetType="Button">
+      <Border Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter x:Name="c" Opacity="0.85"/></Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="c" Property="Opacity" Value="1"/><Setter Property="Foreground" Value="#FF8AC0"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Foreground" Value="#FF8AC0"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
 
     <Style x:Key="Field" TargetType="TextBox">
       <Setter Property="Background" Value="#140D24"/>
@@ -536,6 +577,12 @@
               <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="#FF6FA8" VerticalAlignment="Center" Margin="0,0,12,0"/>
               <TextBlock x:Name="SettingsTitle" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
             </StackPanel>
+            <Grid DockPanel.Dock="Top" Margin="2,0,0,16">
+              <TextBox x:Name="SettingsSearch" Style="{StaticResource Field}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13.5" Padding="17,5,15,5" MaxLength="60" VerticalContentAlignment="Center"/>
+              <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+              <TextBlock x:Name="SettingsSearchHint" FontSize="13.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="35,0,0,0" IsHitTestVisible="False"/>
+              <Button x:Name="SettingsSearchClear" Style="{StaticResource Chrome}" Content="&#xE711;" FontSize="10" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0" Visibility="Collapsed"/>
+            </Grid>
             <TextBlock x:Name="SettingsFooter" DockPanel.Dock="Bottom" Style="{StaticResource Note}" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="12,10,6,0"/>
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <StackPanel x:Name="SettingsNav"/>
@@ -553,6 +600,7 @@
               <TextBlock Text="ESC" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,5,0,0"/>
             </StackPanel>
           </Grid>
+          <WrapPanel x:Name="VodkaNav" DockPanel.Dock="Top" Margin="44,0,20,5" Visibility="Collapsed"/>
           <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Visible" Margin="0,0,8,12" Padding="44,0,36,24">
             <StackPanel x:Name="SettingsBody" MaxWidth="860" HorizontalAlignment="Stretch"/>
           </ScrollViewer>

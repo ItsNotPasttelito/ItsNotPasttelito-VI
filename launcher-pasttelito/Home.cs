@@ -688,13 +688,15 @@ namespace Pasttelito
                 if (dash > 0) larp = larp.Substring(0, dash);
                 if (!Version.TryParse(larp, out v) || v < new Version(1, 1, 7)) return false;
                 if (Game.AnyGameRunning()) return false;
-                string cache = Path.GetFullPath(Path.Combine(Settings.Home, "larp", "cache"));
+                string key = ShaderFolder.ActiveKey;
+                ShaderFolder.Require(key);
+                string cache = Path.Combine(ShaderFolder.Root(key), "cache");
                 string old = Path.Combine(cache, "pipelines", "blobs");
                 if (!Directory.Exists(old)) return true;
                 // A link would lead out of our folder: leave it.
                 string link = LinkOnTheWay(old);
                 if (link != null) { Log("kept " + old + " (a link on the way: " + link + ")"); return true; }
-                Directory.Delete(old, true);
+                LarpVersions.Clean(old);
                 Log("deleted " + old + " (larp " + Game.LarpVersion + " no longer reads it)");
                 return true;
             }

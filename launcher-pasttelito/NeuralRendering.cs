@@ -46,14 +46,29 @@ namespace Pasttelito
         }
 
         // The first handover inherits the live settings if Vodka has no copy yet.
+        internal static string F10() { return F10(Profiles.Active, Engines.Active.Key); }
+
+        internal static string F10(int profile, string engine)
+        {
+            string title = ProConsole.Title(profile), live = Path.Combine(title, "settings.ini");
+            Local(title);
+            string file = Engines.F10In(title, engine);
+            if (!File.Exists(file)) file = live;
+            if (!File.Exists(file)) return null;
+            Local(file);
+            return file;
+        }
+
+        /// Whether its download is here already (the settings page's badge; the hash is checked when it is installed).
+        internal static bool Downloaded(Hardware hw)
+        {
+            return File.Exists(Path.Combine(Cache, hw.RtxSeries == 50 ? Dlss : OpenNr, Dll));
+        }
+
         internal static bool Enabled()
         {
-            string live = SharedSettings.F10File, title = Path.GetDirectoryName(live);
-            Local(title);
-            string file = Engines.F10In(title);
-            if (!File.Exists(file)) file = live;
-            if (!File.Exists(file)) return false;
-            Local(file);
+            string file = F10();
+            if (file == null) return false;
             bool on = false;
             foreach (string line in File.ReadLines(file))
             {

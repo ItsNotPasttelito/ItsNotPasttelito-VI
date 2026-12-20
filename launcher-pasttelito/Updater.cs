@@ -255,6 +255,7 @@ namespace Pasttelito
 
             // Files in use get set aside first (.old, deleted at the next start); then the new ones go in.
             var placed = new List<KeyValuePair<string, string>>(); // (target, its .old)
+            string part = null;
             File.WriteAllText(KeepMods, "");
             if (File.Exists(AsideList)) File.Delete(AsideList); // an older update's
             try
@@ -265,6 +266,8 @@ namespace Pasttelito
                     if (IsModPath(rel)) continue;
                     string to = Path.Combine(here, rel);
                     Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    // (Whole beside it first: cut short here, what was there still works.)
+                    File.Copy(from, part = to + Part, true);
                     if (File.Exists(to))
                     {
                         string old = to + ".old";
@@ -273,11 +276,12 @@ namespace Pasttelito
                         placed.Add(new KeyValuePair<string, string>(to, old));
                     }
                     else placed.Add(new KeyValuePair<string, string>(to, null));
-                    File.Copy(from, to, false);
+                    File.Move(part, to);
                 }
             }
             catch (Exception)
             {
+                try { if (part != null) File.Delete(part); } catch (Exception) { }
                 // Put back what was there: the launcher stays as it was.
                 for (int i = placed.Count - 1; i >= 0; i--)
                 {
@@ -301,6 +305,8 @@ namespace Pasttelito
         {
             return relative.Split('\\', '/').Any(part => part.Equals("mods", StringComparison.OrdinalIgnoreCase));
         }
+
+        const string Part = ".pasttelito-new";   // a file of the update, until it is whole
 
         static string AsideList { get { return Path.Combine(Settings.Home, "update-aside.txt"); } }
 
@@ -342,6 +348,7 @@ namespace Pasttelito
                         if (File.Exists(old)) File.Delete(old);
                         File.Move(to, old);
                     }
+                    if (File.Exists(to + Part)) File.Delete(to + Part);
                     File.Copy(from, to, false);
                     cut = true;
                 }

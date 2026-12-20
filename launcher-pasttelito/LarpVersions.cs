@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 namespace Pasttelito
@@ -538,6 +539,25 @@ namespace Pasttelito
             Directory.CreateDirectory(dir);
             return dir;
         }
+        // Keep Abort registered while the caller reads the body, too.
+        sealed class HttpsResponse : WebResponse
+        {
+            readonly HttpWebResponse response;
+            readonly CancellationTokenRegistration abort;
+            internal HttpsResponse(HttpWebResponse response, CancellationTokenRegistration abort)
+            {
+                this.response = response;
+                this.abort = abort;
+            }
+            public override long ContentLength { get { return response.ContentLength; } }
+            public override Stream GetResponseStream() { return response.GetResponseStream(); }
+            public override void Close()
+            {
+                try { response.Close(); }
+                finally { abort.Dispose(); }
+            }
+        }
+
         /// GET over HTTPS, every redirect checked before it is followed (an http:// hop is refused).
         internal static WebResponse OpenHttps(string url, int timeout, CancellationToken stop)
         {
@@ -551,14 +571,23 @@ namespace Pasttelito
                 request.UserAgent = "Pasttelito/" + BuildInfo.Version;
                 request.AllowAutoRedirect = false;
                 request.Timeout = request.ReadWriteTimeout = timeout;
-                HttpWebResponse response;
-                using (stop.Register(request.Abort)) response = (HttpWebResponse)request.GetResponse();
-                int code = (int)response.StatusCode;
-                if (code == 200) return response;
-                string to = response.Headers[HttpResponseHeader.Location];
-                response.Close();
-                if (code < 300 || code > 399 || string.IsNullOrEmpty(to)) throw new InvalidDataException("HTTP " + code + ": " + url);
-                at = new Uri(at, to);
+                var abort = stop.Register(request.Abort);
+                try
+                {
+                    var response = (HttpWebResponse)request.GetResponse();
+                    int code = (int)response.StatusCode;
+                    if (code == 200)
+                    {
+                        var result = new HttpsResponse(response, abort);
+                        abort = default(CancellationTokenRegistration);
+                        return result;
+                    }
+                    string to = response.Headers[HttpResponseHeader.Location];
+                    response.Close();
+                    if (code < 300 || code > 399 || string.IsNullOrEmpty(to)) throw new InvalidDataException("HTTP " + code + ": " + url);
+                    at = new Uri(at, to);
+                }
+                finally { abort.Dispose(); }
             }
             throw new InvalidDataException(url);
         }
@@ -647,7 +676,11 @@ namespace Pasttelito
                 if (roots.Count != 1 || !SameRelease(Game.LarpVersionIn(roots[0]), e.Tag))
                     throw new InvalidDataException(L.T("BUILD.txt no coincide con ", "BUILD.txt does not match ") + e.Tag);
                 string mods = Engines.ModsForLarp();
-                if (Directory.Exists(mods)) CopyTree(mods, Path.Combine(roots[0], "mods"));
+                if (Directory.Exists(mods))
+                {
+                    CopyTree(mods, Path.Combine(roots[0], "mods"));
+                    if (!Engines.Active.IsLarp) UserMods.Strip(Path.Combine(roots[0], "mods"));
+                }
                 stop.ThrowIfCancellationRequested();
                 File.WriteAllText(Path.Combine(roots[0], Receipt), "dl:" + e.Tag + "-" + variant);
                 string archived = Archive(dest);
@@ -731,16 +764,10 @@ namespace Pasttelito
 
         /// larp's shader cache: the folder its package asks for (BUILD.txt's cache_dir, e.g. cache-v06; cache-lmb when a larp-more-better one names none), so that it is never mixed
         /// with the earlier larp's; without one, "cache", as always. With another engine in use: the one of the larp used last.
-        internal static string CacheName
+        internal static string CacheName(string id)
         {
-            get
-            {
-                string id = Active;
-                if (Engines.IsId(id)) id = Config == null ? "bundled" : Config.Get("EngineLast.larp", "bundled");
-                if (Engines.IsId(id)) return "cache";
-                string name = BuildLine(PathFor(id), "cache_dir");
-                return Regex.IsMatch(name, "^cache-[A-Za-z0-9-]{1,20}$") ? name : BuildLine(PathFor(id), "version").Length > 0 ? "cache-lmb" : "cache";
-            }
+            string dir = PathFor(id), name = BuildLine(dir, "cache_dir");
+            return Regex.IsMatch(name, "^cache-[A-Za-z0-9-]{1,20}$") ? name : BuildLine(dir, "version").Length > 0 ? "cache-lmb" : "cache";
         }
 
         /// The release the launcher came with (up to 1.0.15), when it is still there: the same stable version, NVIDIA package (larp-<tag>-windows-FULL.zip).
@@ -777,6 +804,9 @@ namespace Pasttelito
             // Each engine goes back to the version used last (one click: larp, Vodka...).
             string lastOld = "EngineLast." + Engines.KeyOf(old), lastNew = "EngineLast." + Engines.KeyOf(id);
             string wasOld = s.Get(lastOld, ""), wasNew = s.Get(lastNew, "");
+            // EngineLast.larp can point to a private cache. Remember which version named the shared one.
+            string shared = s.Get("LarpLastShared", null);
+            if (ShaderFolder.KeyOf(old) == "larp") s.Set("LarpLastShared", old);
             s.Set(lastOld, old);
             s.Set(lastNew, id);
             try { ViceX.Sync(s, s.Save); }
@@ -786,6 +816,7 @@ namespace Pasttelito
                 s.Set("LarpPrevious", previous);
                 s.Set(lastNew, wasNew);
                 s.Set(lastOld, wasOld);
+                if (shared == null) s.Remove("LarpLastShared"); else s.Set("LarpLastShared", shared);
                 return e.Message;
             }
             return null;
@@ -857,8 +888,18 @@ namespace Pasttelito
             while (s.Has("LarpCustom." + n) || s.Get("LarpPrevious", "") == "custom:" + n || Requested == "custom:" + n) n++;
             s.Remove("ShaderImportLooked.custom:" + n);
             s.Remove("ShaderImportAsked.custom:" + n);
+            string key = "custom-" + n;
+            s.RawRemove(ShaderFolder.Prefix + key);
+            s.Remove(ShaderFolder.MadeKey(key));
+            s.Set("LarpCustomShaders." + n, "own");
             s.Set("LarpCustom." + n, dir);
-            try { s.Save(); } catch (Exception e) { s.Remove("LarpCustom." + n); return e.Message; }
+            try { s.Save(); }
+            catch (Exception e)
+            {
+                s.Remove("LarpCustom." + n);
+                s.Remove("LarpCustomShaders." + n);
+                return e.Message;
+            }
             return null;
         }
 
@@ -884,9 +925,33 @@ namespace Pasttelito
 
         internal static string Remove(Settings s, string id)
         {
+            return RemoveAsync(s, id, false).GetAwaiter().GetResult();
+        }
+
+        internal static async Task<string> RemoveAsync(Settings s, string id, bool background)
+        {
             if (id == "bundled") return L.T("La versión incluida no se puede eliminar.", "The included version cannot be deleted.");
             if (id == Active || Game.SamePath(PathFor(id), Game.LarpDir)) return L.T("Es la que usas: cambia a otra antes.", "It is the one in use: change to another first.");
-            if (id.StartsWith("custom:")) s.Remove("LarpCustom." + id.Substring(7));
+            string cache = null, archived = null;
+            Dictionary<string, string> before = null;
+            if (Regex.IsMatch(id, @"^custom:\d+$"))
+            {
+                string n = id.Substring(7), key = "custom-" + n;
+                if (ShaderFolder.KeyOf(id) == key)
+                {
+                    cache = Path.Combine(Engines.Root, key);
+                    try { archived = background ? await Task.Run(() => Archive(cache)) : Archive(cache); }
+                    catch (Exception e) { return L.T("No se pudo guardar la caché anterior. ", "Could not archive the old cache. ") + e.Message; }
+                }
+                before = new[] { ShaderFolder.MadeKey(key), "LarpCustomShaders." + n, "LarpCustom." + n,
+                                 "EngineLast.larp", "LarpLastShared", "LarpPrevious", "LarpActive" }
+                    .Select(Profiles.Key).Concat(new[] { ShaderFolder.Prefix + key }).ToDictionary(k => k, k => s.RawGet(k, null));
+                s.RawRemove(ShaderFolder.Prefix + key);
+                s.Remove(ShaderFolder.MadeKey(key));
+                s.Remove("LarpCustomShaders." + n);
+                s.Remove("LarpCustom." + n);
+                if (s.Get("EngineLast.larp", "") == id) s.Remove("EngineLast.larp");
+            }
             else if (Engines.IsId(id))
             {
                 try { Engines.Delete(id); }
@@ -900,19 +965,32 @@ namespace Pasttelito
                 catch (Exception e) { return L.T("No se pudo borrar: ", "It could not be deleted: ") + e.Message; }
             }
             else return L.T("Versión desconocida.", "Unknown version.");
+            if (id == s.Get("LarpLastShared", "")) s.Remove("LarpLastShared");
             if (id == s.Get("LarpPrevious", "")) s.Remove("LarpPrevious");
             if (id == Requested) s.Set("LarpActive", "bundled");
-            try { s.Save(); } catch (Exception e) { return e.Message; }
+            try { s.Save(before != null); }
+            catch (Exception e)
+            {
+                if (before != null)
+                    foreach (var pair in before)
+                        if (pair.Value == null) s.RawRemove(pair.Key); else s.RawSet(pair.Key, pair.Value);
+                if (archived != null)
+                    try { Directory.Move(archived, cache); }
+                    catch (Exception restore) { return e.Message + "\n" + restore.Message + "\n" + archived; }
+                return e.Message;
+            }
             return null;
         }
 
-        // ---- The shader cache (shared by every version of an engine) --------------------------------------------------
+        // ---- The shader cache (shared unless the version has its own) --------------------------------------------------
 
         /// What a cache clear deletes: the translated shaders (cache\shaders) and the made pipelines
         /// (cache\pipelines\blobs*); the lists of what the game uses (created-pipelines.bin...) stay.
-        static IEnumerable<string> ShaderCacheParts(string cache)
+        internal static IEnumerable<string> ShaderCacheParts(string cache)
         {
             string shaders = Path.Combine(cache, "shaders"), pipelines = Path.Combine(cache, "pipelines");
+            PlainPath(cache);
+            PlainPath(pipelines);
             if (Directory.Exists(shaders)) yield return shaders;
             if (Directory.Exists(pipelines))
                 foreach (string d in Directory.GetDirectories(pipelines, "blobs*")) yield return d;

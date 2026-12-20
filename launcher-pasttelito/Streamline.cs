@@ -31,10 +31,13 @@ namespace Pasttelito
 
         static readonly System.Collections.Generic.Dictionary<string, bool> Uses = new System.Collections.Generic.Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
+        /// Whether the version brings it (a folder without its main file does not count: Vodka looks for that file too).
+        internal static bool In(string bin) { return File.Exists(Path.Combine(bin, "streamline", "sl.interposer.dll")); }
+
         /// Whether the engine in that folder uses it, does not bring it, and it is not here yet.
         internal static bool WantedBy(string dir)
         {
-            if (Ready || Directory.Exists(Path.Combine(dir, "bin", "streamline"))) return false;
+            if (Ready || In(Path.Combine(dir, "bin"))) return false;
             lock (Uses)
             {
                 string exe = Engines.ExeIn(dir);
@@ -71,11 +74,13 @@ namespace Pasttelito
                     }
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(Dir));
-                LarpVersions.Clean(Dir);
+                Components.Discard(Dir, Files.Select(f => new[] { Path.GetFileName(f[0]), f[1] }));
                 Directory.Move(x, Dir);
             }
             finally { try { LarpVersions.Clean(stage); } catch (Exception) { } }
         }
+
+        internal static Stream Open(string url, CancellationToken stop) { return new Remote(url, stop); }
 
         /// A file on the web read where it is asked (HTTP ranges), the last 1 MB block kept.
         sealed class Remote : Stream
@@ -108,7 +113,8 @@ namespace Pasttelito
                 q.UserAgent = "ItsNotPasttelito-VI-launcher";
                 q.Timeout = q.ReadWriteTimeout = 20000;
                 q.AddRange(from, to);
-                return (HttpWebResponse)q.GetResponse();
+                try { using (stop.Register(q.Abort)) return (HttpWebResponse)q.GetResponse(); }
+                catch (Exception) { stop.ThrowIfCancellationRequested(); throw; }
             }
 
             void Load(long n)
@@ -117,10 +123,13 @@ namespace Pasttelito
                 var data = new byte[to - from + 1];
                 using (var r = Ask(from, to))
                 using (var s = r.GetResponseStream())
+                using (stop.Register(r.Close))
                 {
                     if (r.StatusCode != HttpStatusCode.PartialContent) throw new IOException("HTTP " + (int)r.StatusCode);
                     int got = 0, k;
-                    while (got < data.Length && (k = s.Read(data, got, data.Length - got)) > 0) { stop.ThrowIfCancellationRequested(); got += k; }
+                    try { while (got < data.Length && (k = s.Read(data, got, data.Length - got)) > 0) { stop.ThrowIfCancellationRequested(); got += k; } }
+                    catch (Exception) { stop.ThrowIfCancellationRequested(); throw; }
+                    stop.ThrowIfCancellationRequested();
                     if (got != data.Length) throw new EndOfStreamException(url);
                 }
                 block = data;

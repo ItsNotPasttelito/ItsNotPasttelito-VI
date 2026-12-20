@@ -31,7 +31,7 @@
 
 ItsNotPasttelito VI es un launcher portátil para Windows. Ejecuta tu copia de Grand Theft Auto VI de Xbox Series. El código del launcher está en `launcher-pasttelito/`. Ahora puedes descargar **larp** desde [larp-more-better](https://github.com/larp-more-better/larp-more-better). La versión estable **v0.6.3** usa el mismo ZIP para NVIDIA y AMD.
 
-La **versión 1.0.16** viene sin motor del juego. Si actualizas, conservas el larp que ya tenías.
+La **versión 1.0.17** viene sin motor del juego. Si actualizas, conservas el larp que ya tenías.
 
 El [mod menu](#mods) es opcional y experimental. Viene desactivado.
 
@@ -60,10 +60,14 @@ En **Ajustes → Motor del juego → Abrir carpeta** puedes abrir la carpeta de 
 
 ## Funciones del launcher
 
-- **En los ajustes del launcher** eliges Series S/X, 30/40/60 FPS, el presupuesto de texturas, si quieres ver la intro y la pantalla completa (activada por defecto; si la apagas, el juego se abre en ventana). La primera vez, el launcher elige el perfil de consola según tu GPU. También puedes cambiar el idioma del launcher, buscar actualizaciones, crear un acceso directo, abrir carpetas y copias de partidas, copiar un informe y activar o desactivar el mod menu.
+- **En los ajustes del launcher** eliges Series S/X, 30/40/60 FPS (con Vodka 0.8 o posterior, también su perfil PS5 Pro y 120 FPS), el presupuesto de texturas, si quieres ver la intro y la pantalla completa (activada por defecto; si la apagas, el juego se abre en ventana). La primera vez, el launcher elige el perfil de consola según tu GPU. También puedes cambiar el idioma del launcher, buscar actualizaciones, crear un acceso directo, abrir carpetas y copias de partidas, copiar un informe y activar o desactivar el mod menu.
 - En **larp v0.6.3**, **F10** abre el panel rápido y **Mayús+F10** el menú clásico. **F9** cambia la vista de rendimiento y **Mayús+F9** muestra el contador detallado.
 - Para cambiar **las teclas**, abre **Ajustes → Motor del juego → Abrir carpeta** y edita `bindings.ini` junto a `bin\`. larp lee el archivo al iniciar el juego.
 - **Compilar shaders** es opcional: no hace falta para jugar, pero ayuda mucho al rendimiento. Se habilita después de jugar una vez, cuando larp ya ha registrado pipelines. Ejecuta la precarga de larp para esas sesiones anteriores, muestra cuántos pipelines quedan y termina al completarse. Puedes cancelarla. Lo que no esté listo se prepara mientras juegas (puede dar tirones). Los shaders viejos de VIctory no sirven para larp y se borran.
+- **Ajustes de Vodka** (Ajustes → Ajustes de Vodka, con Vodka en uso) reúne todas las opciones de su launcher: gráficos, pantalla, controles, juego y avanzado, con perfiles de calidad y editor de teclas. Valen para todos los perfiles; lo que cambies dentro del juego con F10 se queda en el perfil en uso.
+- **El buscador de Ajustes** (Ctrl+F) muestra los ajustes que coinciden, ordenados por sección, y se cambian ahí mismo.
+- **Componentes** (Ajustes → Componentes, con Vodka en uso) descarga de sus páginas oficiales lo que Vodka usa de forma opcional: Streamline, MFG-Unlocker (generación de frames x3 y x4 en RTX 40, y x2 a x4 en RTX 20 y 30), Frame Warp, DLSS INT8, XeSS, SDL3 y DLSS 5. Si activas algo en F10 y falta, el launcher te ofrece descargarlo.
+- **La carpeta de los shaders** se cambia en Ajustes → Carpetas y ayuda → **Cambiar**. El launcher los copia a la carpeta o disco que elijas, comprueba la copia y los usa desde allí. Hay una fila por motor y por cada carpeta tuya que agregues.
 - **Las actualizaciones** se instalan desde el propio launcher (Ajustes → Actualizaciones) y conservan los ajustes y las partidas.
 
 ## Mods
@@ -74,6 +78,9 @@ En **Ajustes → Motor del juego → Abrir carpeta** puedes abrir la carpeta de 
 Incluimos el **paquete oficial de [Kerosene](https://github.com/ACDevkit/Kerosene) 0.13.1, de ACDevkit**, con nuestra compilación de **[ViceHook](https://github.com/0x000NULL/vicehook), de 0x000NULL** (los dos MIT, con MinHook de TsudaKageyu). El launcher descarga [ViceX](https://git.gtahub.st/Draco/ViceX-Larp) (© Draco) y [Homestead](https://git.gtahub.st/seven/homestead) (© svnvs) de sus páginas oficiales. Ninguno de los dos viene incluido.
 
 - Cada uno se activa en Ajustes → Mods. Al activar Kerosene sale un aviso de riesgos (trucos, posibles errores, puede afectar a las partidas si guardas con algo cambiado). Al pulsar JUGAR con el menú activado sale otro aviso con las opciones «Continuar» / «Desactivar y jugar» y una casilla «No volver a mostrar este aviso».
+- **Más mods de la comunidad**, que se descargan de sus páginas oficiales al activarlos: [Vice Patch](https://github.com/HexAbyss/vice-patch) (arreglos con mando y menú de pausa); [Radio Wheel](https://github.com/qub3d2/gta6-radio-wheel) (rueda de radio en el coche); [Persistent Cars](https://github.com/affifuddin-hazam/persistent-cars) (guarda tus coches en casa); [Vehicle Care](https://github.com/StuartVoid/vehicle-care) (conserva daños y gasolina); [Hidden Map Blips](https://github.com/wuruoye/GTA6-Mods) (sitios secretos en el mapa); [Wheel Bridge](https://github.com/maruyamajin/wheel-bridge) (volante con fuerza); [Leonida Voices](https://github.com/ssyst3mfr/leonida-voices) (habla con los personajes con tu voz; necesita una clave gratuita de Gemini o Groq y les envía lo que dices).
+- **Buscar actualizaciones** mira todos los mods activados y los actualiza conservando tus ajustes.
+- **Agregar mod** instala un `.zip`, `.asi` o `.dll` que hayas descargado (también puedes arrastrarlo). Valen los mods para Vodka, larp y ViceHook, no los de VISE ni los que cambian archivos del juego. Los mods agregados valen para el motor en uso y cada perfil enciende los suyos.
 - Con todos apagados no se carga ninguno: el juego va igual que sin mods.
 - **F4** abre Kerosene (en el mando: RB + cruceta izquierda) y **F11** activa el noclip.
 - El menú está en inglés. Es solo para el modo historia.
@@ -123,10 +130,10 @@ Lo deja en `target\modmenu`.
 Launcher y zip:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\larp-more-better-v0.6.3-universal" -ModMenu target\modmenu -Version 1.0.16 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
+powershell -ExecutionPolicy Bypass -File launcher-pasttelito\build-pasttelito.ps1 -Larp "C:\Downloads\larp-more-better-v0.6.3-universal" -ModMenu target\modmenu -Version 1.0.17 -Repo ItsNotPasttelito/ItsNotPasttelito-VI -Package
 ```
 
-El archivo resultante `target\pasttelito-release\ItsNotPasttelito-VI-1.0.16.zip` contiene el launcher y `engine-files\`. Dentro de `bin\` están `dlss\`, `fsr\`, `D3D12\` y las DLL de Visual C++. Estos archivos de NVIDIA, AMD y Microsoft vienen sin cambios del paquete oficial de larp v0.6.3. Vodka los necesita pero no los trae. El ZIP no incluye `larp.exe`, shaders ni otros archivos propios de larp. En `engine-files\menu\` están ViceHook y Kerosene, ambos apagados por defecto.
+El archivo resultante `target\pasttelito-release\ItsNotPasttelito-VI-1.0.17.zip` contiene el launcher y `engine-files\`. Dentro de `bin\` están `dlss\`, `fsr\`, `D3D12\` y las DLL de Visual C++. Estos archivos de NVIDIA, AMD y Microsoft vienen sin cambios del paquete oficial de larp v0.6.3. Vodka los necesita pero no los trae. El ZIP no incluye `larp.exe`, shaders ni otros archivos propios de larp. En `engine-files\menu\` están ViceHook y Kerosene, ambos apagados por defecto.
 
 Sin `-ModMenu` se compila sin el mod menu. El workflow de publicación compila el launcher y ViceHook desde su código, toma el paquete oficial de Kerosene (comprobado por SHA-256) y comprueba el SHA-256 fijado del ZIP universal de larp antes de copiar los archivos de apoyo. El SHA-256 publicado corresponde al ZIP final del launcher, y todo va firmado con una atestación de GitHub.
 

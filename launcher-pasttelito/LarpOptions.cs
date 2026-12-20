@@ -32,6 +32,7 @@ namespace Pasttelito
             internal HashSet<string> Env = new HashSet<string>();
             internal bool Preload = true;   // larp's LARP_PRELOAD ("Make shaders" opens the game, makes them and leaves)
             internal bool Prepare;          // else its own prepare-shaders command (Vodka and its family)...
+            internal bool PrepareModes;      // full, balanced and fast advertised by prepare-shaders
             internal bool Balanced;         // ...with --prepare-mode balanced
             internal bool Has(string option) { return !Known || Options.Any(o => o.Name == option); }
             internal bool HasEnv(string name) { return !Known || Env.Contains(name); }
@@ -100,6 +101,7 @@ namespace Pasttelito
                 string prepare = Help(exe, "prepare-shaders --help", ms) ?? "";
                 c.Prepare = prepare.Contains("LARP_CACHE_DIR/shaders");
                 c.Balanced = prepare.Contains("--prepare-mode") && prepare.Contains("balanced");
+                c.PrepareModes = c.Balanced && prepare.Contains("full") && prepare.Contains("fast");
             }
             c.Known = c.Options.Count > 0;
             return c;
@@ -192,7 +194,7 @@ namespace Pasttelito
             if (!caps.Known) return "";
             foreach (Option o in caps.Options)
             {
-                if (Own.Contains(o.Name)) continue;
+                if (Own.Contains(o.Name) || (o.Name == "card-budget" && Engines.Active == Engines.Vodka && s.Has("Vk.cardBudget"))) continue;
                 string v = s.Get("LarpFlag." + o.Name, "");
                 if (!Valid(o, v)) continue;
                 b.Append(" --").Append(o.Name);

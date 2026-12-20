@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -159,7 +160,7 @@ namespace Pasttelito
             f10Hint = Part<TextBlock>("F10Hint"); f9Hint = Part<TextBlock>("F9Hint"); f7Hint = Part<TextBlock>("F7Hint");
             qualityPills = Part<WrapPanel>("QualityPills");
             settingsBody = Part<StackPanel>("SettingsBody");
-            settingsNav = Part<StackPanel>("SettingsNav"); settingsScroll = Part<ScrollViewer>("SettingsScroll");
+            settingsNav = Part<StackPanel>("SettingsNav"); settingsScroll = Part<ScrollViewer>("SettingsScroll"); InitSearch();
             settingsPage = Part<TextBlock>("SettingsPage"); settingsPageSub = Part<TextBlock>("SettingsPageSub"); settingsFooter = Part<TextBlock>("SettingsFooter");
             // The settings fill the window: their top bars move it, as the title bar does.
             foreach (string bar in new[] { "SettingsDrag", "SettingsHead" })
@@ -308,6 +309,7 @@ namespace Pasttelito
             btnCompileLog.Content = L.T("Ver registro", "View log");
             btnCompileCancel.Content = L.T("Cancelar", "Cancel");
             settingsTitle.Text = L.T("Ajustes", "Settings");
+            SearchTexts();
             btnSettingsDone.ToolTip = L.T("Cerrar (Esc)", "Close (Esc)");
         }
 
@@ -354,19 +356,23 @@ namespace Pasttelito
         void BuildConsole()
         {
             qualityPills.Children.Clear();
-            foreach (string[] q in new[] { new[] { "series-s", "Series S", "Recomendada 6-12 GB", "Recommended 6-12 GB" },
-                                           new[] { "series-x", "Series X", "Más detalle", "More detail" } })
+            ProConsole.Settle(s);
+            var consoles = new List<string[]> { new[] { "series-s", "Series S", ProConsole.Offered ? "Para 6-12 GB" : "Recomendada 6-12 GB", ProConsole.Offered ? "For 6-12 GB" : "Recommended 6-12 GB" },
+                                                new[] { "series-x", "Series X", "Más detalle", "More detail" } };
+            if (ProConsole.Offered) consoles.Add(new[] { "ps5-pro", "PS5 Pro", "12 GB o más", "12 GB or more" });
+            string now = ProConsole.On(s) ? "ps5-pro" : s.Console;
+            foreach (string[] q in consoles)
             {
                 string value = q[0];
-                var content = new StackPanel { Orientation = Orientation.Vertical, MinWidth = 120 };
+                var content = new StackPanel { Orientation = Orientation.Vertical, MinWidth = consoles.Count > 2 ? 100 : 120 };
                 content.Children.Add(new TextBlock { Text = q[1], FontSize = 17, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center });
                 content.Children.Add(new TextBlock { Text = L.T(q[2], q[3]), FontSize = 11.5, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center });
-                var rb = new RadioButton { Content = content, GroupName = "console", IsChecked = s.Console == value, Padding = new Thickness(12, 8, 12, 8) };
+                var rb = new RadioButton { Content = content, GroupName = "console", IsChecked = now == value, Padding = new Thickness(12, 8, 12, 8) };
                 rb.Style = (Style)w.FindResource("Pill");
                 if (value == "series-x" && hw.VramGb > 0 && hw.VramGb < 11.5)
                     rb.ToolTip = L.T("larp recomienda Series S para gráficas de 6 a 12 GB de memoria de vídeo.",
                                      "larp recommends Series S for cards with 6 to 12 GB of video memory.");
-                rb.Checked += (o, e) => { s.Console = value; SaveQuietly(); ShowSummary(); };
+                rb.Checked += (o, e) => PickConsole(value);
                 qualityPills.Children.Add(rb);
             }
             ShowSummary();
@@ -384,8 +390,8 @@ namespace Pasttelito
         void ShowSummary()
         {
             var parts = new List<string>();
-            parts.Add(s.Console == "series-x" ? "Series X" : "Series S");
-            parts.Add(s.FrameRate + " FPS");
+            parts.Add(ProConsole.Name(s));
+            parts.Add(s.FrameRateNow + " FPS");
             parts.Add(BudgetText);
             parts.Add(s.Intro ? L.T("con intro", "with intro") : L.T("sin intro", "no intro"));
             parts.Add(s.Fullscreen ? L.T("pantalla completa", "full screen") : L.T("ventana", "window"));
@@ -396,7 +402,7 @@ namespace Pasttelito
         }
 
         /// What was made last, of each engine.
-        static string ShadersKey { get { return Engines.Active.IsLarp ? "ShadersMade" : "ShadersMade." + Engines.Active.Key; } }
+        static string ShadersKey { get { return ShaderFolder.MadeKey(ShaderFolder.ActiveKey); } }
 
         void ShowShader()
         {
@@ -501,7 +507,7 @@ namespace Pasttelito
         {
             if (WelcomeShown || versionBusy || running || compiling || !GameFound || Migration.Busy || CacheInUse()) return;
             if (!Game.HasLarp) { AskForEngine(); return; }
-            if (OtherGame()) return;
+            if (OtherGame() || !ShaderReady(ShaderFolder.ActiveKey, Play)) return;
             if (s.Get("FirstPlayNotice", "") != "1")
             {
                 // Once: what to expect, and where the settings are now.
@@ -515,8 +521,8 @@ namespace Pasttelito
         /// Launch, after the mod menu's notice when it is on (and not turned off with "do not show again").
         void LaunchChecked()
         {
-            if (s.ModMenu && Game.HasModMenu && s.ModMenuPlayNotice) { AskModMenuPlay(CheckHomesteadAndPlay); return; }
-            CheckHomesteadAndPlay();
+            if (s.ModMenu && Game.HasModMenu && s.ModMenuPlayNotice) { AskModMenuPlay(CheckCatalogAndPlay); return; }
+            CheckCatalogAndPlay();
         }
 
         /// Another larp.exe or victory.exe (VIctory-NVIDIA, another larp) is open: two games at once
@@ -553,7 +559,7 @@ namespace Pasttelito
 
         void Launch()
         {
-            CheckNeuralRendering(LaunchNow);
+            CheckNeuralRendering(() => CheckComponents(LaunchNow));
         }
 
         void LaunchNow()
@@ -586,13 +592,16 @@ namespace Pasttelito
         void LaunchConfirmed()
         {
             // (Looked at again: a question may have been up for a while.)
-            if (running || compiling || updating || CacheInUse() || OtherGame()) return;
+            if (running || compiling || updating || versionBusy || CacheInUse() || OtherGame() || !ShaderReady(ShaderFolder.ActiveKey, LaunchConfirmed)) return;
+            // (The launcher opened again with the game open: the window has not noticed it yet.)
+            if (Game.AnyGameRunning()) return;
             try
             {
                 s.Sanitize();
+                ProConsole.Settle(s);
                 SaveQuietly();
                 if (started != null) { started.Dispose(); started = null; }
-                AppLog.Write("jugar / play: " + Engines.ActiveLabel + ", " + s.Console + ", " + s.FrameRate + " FPS, perfil / profile " + Profiles.Active
+                AppLog.Write("jugar / play: " + Engines.ActiveLabel + ", " + ProConsole.Name(s) + ", " + s.FrameRateNow + " FPS, perfil / profile " + Profiles.Active
                              + (s.ModMenu && Game.HasModMenu ? ", Kerosene" : "") + (ViceX.On(s) ? ", ViceX" : "") + (Homestead.On(s) ? ", Homestead" : ""));
                 started = Game.Start(s, false);
                 startedAt = lastSeen = DateTime.Now;
@@ -694,13 +703,13 @@ namespace Pasttelito
                     GameClosedNotice(crashed);
                 }
                 // Let any notice finish first. A crash report may still be opening in the background.
-                if ((!crashed || overlayDialog.IsVisible) && NeuralRendering.Applies(hw)) nrPending = Profiles.Active;
+                if ((!crashed || overlayDialog.IsVisible) && Engines.Active == Engines.Vodka) nrPending = Profiles.Active;
                 startedAt = DateTime.MinValue;
             }
             bool closedNow = wasRunning && !running;
             wasRunning = running;
             if (nrPending >= 0 && nrPending != Profiles.Active) nrPending = -1;
-            if (nrPending >= 0 && !VodkaCannotAsk) CheckNeuralRendering(() => { });
+            if (nrPending >= 0 && !VodkaCannotAsk) CheckNeuralRendering(() => CheckComponents(() => { }));
             UpdateDrift();
             ShowPlay();
             if (closedNow) { RepaintSoon(); ForgetCacheSizes(); }
@@ -744,6 +753,12 @@ namespace Pasttelito
         static readonly Regex ReProgress = new Regex(@"^PROGRESS ([0-9]+)/([0-9]+)");
         bool preparing;   // the engine's own prepare-shaders, not larp's preload
         long prepared = -1, toPrepare = -1;
+        // It says the total only once the whole game is read (long on a slow disk); until then, how far the reading is.
+        internal static readonly Regex ReScan = new Regex(@"^containers\s+scanning for shaders \(files scanned: ([0-9]+), unique shaders: ([0-9]+), processed: ([0-9]+)\)");
+        internal static readonly Regex RePrepared = new Regex(@"^prepared\s+([0-9]+)/([0-9]+) shaders");
+        const long TitleShaders = 25985;   // GTA VI 1.0.2.1's, until a whole reading on this PC says
+        long scanFiles = -1, scanFound, scanDone, madeOk = -1, madeOf = -1;
+        long UsualShaders { get { long n; return long.TryParse(s.Get("PrepareTotal", ""), out n) && n > 0 ? n : TitleShaders; } }
 
         static string CompileNoteText { get { return Game.Prepares ?
                 string.Format(L.T("{0} usa casi todo el procesador: el PC puede ir lento mientras tanto. Lo hecho se guarda: si cancelas, la próxima vez sigue desde ahí.",
@@ -754,6 +769,7 @@ namespace Pasttelito
         void AskCompile()
         {
             if (versionBusy || running || compiling || !GameReady || Migration.Busy || CacheInUse()) return;
+            if (!ShaderReady(ShaderFolder.ActiveKey, AskCompile)) return;
             if (!Game.CanPreload(s))
             {
                 Message(L.T("Primero juega una vez", "Play once first"),
@@ -773,9 +789,10 @@ namespace Pasttelito
         void StartCompile()
         {
             if (versionBusy || running || compiling || updating || Migration.Busy || CacheInUse() || OtherGame()) return;
+            if (!ShaderReady(ShaderFolder.ActiveKey, StartCompile)) return;
             queued = -1; making = -1; inputGiven = preloadDone = false; errSeen = outSeen = -1;
             compileBegan = lastLogChange = DateTime.Now;
-            preparing = Game.Prepares; prepared = toPrepare = -1;
+            preparing = Game.Prepares; prepared = toPrepare = scanFiles = madeOk = madeOf = -1; scanFound = scanDone = 0;
             try
             {
                 SaveQuietly();
@@ -811,14 +828,17 @@ namespace Pasttelito
             {
                 // What it wrote between the read above and leaving ("preload done, leaving").
                 ReadCompileLogs();
-                if (preparing && compileProc != null && compileProc.ExitCode == 0) preloadDone = true;
+                // (It may leave without an error and with little or nothing made: its last line says what there is. A few that it cannot make are normal.)
+                if (preparing && compileProc != null && compileProc.ExitCode == 0) preloadDone = madeOk != 0 && (madeOk < 0 || madeOk * 10 >= madeOf * 9);
+                if (preparing && preloadDone && toPrepare > 0) s.Set("PrepareTotal", toPrepare.ToString());
                 // Finished: remember what it made (the list as larp left it), for the "Made ✓" state.
                 if (preloadDone) { s.Set(ShadersKey, Game.ShadersMark(s, hw != null ? hw.DriverVersion : "")); SaveQuietly(); }
                 EndCompile();
                 if (preloadDone)
                 {
                     Ask(L.T("Shaders listos", "Shaders made"),
-                        preparing ? string.Format(L.T("{0} preparó los shaders del juego. Ya puedes jugar.", "{0} made the game's shaders. You can play now."), Engines.Active.Name) :
+                        preparing ? (madeOk > 0 ? string.Format(L.T("{0} preparó {1:N0} de los {2:N0} shaders del juego. Ya puedes jugar.", "{0} made {1:N0} of the game's {2:N0} shaders. You can play now."), Engines.Active.Name, madeOk, madeOf)
+                            : string.Format(L.T("{0} preparó los shaders del juego. Ya puedes jugar.", "{0} made the game's shaders. You can play now."), Engines.Active.Name)) :
                         L.T("larp preparó los gráficos de tus partidas anteriores. Ya puedes jugar: cargará mucho más rápido.",
                             "larp made the pipelines of your earlier sessions. You can play now: it loads much faster."),
                         L.T("Jugar", "Play"), L.T("Cerrar", "Close"), Play, null);
@@ -856,6 +876,8 @@ namespace Pasttelito
                     if (preparing)
                     {
                         if ((m = ReProgress.Match(line.Trim())).Success) { prepared = long.Parse(m.Groups[1].Value); toPrepare = long.Parse(m.Groups[2].Value); }
+                        else if ((m = ReScan.Match(line.Trim())).Success) { scanFiles = long.Parse(m.Groups[1].Value); scanFound = long.Parse(m.Groups[2].Value); scanDone = long.Parse(m.Groups[3].Value); }
+                        else if ((m = RePrepared.Match(line.Trim())).Success) { madeOk = long.Parse(m.Groups[1].Value); madeOf = long.Parse(m.Groups[2].Value); }
                     }
                     else if ((m = ReQueued.Match(line)).Success) queued = long.Parse(m.Groups[1].Value);
                     else if ((m = ReMaking.Match(line)).Success) making = long.Parse(m.Groups[1].Value);
@@ -907,9 +929,17 @@ namespace Pasttelito
             }
             else if (preparing)
             {
-                p = toPrepare <= 0 ? 0 : Math.Max(0, Math.Min(1, prepared / (double)toPrepare));
+                p = toPrepare <= 0 ? Math.Min(0.95, scanDone / (double)UsualShaders) : Math.Max(0, Math.Min(1, prepared / (double)toPrepare));
                 phaseText = toPrepare <= 0 ? L.T("Leyendo los shaders del juego…", "Reading the game's shaders…") : L.T("Preparando los shaders del juego", "Making the game's shaders");
                 if (toPrepare > 0) detail = string.Format(L.T("{0:N0} de {1:N0}", "{0:N0} of {1:N0}"), prepared, toPrepare);
+                else if (scanFiles >= 0)
+                {
+                    phaseText = L.T("Leyendo el juego y preparando sus shaders…", "Reading the game and making its shaders…");
+                    detail = string.Format(L.T("{0:N0} archivos leídos · {1:N0} shaders procesados", "{0:N0} files read · {1:N0} shaders processed"), scanFiles, scanDone);
+                }
+                compileNote.Text = CompileNoteText + (toPrepare <= 0 && DateTime.Now - compileBegan > TimeSpan.FromMinutes(4)
+                    ? L.T(" Si el juego está en un disco duro (HDD), leerlo entero puede tardar mucho; en un SSD son unos minutos.", " If the game is on a hard disk (HDD), reading all of it can take long; on an SSD it is a few minutes.")
+                    : prepared * 100 >= toPrepare * 80 && toPrepare > 0 ? L.T(" Los últimos shaders son los más pesados: van mucho más despacio, es normal.", " The last shaders are the heaviest: they go much slower, this is normal.") : "");
             }
             else if (queued < 0)
             {
@@ -1230,6 +1260,7 @@ namespace Pasttelito
 
         void OpenSettings(string tab)
         {
+            EndSearch();
             settingsTab = tab;
             OpenSettings();
         }
@@ -1245,6 +1276,7 @@ namespace Pasttelito
             s.Sanitize();
             SaveQuietly();
             overlaySettings.Visibility = Visibility.Collapsed;
+            EndSearch();
             L.Init(s.Language);
             Texts();
             Refresh();
@@ -1314,7 +1346,7 @@ namespace Pasttelito
             return b;
         }
 
-        void PathRow(string label, string value, string buttonText, Action change)
+        void PathRow(string label, string value, string buttonText, Action change, WrapPanel buttons = null)
         {
             var g = new Grid { Margin = new Thickness(0, 6, 0, 6) };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1323,9 +1355,10 @@ namespace Pasttelito
             text.Children.Add(new TextBlock { Text = label, FontSize = 14, FontWeight = FontWeights.SemiBold });
             var v = new TextBlock { Text = string.IsNullOrEmpty(value) ? L.T("(sin elegir)", "(not set)") : value, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = value };
             v.Style = (Style)w.FindResource("Note");
-            v.TextWrapping = TextWrapping.NoWrap;
+            v.TextWrapping = buttons == null ? TextWrapping.NoWrap : TextWrapping.Wrap;
             text.Children.Add(v);
             g.Children.Add(text);
+            if (buttons != null) { Grid.SetColumn(buttons, 1); g.Children.Add(buttons); }
             if (buttonText != null)
             {
                 Button b = SmallButton(buttonText, change);
@@ -1346,13 +1379,15 @@ namespace Pasttelito
             new[] { "#", "JUEGO", "GAME" },
             new[] { "game", "Juego", "Game", "", "Consola, FPS, texturas y teclas", "Console, frame rate, textures and keys" },
             new[] { "larp", "Motor del juego", "Game engine", "", "larp, Vodka o el que tú elijas, y sus versiones", "larp, Vodka or the one you choose, and their versions" },
-            new[] { "modmenu", "Mods", "Mods", "", "Kerosene, ViceX y Homestead", "Kerosene, ViceX and Homestead" },
+            new[] { "vodka", "Ajustes de Vodka", "Vodka settings", "\uE74C", "Gráficos, pantalla, controles y componentes · Todos los perfiles", "Graphics, display, controls and components · All profiles" },
+            new[] { "modmenu", "Mods", "Mods", "", "Los que trae el launcher y los tuyos", "The launcher's and your own" },
             new[] { "#", "INFORMACIÓN", "INFORMATION" },
             new[] { "about", "Acerca de", "About", "", "Versión, licencias y créditos", "Version, licences and credits" } };
 
         void ShowSettingsTab(string tab)
         {
-            if (tab == settingsTab) return;
+            if (tab == settingsTab && !Searching) return;
+            EndSearch();
             settingsTab = tab;
             BuildSettings();
             settingsScroll.ScrollToTop();
@@ -1360,10 +1395,13 @@ namespace Pasttelito
 
         void BuildSettingsNav()
         {
+            bool vodka = Engines.Active.Key == "vodka";
+            if (!vodka && settingsTab == "vodka") settingsTab = "larp";
             settingsNav.Children.Clear();
             foreach (string[] t in SettingsTabs)
             {
                 string id = t[0];
+                if (!TabShown(id)) continue;
                 if (id == "#")
                 {
                     settingsNav.Children.Add(new TextBlock { Text = L.T(t[1], t[2]), FontSize = 11, FontWeight = FontWeights.Bold,
@@ -1375,7 +1413,7 @@ namespace Pasttelito
                 label.Children.Add(new TextBlock { Text = t[3], FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 15,
                                                    Width = 22, Margin = new Thickness(0, 1, 10, 0), VerticalAlignment = VerticalAlignment.Center });
                 label.Children.Add(new TextBlock { Text = L.T(t[1], t[2]), VerticalAlignment = VerticalAlignment.Center });
-                var item = new RadioButton { Content = label, GroupName = "settingsTab", IsChecked = id == settingsTab };
+                var item = new RadioButton { Content = label, GroupName = "settingsTab", IsChecked = id == settingsTab && !Searching };
                 item.Style = (Style)w.FindResource("NavItem");
                 item.Checked += (o, e) => ShowSettingsTab(id);
                 settingsNav.Children.Add(item);
@@ -1392,9 +1430,14 @@ namespace Pasttelito
 
         void BuildSettings()
         {
+            if (Searching) IndexSettings();
             settingsBody.Children.Clear();
+            if (settingsTab == "components") { settingsTab = "vodka"; vodkaPage = "components"; }
+            Part<WrapPanel>("VodkaNav").Visibility = Visibility.Collapsed;
             BuildSettingsNav();
+            if (Searching) { SearchResults(); return; }
             if (settingsTab == "larp") { EngineTab(); return; }
+            if (settingsTab == "vodka") { VodkaTab(); return; }
             if (settingsTab == "profiles") { ProfilesTab(); return; }
             if (settingsTab == "general")
             {
@@ -1446,17 +1489,24 @@ namespace Pasttelito
             Header(L.T("Al abrir el juego (larp)", "When the game starts (larp)"));
             LarpOptions.Caps gCaps = LarpOptions.Active;
             int gAt = settingsBody.Children.Count;
-            Choice(L.T("Consola", "Console"), "console", new[] {
+            var consoles = new List<string[]> {
                     new[] { "series-s", "Series S · recomendada para 6-12 GB", "Series S · recommended for 6-12 GB" },
-                    new[] { "series-x", "Series X", "Series X" } },
-                s.Console, v => { s.Console = v; BuildSettingsLater(); });
+                    new[] { "series-x", "Series X", "Series X" } };
+            if (ProConsole.Offered) consoles.Add(new[] { "ps5-pro", "PS5 Pro · 12 GB o más", "PS5 Pro · 12 GB or more" });
+            Choice(L.T("Consola", "Console"), "consoleTab", consoles.ToArray(), ProConsole.On(s) ? "ps5-pro" : s.Console, PickConsole);
+            if (ProConsole.Offered)
+                Note(L.T("PS5 Pro es el perfil de Vodka: el mismo juego (Series X) con casi todos los gráficos al máximo. Se guarda en los ajustes de F10 y, al volver a Series S o X, se recuperan los tuyos.",
+                         "PS5 Pro is Vodka's profile: the same game (Series X) with almost every graphics setting raised. It is kept in the F10 settings and, back on Series S or X, yours return."), null);
             Note(string.Format(L.T("larp recomienda Series S para gráficas de 6 a 12 GB de memoria de vídeo (la tuya: {0:0.#} GB). Con Series X el launcher no elige consola: larp usa la que hayas elegido en F10, o Series X.",
                                    "larp recommends Series S for cards with 6 to 12 GB of video memory (yours: {0:0.#} GB). With Series X the launcher names no console: larp takes the one chosen in F10, else Series X."), hw.VramGb), null);
             Gate(gCaps.Has("console"), gAt);
             gAt = settingsBody.Children.Count;
-            Choice(L.T("FPS que busca el juego", "Frames a second the game aims for"), "fps", new[] {
-                    new[] { "30", "30 (el del juego)", "30 (the game's)" }, new[] { "40", "40", "40" }, new[] { "60", "60", "60" } },
-                s.FrameRate.ToString(), v => s.FrameRate = int.Parse(v));
+            var rates = new List<string[]> {
+                    new[] { "30", "30 (el del juego)", "30 (the game's)" }, new[] { "40", "40", "40" }, new[] { "60", "60", "60" } };
+            if (ProConsole.Offered) rates.Insert(0, new[] { "20", "20", "20" });
+            if (ProConsole.Offered) rates.Add(new[] { "120", "120", "120" });
+            Choice(L.T("FPS que busca el juego", "Frames a second the game aims for"), "fps", rates.ToArray(),
+                s.FrameRateNow.ToString(), v => s.FrameRate = int.Parse(v));
             Note(L.T("Manda sobre el límite de FPS del menú F10.", "It wins over the frame-rate cap of the F10 menu."), null);
             Gate(gCaps.HasEnv("LARP_FRAME_RATE"), gAt, true);
             gAt = settingsBody.Children.Count;
@@ -1477,9 +1527,9 @@ namespace Pasttelito
                 TextBlock check = null;
                 box.TextChanged += (o, e) =>
                 {
-                    int n;
-                    bool ok = Regex.IsMatch(box.Text.Trim(), @"^[1-9][0-9]{0,6}$") && int.TryParse(box.Text.Trim(), out n);
-                    if (ok) { s.StreamBudget = int.Parse(box.Text.Trim()); }
+                    long n;
+                    bool ok = long.TryParse(box.Text.Trim(), out n) && n > 0 && n <= (Engines.Active == Engines.Vodka ? 17592186044415L : 9999999);
+                    if (ok) s.StreamBudget = n;
                     if (check != null) check.Text = ok ? BudgetCheck() : L.T("Un número entero de MB, como 2000.", "A whole number of MB, as 2000.");
                 };
                 settingsBody.Children.Add(box);
@@ -1520,14 +1570,30 @@ namespace Pasttelito
 
         void GameKeys()
         {
-            Note(L.T("F10 abre los ajustes de larp: resolución, DLSS o FSR y su modo, frame gen, Reflex, idioma del juego y más. Se aplican al momento y larp los guarda en su carpeta de datos (data\\7952987A\\settings.ini); el launcher solo los cambia si importas ajustes o los restableces.",
-                     "F10 opens larp's settings: resolution, DLSS or FSR and its mode, frame gen, Reflex, the game's language and more. They apply at once and larp keeps them in its data folder (data\\7952987A\\settings.ini); the launcher only changes them if you import or reset settings."), null);
+            Note(L.T("F10 abre los ajustes de larp: resolución, DLSS o FSR y su modo, frame gen, Reflex, idioma del juego y más. Se aplican al momento y larp los guarda en su carpeta de datos (data\\7952987A\\settings.ini); también puedes editarlos en Ajustes de Vodka si usas ese motor.",
+                     "F10 opens larp's settings: resolution, DLSS or FSR and its mode, frame gen, Reflex, the game's language and more. They apply at once and larp keeps them in its data folder (data\\7952987A\\settings.ini); when using Vodka you can also edit them in Vodka settings."), null);
             Note(L.T("F9: panel de rendimiento.  F7: vista en primera persona.", "F9: performance panel.  F7: first-person view."), null);
             Note(L.T("Teclado y ratón funcionan solos. Para cambiar las teclas, edita bindings.ini (controls.ini en el larp 1.3.1 y anteriores) en la carpeta del motor que usas (en larp 1.x: copia controls.example.ini como controls.ini):\n",
                      "Keyboard and mouse work out of the box. To change keys, edit bindings.ini (controls.ini in larp 1.3.1 and earlier) in the folder of the engine you use (larp 1.x: copy controls.example.ini as controls.ini):\n") + Game.LarpDir, null);
             var larpRow = new WrapPanel();
             larpRow.Children.Add(SmallButton(L.T("Abrir la carpeta del motor", "Open the engine's folder"), () => OpenFolder(Game.LarpDir, false)));
             settingsBody.Children.Add(larpRow);
+        }
+
+        internal static Dictionary<string, string> CustomShaderNames()
+        {
+            var versions = LarpVersions.Local().Where(id => id.StartsWith("custom:"))
+                .Select(id => new { Id = id, Version = VersionOf(id), Dir = LarpVersions.PathFor(id).TrimEnd('\\', '/') });
+            var names = new Dictionary<string, string>();
+            foreach (var group in versions.GroupBy(v => v.Version))
+            {
+                string label = "larp " + group.Key;
+                if (group.Count() == 1) { names[group.First().Id] = label; continue; }
+                foreach (var folder in group.GroupBy(v => Path.GetFileName(v.Dir), StringComparer.OrdinalIgnoreCase))
+                    foreach (var item in folder)
+                        names[item.Id] = label + " (" + (folder.Count() == 1 ? folder.Key : item.Dir) + ")";
+            }
+            return names;
         }
 
         void Folders()
@@ -1537,15 +1603,21 @@ namespace Pasttelito
             PathRow(L.T("Partidas y ajustes del juego", "Saves and game settings"), s.DataDir, L.T("Abrir", "Open"), () => OpenFolder(s.DataDir, true));
             var copyRow = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
             copyRow.Children.Add(SmallButton(L.T("Copiar partidas de Vodka, VIctory-NVIDIA o larp…", "Copy saves from Vodka, VIctory-NVIDIA or larp…"), CopySavesFromSettings));            settingsBody.Children.Add(copyRow);
-            // The engine in use first, then the others that have made some.
-            var engines = new List<Engine> { Engines.Active, Engines.Larp, Engines.Vodka };
+            string active = ShaderFolder.ActiveKey;
+            var engines = new List<Engine> { Engines.Larp, Engines.Vodka };
             engines.AddRange(Engines.Custom(s));
-            for (int i = engines.Count - 1; i > 0; i--) if (engines[i].Key == Engines.Active.Key) engines.RemoveAt(i);
-            foreach (Engine e in engines)
+            var shared = new List<string>();
+            foreach (var custom in CustomShaderNames())
             {
-                string cache = Engines.CacheDir(e.Key);
-                if (e.Key != Engines.Active.Key && !Directory.Exists(cache)) continue;
-                PathRow(string.Format(L.T("Shaders de {0} (caché)", "{0}'s shaders (cache)"), e.Name), cache, L.T("Abrir", "Open"), () => OpenFolder(cache, true));
+                string key = ShaderFolder.KeyOf(custom.Key), name = custom.Value;
+                if (key == "larp") shared.Add(name);
+                else engines.Add(new Engine { Key = key, Name = name });
+            }
+            foreach (Engine e in engines.OrderByDescending(x => x.Key == active))
+            {
+                ShaderRow(e);
+                if (e.IsLarp)
+                    foreach (string name in shared) Note(L.T("También los usa ", "Also used by ") + name, null);
             }
             PathRow(L.T("Registros", "Logs"), s.LogDir, L.T("Abrir", "Open"), () => OpenFolder(s.LogDir, true));
             PathRow(L.T("Copias de tus partidas", "Backups of your saves"),
@@ -1579,9 +1651,14 @@ namespace Pasttelito
             var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
             buttons.Children.Add(SmallButton(L.T("Recomendado para mi PC", "Recommended for my PC"), () =>
                 Ask(L.T("¿Volver a lo recomendado?", "Back to the recommended settings?"),
-                    L.T("Consola según tu gráfica (" + hw.GpuName + "), 60 FPS, presupuesto de texturas del juego y sin intro. Lo del menú F10 no cambia.",
-                        "Console by your card (" + hw.GpuName + "), 60 FPS, the game's texture budget and no intro. The F10 menu's settings stay."),
-                    L.T("Sí", "Yes"), L.T("No", "No"), () => { s.ApplyDefaultsFor(hw, false); SaveQuietly(); BuildSettingsLater(); Refresh(); }, null)));
+                    L.T("Consola según tu gráfica (" + hw.GpuName + "), 60 FPS, presupuesto de texturas del juego y sin intro. Lo del menú F10 no cambia" + (ProConsole.On(s) ? ", salvo lo que puso PS5 Pro, que vuelve a como estaba." : "."),
+                        "Console by your card (" + hw.GpuName + "), 60 FPS, the game's texture budget and no intro. The F10 menu's settings stay" + (ProConsole.On(s) ? ", except what PS5 Pro set, which goes back to what it was." : ".")),
+                    L.T("Sí", "Yes"), L.T("No", "No"), () =>
+                    {
+                        try { if (ProConsole.On(s)) ProConsole.Pick(s, "series-x", hw); }
+                        catch (Exception e) { Message(L.T("No se pudo cambiar", "It could not be changed"), e.Message); return; }
+                        s.ApplyDefaultsFor(hw, false); SaveQuietly(); BuildSettingsLater(); Refresh();
+                    }, null)));
             settingsBody.Children.Add(buttons);
         }
 
@@ -1612,7 +1689,7 @@ namespace Pasttelito
         {
             return s.StreamBudget >= s.GameStreamBudget
                 ? string.Format(L.T("{0} MB no está por debajo del del juego ({1} MB en {2}): no cambia nada.", "{0} MB is not under the game's own ({1} MB as {2}): it changes nothing."),
-                                s.StreamBudget, s.GameStreamBudget, s.Console == "series-x" ? "Series X" : "Series S")
+                                s.StreamBudget, s.GameStreamBudget, ProConsole.Name(s))
                 : string.Format(L.T("El juego usará {0} MB en vez de {1} MB.", "The game uses {0} MB instead of {1} MB."), s.StreamBudget, s.GameStreamBudget);
         }
 
@@ -1620,7 +1697,18 @@ namespace Pasttelito
         {
             w.Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (overlaySettings.Visibility == Visibility.Visible) BuildSettings();
+                if (overlaySettings.Visibility != Visibility.Visible) return;
+                // The keyboard goes on where it was: the same control of the setting of the same name.
+                var focused = Keyboard.FocusedElement as FrameworkElement;
+                string name = "";
+                for (DependencyObject up = focused; up != null && up != settingsBody && name.Length == 0; up = VisualTreeHelper.GetParent(up)) name = System.Windows.Automation.AutomationProperties.GetName(up);
+                bool inside = focused != null && settingsBody.IsAncestorOf(focused);
+                BuildSettings();
+                if (!inside || name.Length == 0) return;
+                settingsBody.UpdateLayout();
+                var again = Within<FrameworkElement>(settingsBody).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name);
+                var part = again == null ? null : Within<FrameworkElement>(again).FirstOrDefault(x => x.GetType() == focused.GetType());
+                if (part != null) part.Focus();
             }), DispatcherPriority.Background);
         }
 
@@ -1824,7 +1912,7 @@ namespace Pasttelito
                 presence.Show(DiscordPresence.Activity(L.T("Compilando shaders", "Making shaders"), "Grand Theft Auto VI", null));
             else if (state == "play")
             {
-                string how = (s.Console == "series-x" ? "Series X" : "Series S") + " · " + s.FrameRate + " FPS";
+                string how = ProConsole.Name(s) + " · " + s.FrameRateNow + " FPS";
                 presence.Show(DiscordPresence.Activity(L.T("Jugando a Grand Theft Auto VI", "Playing Grand Theft Auto VI"), how, playSinceUtc));
             }
             else
@@ -1833,7 +1921,10 @@ namespace Pasttelito
 
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (removingCache) { e.Cancel = true; return; }
+            if (userModsInstalling) { e.Cancel = true; userModsClosing = true; larpStop.Cancel(); return; }
             if (homesteadInstalling) { e.Cancel = true; homesteadClosing = true; larpStop.Cancel(); return; }
+            if (movingShaders) { e.Cancel = closeAfterMove = true; larpStop.Cancel(); return; }
             if (nrInstalling) { e.Cancel = true; nrClosing = true; larpStop.Cancel(); return; }
             if (overlaySettings.Visibility == Visibility.Visible) SaveQuietly();
             if (installingUpdate) { e.Cancel = true; return; }   // (its files are being put in place: seconds)
@@ -1853,6 +1944,7 @@ namespace Pasttelito
         public void Snapshot(string png, string view)
         {
             if (view == "settings") OpenSettings();
+            else if (view.StartsWith("search:")) { OpenSettings("general"); settingsSearch.Text = view.Substring(7); BuildSettings(); }
             else if (view == "profiles") ShowProfilePicker();
             else if (view == "no-engine") Play();
             else if (view == "editor") ShowProfileEditor(CurrentProfile(), true);
@@ -1871,6 +1963,7 @@ namespace Pasttelito
                         st.CacheBytes = LarpVersions.ShaderCacheSize(Engines.CacheDir(e.Key));
                     }
                 }
+                if (p[0].StartsWith("vodka+")) { vodkaPage = p[0].Substring(6); p[0] = "vodka"; }
                 settingsTab = p[0];
                 showBackups = p[0] == "files";   // (the restore list shown in the picture)
                 if (p[0] == "larp")
@@ -1881,7 +1974,7 @@ namespace Pasttelito
                         try { latestLarp = LarpVersions.Latest(); } catch (Exception) { }
                         try { SearchDone(LarpVersions.Catalogue(Variant), null); } catch (Exception e) { SearchDone(null, e); }
                     }
-                    cacheBytes = LarpVersions.ShaderCacheSize(Engines.CacheDir("larp"));
+                    cacheBytes = LarpVersions.ShaderCacheSize(Engines.CacheDir(ShaderFolder.LarpKey));
                 }
                 OpenSettings();
                 var fr = (FrameworkElement)w.Content;

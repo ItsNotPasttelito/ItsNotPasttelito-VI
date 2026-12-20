@@ -103,8 +103,10 @@ namespace Pasttelito
             if (hw != null)
                 o.AppendLine(string.Format("GPU: {0} | {1:0.#} GB | driver {2} | RAM {3:0} GB | Windows build {4}",
                                            hw.GpuName, hw.VramGb, hw.DriverVersion, hw.RamGb, hw.WindowsBuild));
+            if (ShaderFolder.Changed(ShaderFolder.ActiveKey) || ShaderFolder.ActiveKey.StartsWith("custom-"))
+                o.AppendLine(L.T("Caché de shaders en ", "Shader cache at ") + s.CacheDir);
             string larp = Game.LarpVersion;
-            o.AppendLine(Engines.Active.Name + (Engines.Active.IsLarp ? "" : " [" + Engines.Active.Repo + "]") + " " + (larp.Length > 0 ? larp : "?") + " (" + LarpVersions.Source + ")" + " | " + s.Console + " | LARP_FRAME_RATE " + s.FrameRate
+            o.AppendLine(Engines.Active.Name + (Engines.Active.IsLarp ? "" : " [" + Engines.Active.Repo + "]") + " " + (larp.Length > 0 ? larp : "?") + " (" + LarpVersions.Source + ")" + " | " + ProConsole.Name(s) + " | LARP_FRAME_RATE " + s.FrameRateNow
                          + " | stream budget " + (s.StreamBudget > 0 ? s.StreamBudget + " MB" : "default") + (s.Intro ? " | intro" : "")
                          + (s.Fullscreen ? " | full screen" : " | window") + (s.ModMenu && Game.HasModMenu ? " | MOD MENU ON" : ""));
             o.AppendLine(new string('=', 70));

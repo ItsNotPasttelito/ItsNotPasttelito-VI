@@ -1,8 +1,9 @@
 # ItsNotPasttelito VI - builds the optional mod menu from source: ViceHook (script hook, MIT) and
 # Kerosene (the menu, MIT), with MinHook (BSD-2). Every source is pinned to a commit; nothing
 # prebuilt is downloaded. Two small changes are made to fit larp without touching larp:
-#  - ViceHook loads its .asi plugins from mods\plugins\ (larp itself loads every .dll/.asi directly
-#    in mods\ but not in subfolders), so the menu is never loaded twice.
+#  - ViceHook loads the .asi plugins in mods\plugins\ (where the launcher puts Kerosene: larp itself loads every
+#    .dll/.asi directly in mods\ but not in subfolders) and then those beside it in mods\, as the original does and
+#    the guides of the mods say. One of the same name in both is loaded once.
 #  - Kerosene's automatic keys under larp move off larp's own (F5 on foot, F6 mouse, F7 first
 #    person, F8 vehicle camera, F9 panel, F10 settings; larp 1.3.0 still has them): menu F4, clean mode F3,
 #    ghost F2, noclip F11, first person F12. F2 is only taken in GIMZZY's larp build, not in larp's own.
@@ -66,9 +67,59 @@ function Edit-Once([string]$file, [string]$from, [string]$to) {
     [IO.File]::WriteAllText($file, $t.Replace($from, $to), (New-Object Text.UTF8Encoding($false)))
 }
 $core = Join-Path $work 'vicehook\src\core.cpp'
-Edit-Once $core 'FindFirstFileW((g_dir + L"\\*.asi").c_str(), &fd);' 'FindFirstFileW((g_dir + L"\\plugins\\*.asi").c_str(), &fd);'
-Edit-Once $core 'std::wstring path = g_dir + L"\\" + fd.cFileName;' 'std::wstring path = g_dir + L"\\plugins\\" + fd.cFileName;'
-Edit-Once $core 'return g_dir + wcsrchr(path, L''\\'');' 'return g_dir + L"\\plugins" + wcsrchr(path, L''\\'');'
+Edit-Once $core @'
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((g_dir + L"\\*.asi").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) {
+        vhLog("no .asi plugins in %s (ViceMenu.asi and other plugins go beside ViceHook.dll)", utf8(g_dir).c_str());
+        return 0;
+    }
+'@ @'
+    struct Found { const wchar_t* sub; std::wstring file; };  // ItsNotPasttelito VI: those in plugins\ and those beside this DLL
+    std::vector<Found> found;
+    for (const wchar_t* sub : {L"\\plugins", L""}) {
+        WIN32_FIND_DATAW one;
+        HANDLE h = FindFirstFileW((g_dir + sub + L"\\*.asi").c_str(), &one);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        do {
+            bool twice = false;
+            for (auto& f : found) twice = twice || _wcsicmp(f.file.c_str(), one.cFileName) == 0;
+            if (twice) vhLog("plugin %s is in the plugins folder too: that one is used", utf8(one.cFileName).c_str());
+            else found.push_back({sub, one.cFileName});
+        } while (FindNextFileW(h, &one));
+        FindClose(h);
+    }
+    if (found.empty()) {
+        vhLog("no .asi plugins in %s nor in its plugins folder", utf8(g_dir).c_str());
+        return 0;
+    }
+'@
+Edit-Once $core @'
+        CreateDirectoryW(copies.c_str(), nullptr);
+    }
+    do {
+        std::wstring path = g_dir + L"\\" + fd.cFileName;
+'@ @'
+        CreateDirectoryW(copies.c_str(), nullptr);
+        CreateDirectoryW((copies + L"p").c_str(), nullptr);  // those of plugins\ (unshadow)
+    }
+    for (const Found& one : found) {
+        struct { const wchar_t* cFileName; } fd{one.file.c_str()};
+        std::wstring path = g_dir + one.sub + L"\\" + fd.cFileName;
+'@
+Edit-Once $core 'std::wstring copy = copies + L"\\" + fd.cFileName;' 'std::wstring copy = copies + (*one.sub ? L"p\\" : L"\\") + fd.cFileName;'
+Edit-Once $core @'
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return g_plugins.size();
+'@ @'
+    }
+    return g_plugins.size();
+'@
+Edit-Once $core 'return g_dir + wcsrchr(path, L''\\'');' @'
+const wchar_t* name = wcsrchr(path, L'\\');
+    return g_dir + (name[-1] == L'p' ? L"\\plugins" : L"") + name;
+'@
 $cml = Join-Path $work 'vicehook\CMakeLists.txt'
 $t = [IO.File]::ReadAllText($cml); $a = $t.IndexOf('find_package(Python3 REQUIRED'); $e = 'add_custom_target(nativedb_page ALL DEPENDS ${CMAKE_BINARY_DIR}/natives.html)'; $z = $t.IndexOf($e)
 if ($a -lt 0 -or $z -lt $a) { throw 'ViceHook CMakeLists.txt: the native database page is not where expected' }

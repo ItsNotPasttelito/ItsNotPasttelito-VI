@@ -50,7 +50,7 @@ namespace Pasttelito
 
         void LarpExtraOptions(LarpOptions.Caps caps)
         {
-            var extra = caps.Options.Where(o => !LarpOptions.Own.Contains(o.Name)).ToList();
+            var extra = caps.Options.Where(o => !LarpOptions.Own.Contains(o.Name) && !(o.Name == "card-budget" && Engines.Active == Engines.Vodka)).ToList();
             var stale = s.Keys.Where(k => k.StartsWith("LarpFlag.", StringComparison.Ordinal))
                               .Select(k => k.Substring(9)).Where(n => caps.Known && caps.Get(n) == null).ToList();
             if (!caps.Known)
